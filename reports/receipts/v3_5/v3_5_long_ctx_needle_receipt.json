@@ -1,0 +1,181 @@
+{
+  "task": "S3-3",
+  "timestamp_utc": "2026-12-18T14:21:35.806302+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "expert_topp": "1.0 (unset / unpruned)",
+  "rungs": [
+    {
+      "label": "64K",
+      "target_tokens": 65536,
+      "needles": {
+        "code_a": "ORBIT-64K-11925",
+        "val_a": 3511,
+        "code_b": "SOLAR-64K-67514",
+        "val_b": 4834,
+        "code_c": "PULSAR-64K-58526",
+        "val_c": 2794,
+        "sum_ac": 6305,
+        "sum_abc": 11139,
+        "depths_pct": [
+          15,
+          52,
+          87
+        ]
+      },
+      "turn1_cold": {
+        "prompt_tokens": 65693,
+        "cached_tokens": 0,
+        "cold_verified": true,
+        "ttft_s": 27.1541,
+        "total_s": 27.683,
+        "prefill_tok_s": 2419.27,
+        "recall_a_c_sum_ok": true,
+        "reply_preview": "TURN1_RESULT: ORBIT-64K-11925 | PULSAR-64K-58526 | 6305"
+      },
+      "turn2_warm": {
+        "prompt_tokens": 65804,
+        "cached_tokens": 65680,
+        "cache_ratio": 0.99812,
+        "prefix_reuse_ge_99pct": true,
+        "warm_ttft_s": 0.5492,
+        "total_s": 0.8554,
+        "recall_b_total_sum_ok": true,
+        "reply_preview": "TURN2_RESULT: SOLAR-64K-67514 | 11139"
+      },
+      "all_3_needles_recalled": true,
+      "asus_mem_avail_gib_after": 5.456,
+      "msi_mem_avail_gib_after": 4.723
+    },
+    {
+      "label": "128K",
+      "target_tokens": 131072,
+      "needles": {
+        "code_a": "ORBIT-128K-19101",
+        "val_a": 4865,
+        "code_b": "SOLAR-128K-37397",
+        "val_b": 3092,
+        "code_c": "PULSAR-128K-60231",
+        "val_c": 3463,
+        "sum_ac": 8328,
+        "sum_abc": 11420,
+        "depths_pct": [
+          15,
+          52,
+          87
+        ]
+      },
+      "turn1_cold": {
+        "prompt_tokens": 131344,
+        "cached_tokens": 0,
+        "cold_verified": true,
+        "ttft_s": 56.0329,
+        "total_s": 56.5892,
+        "prefill_tok_s": 2344.05,
+        "recall_a_c_sum_ok": true,
+        "reply_preview": "TURN1_RESULT: ORBIT-128K-19101 | PULSAR-128K-60231 | 8328"
+      },
+      "turn2_warm": {
+        "prompt_tokens": 131455,
+        "cached_tokens": 131328,
+        "cache_ratio": 0.99903,
+        "prefix_reuse_ge_99pct": true,
+        "warm_ttft_s": 0.6761,
+        "total_s": 0.9596,
+        "recall_b_total_sum_ok": true,
+        "reply_preview": "TURN2_RESULT: SOLAR-128K-37397 | 11420"
+      },
+      "all_3_needles_recalled": true,
+      "asus_mem_avail_gib_after": 5.335,
+      "msi_mem_avail_gib_after": 4.645
+    },
+    {
+      "label": "256K",
+      "target_tokens": 262144,
+      "needles": {
+        "code_a": "ORBIT-256K-41552",
+        "val_a": 3513,
+        "code_b": "SOLAR-256K-66026",
+        "val_b": 4535,
+        "code_c": "PULSAR-256K-86342",
+        "val_c": 1402,
+        "sum_ac": 4915,
+        "sum_abc": 9450,
+        "depths_pct": [
+          15,
+          52,
+          87
+        ]
+      },
+      "turn1_cold": {
+        "prompt_tokens": 262639,
+        "cached_tokens": 0,
+        "cold_verified": true,
+        "ttft_s": 120.6611,
+        "total_s": 121.2314,
+        "prefill_tok_s": 2176.67,
+        "recall_a_c_sum_ok": true,
+        "reply_preview": "TURN1_RESULT: ORBIT-256K-41552 | PULSAR-256K-86342 | 4915"
+      },
+      "turn2_warm": {
+        "prompt_tokens": 262750,
+        "cached_tokens": 262624,
+        "cache_ratio": 0.99952,
+        "prefix_reuse_ge_99pct": true,
+        "warm_ttft_s": 0.9379,
+        "total_s": 1.2887,
+        "recall_b_total_sum_ok": true,
+        "reply_preview": "TURN2_RESULT: SOLAR-256K-66026 | 9450"
+      },
+      "all_3_needles_recalled": true,
+      "asus_mem_avail_gib_after": 5.299,
+      "msi_mem_avail_gib_after": 4.581
+    }
+  ],
+  "dual_node_telemetry_2s": {
+    "asus": {
+      "sample_count": 106,
+      "mem_avail_gib_min": 5.248,
+      "mem_avail_gib_max": 5.494,
+      "mem_avail_gib_end": 5.301,
+      "swap_used_mib_baseline": 51.18,
+      "swap_used_mib_max": 51.18,
+      "swap_used_mib_end": 51.18,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0,
+      "gpu_clk_mhz_min": 1982.0,
+      "gpu_clk_mhz_mean": 1984.8,
+      "gpu_clk_mhz_max": 1989.0,
+      "gpu_power_w_mean": 41.7,
+      "gpu_power_w_max": 44.6,
+      "gpu_temp_c_mean": 68.9,
+      "gpu_temp_c_max": 71.0
+    },
+    "msi": {
+      "sample_count": 106,
+      "mem_avail_gib_min": 4.603,
+      "mem_avail_gib_max": 4.757,
+      "mem_avail_gib_end": 4.693,
+      "swap_used_mib_baseline": 61.61,
+      "swap_used_mib_max": 61.61,
+      "swap_used_mib_end": 61.58,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0,
+      "gpu_clk_mhz_min": 1982.0,
+      "gpu_clk_mhz_mean": 1982.3,
+      "gpu_clk_mhz_max": 1989.0,
+      "gpu_power_w_mean": 42.3,
+      "gpu_power_w_max": 45.6,
+      "gpu_temp_c_mean": 71.7,
+      "gpu_temp_c_max": 76.0
+    }
+  },
+  "exit_gates": {
+    "all_3_rungs_3of3_needles_recalled": true,
+    "all_turn1_cold_verified": true,
+    "all_turn2_prefix_reuse_ge_99pct": true,
+    "zero_swap_growth_both_sparks": true,
+    "mem_avail_trough_ge_2_5_gib_both": true,
+    "all_passed": true
+  }
+}

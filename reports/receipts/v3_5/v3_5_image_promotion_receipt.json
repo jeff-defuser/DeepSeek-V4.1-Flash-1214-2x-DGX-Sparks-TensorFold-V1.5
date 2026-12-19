@@ -1,0 +1,25 @@
+{
+  "task": "V3-5-PROMOTE",
+  "timestamp_utc": "2026-12-18T15:14:54.109474+00:00",
+  "golden_v2_tag": "dsv41-tf-surgical:golden",
+  "golden_v2_source_tag": "dsv41-tf-surgical:v3-4",
+  "rollback_s4_tag": "dsv41-tf-surgical:golden-s4",
+  "asus_golden_sha256": "sha256:fb227164e655bc0f9574e40ed661574cbb3a896a6570cfa77d5558082a972df4",
+  "msi_golden_sha256": "sha256:fb227164e655bc0f9574e40ed661574cbb3a896a6570cfa77d5558082a972df4",
+  "golden_parity_match": true,
+  "asus_golden_s4_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+  "msi_golden_s4_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+  "rollback_s4_preserved_match": true,
+  "systemd_units_installed": {
+    "asus": "~/.config/systemd/user/dsv41-tf-rank0.service",
+    "msi": "~/.config/systemd/user/dsv41-tf-rank1.service"
+  },
+  "default_abliteration": {
+    "enabled": true,
+    "path": "/assets/ablit_piecrust_1214.bin",
+    "scale": 1.0
+  },
+  "sudo_used": false,
+  "nfs_used": false,
+  "all_gates_passed": true
+}

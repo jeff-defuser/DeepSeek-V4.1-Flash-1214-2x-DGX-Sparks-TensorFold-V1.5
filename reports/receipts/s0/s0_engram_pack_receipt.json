@@ -1,0 +1,60 @@
+{
+  "schema_version": "tensorfold-surgical-s0-engram-v1",
+  "timestamp_utc": "2026-12-17T00:10:05Z",
+  "hf_download_bytes": 0,
+  "network_mode": "none",
+  "image": "dsv41-tf-surgical:s0-base",
+  "source_dir": "/home/jeff/models/dsv41-raw/deepseek_1214",
+  "world": 2,
+  "layers": [1, 14],
+  "rank0": {
+    "rank": 0,
+    "output_dir": "/home/jeff/models/dsv41-tf-engram-r0",
+    "files": {
+      "/home/jeff/models/dsv41-tf-engram-r0/engram-l1-r0of2.bin": 50688463456,
+      "/home/jeff/models/dsv41-tf-engram-r0/engram-l14-r0of2.bin": 50689856320,
+      "/home/jeff/models/dsv41-tf-engram-r0/engram-manifest.json": 1603
+    },
+    "total_bytes": 101378321379,
+    "total_gib": 94.4159,
+    "rows_packed": {
+      "layer_1": 192001740,
+      "layer_14": 192007016
+    },
+    "pack_elapsed_s": 189,
+    "pack_inline_verify_output": "PASS: 200004 rows read back through engram_rows, 0 differ",
+    "verify_cmd": "docker run --rm --network none --user $(id -u):$(id -g) -v /home/jeff/models/dsv41-raw/deepseek_1214:/in:ro -v /home/jeff/models/dsv41-tf-engram-r0:/out:ro dsv41-tf-surgical:s0-base tf-dsv41-engram-pack verify /in /out --rank 0 --world 2 --samples 2048",
+    "verify_elapsed_s": 1,
+    "verify_output": "PASS: 4100 rows read back through engram_rows, 0 differ",
+    "verify_bad_rows": 0,
+    "post_rank_msi_mem_available_mib": 120282,
+    "post_rank_msi_swap_used_mib": 46
+  },
+  "rank1": {
+    "rank": 1,
+    "output_dir": "/home/jeff/models/dsv41-tf-engram-r1",
+    "files": {
+      "/home/jeff/models/dsv41-tf-engram-r1/engram-l1-r1of2.bin": 50689173088,
+      "/home/jeff/models/dsv41-tf-engram-r1/engram-l14-r1of2.bin": 50690555920,
+      "/home/jeff/models/dsv41-tf-engram-r1/engram-manifest.json": 1619
+    },
+    "total_bytes": 101379730627,
+    "total_gib": 94.4172,
+    "rows_packed": {
+      "layer_1": 192004428,
+      "layer_14": 192009666
+    },
+    "pack_elapsed_s": 190,
+    "pack_inline_verify_output": "PASS: 200004 rows read back through engram_rows, 0 differ",
+    "verify_cmd": "docker run --rm --network none --user $(id -u):$(id -g) -v /home/jeff/models/dsv41-raw/deepseek_1214:/in:ro -v /home/jeff/models/dsv41-tf-engram-r1:/out:ro dsv41-tf-surgical:s0-base tf-dsv41-engram-pack verify /in /out --rank 1 --world 2 --samples 2048",
+    "verify_elapsed_s": 1,
+    "verify_output": "PASS: 4100 rows read back through engram_rows, 0 differ",
+    "verify_bad_rows": 0,
+    "post_rank_msi_mem_available_mib": 120260,
+    "post_rank_msi_swap_used_mib": 46
+  },
+  "total_pack_elapsed_s": 379,
+  "total_verify_bad_rows": 0,
+  "post_pack_msi_mem_available_mib": 120260,
+  "post_pack_msi_swap_used_mib": 46
+}

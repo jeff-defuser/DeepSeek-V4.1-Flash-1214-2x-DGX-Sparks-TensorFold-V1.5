@@ -1,0 +1,225 @@
+{
+  "milestone": "V3-1",
+  "session_marks": 1,
+  "v3_0_golden_baseline": [
+    {
+      "layout": "single_user_message",
+      "target_k": 32,
+      "codes": [
+        "7419203",
+        "5831942",
+        "9024618"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46777,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 20.3585,
+        "prefill_tok_s": 2297.67,
+        "decode_s": 0.368,
+        "decode_tok_s": 65.21,
+        "wall_s": 20.7266,
+        "answer": "Amber: 7419203, Cobalt: 5831942, Saffron: 9024618"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46755,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 512,
+        "ttft_s": 20.2635,
+        "prefill_tok_s": 2307.35,
+        "decode_s": 10.8082,
+        "decode_tok_s": 47.28,
+        "wall_s": 31.0719,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies in the TensorFold-Surgical Deployment\n\n## Performance Bottlenecks\n\nThe compendium identifies several cri"
+      }
+    },
+    {
+      "layout": "single_user_message",
+      "target_k": 128,
+      "codes": [
+        "3184729",
+        "6492015",
+        "8751346"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 177845,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 81.6826,
+        "prefill_tok_s": 2177.27,
+        "decode_s": 0.3809,
+        "decode_tok_s": 63.0,
+        "wall_s": 82.0637,
+        "answer": "Amber: 3184729, Cobalt: 6492015, Saffron: 8751346"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 177823,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 512,
+        "ttft_s": 81.5782,
+        "prefill_tok_s": 2179.79,
+        "decode_s": 12.567,
+        "decode_tok_s": 40.66,
+        "wall_s": 94.1452,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies\n\n## Performance Bottlenecks\n\nThe compendium identifies GB10's physical DRAM read ceiling (~234.74 GB/s) "
+      }
+    },
+    {
+      "layout": "shared_system_prompt",
+      "target_k": 32,
+      "codes": [
+        "2948173",
+        "4610928",
+        "7359104"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46903,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 20.2752,
+        "prefill_tok_s": 2313.32,
+        "decode_s": 0.3512,
+        "decode_tok_s": 68.34,
+        "wall_s": 20.6265,
+        "answer": "Amber: 2948173, Cobalt: 4610928, Saffron: 7359104"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46881,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 256,
+        "ttft_s": 20.1298,
+        "prefill_tok_s": 2328.93,
+        "decode_s": 5.7808,
+        "decode_tok_s": 44.11,
+        "wall_s": 25.9107,
+        "sample": "The compendium centers on running DeepSeek-V4.1-Flash-1214 across two NVIDIA DGX Spark nodes (GB10, sm_121a, 128 GiB unified RAM each) via dual-rail CX7 RoCEv2. The dominant performance bottlenecks ar"
+      }
+    }
+  ],
+  "v3_1_session_marks_1": [
+    {
+      "layout": "single_user_message",
+      "target_k": 32,
+      "codes": [
+        "7419203",
+        "5831942",
+        "9024618"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46777,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 20.4597,
+        "prefill_tok_s": 2286.3,
+        "decode_s": 0.3794,
+        "decode_tok_s": 63.25,
+        "wall_s": 20.8393,
+        "answer": "Amber: 7419203, Cobalt: 5831942, Saffron: 9024618"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46755,
+        "cached_tokens": 45744,
+        "cache_hit_pct": 97.84,
+        "completion_tokens": 512,
+        "ttft_s": 0.8595,
+        "prefill_tok_s": 54394.75,
+        "decode_s": 10.8841,
+        "decode_tok_s": 46.95,
+        "wall_s": 11.7437,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies in the TensorFold-Surgical Deployment\n\n## Performance Bottlenecks\n\nThe compendium identifies several cri"
+      }
+    },
+    {
+      "layout": "single_user_message",
+      "target_k": 128,
+      "codes": [
+        "3184729",
+        "6492015",
+        "8751346"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 177845,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 81.9302,
+        "prefill_tok_s": 2170.69,
+        "decode_s": 0.3862,
+        "decode_tok_s": 62.15,
+        "wall_s": 82.3173,
+        "answer": "Amber: 3184729, Cobalt: 6492015, Saffron: 8751346"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 177823,
+        "cached_tokens": 176816,
+        "cache_hit_pct": 99.43,
+        "completion_tokens": 512,
+        "ttft_s": 1.11,
+        "prefill_tok_s": 160198.81,
+        "decode_s": 11.3385,
+        "decode_tok_s": 45.07,
+        "wall_s": 12.4486,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies\n\n## Performance Bottlenecks\n\nThe compendium identifies GB10's physical DRAM read ceiling (~234.74 GB/s) "
+      }
+    },
+    {
+      "layout": "shared_system_prompt",
+      "target_k": 32,
+      "codes": [
+        "2948173",
+        "4610928",
+        "7359104"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46903,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 20.3536,
+        "prefill_tok_s": 2304.41,
+        "decode_s": 0.3531,
+        "decode_tok_s": 67.97,
+        "wall_s": 20.7068,
+        "answer": "Amber: 2948173, Cobalt: 4610928, Saffron: 7359104"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46881,
+        "cached_tokens": 45872,
+        "cache_hit_pct": 97.85,
+        "completion_tokens": 256,
+        "ttft_s": 0.8665,
+        "prefill_tok_s": 54104.15,
+        "decode_s": 5.6876,
+        "decode_tok_s": 44.83,
+        "wall_s": 6.5541,
+        "sample": "The compendium centers on running DeepSeek-V4.1-Flash-1214 across two DGX Sparks (GB10, sm_121a, 128 GiB unified RAM each), where the dominant constraint is memory bandwidth and capacity. GB10's measu"
+      }
+    }
+  ],
+  "server_diagnostics": {
+    "single_user_32k_q2": "resumed 45744 of 46755 (97.84%), cache=between_marks at=46592 lost=848, ttft=0.818s",
+    "single_user_128k_q2": "resumed 176816 of 177823 (99.43%), cache=between_marks at=177664 lost=848, ttft=1.041s",
+    "shared_system_32k_q2": "resumed 45872 of 46881 (97.85%), cache=between_marks at=46848 lost=976, ttft=0.829s"
+  },
+  "post_suite_mem_and_swap": {
+    "asus_mem_avail_gib": 8.8753,
+    "msi_mem_avail_gib": 7.8391,
+    "swap_growth_mib": {
+      "asus": 0.0,
+      "msi": 0.0
+    }
+  }
+}

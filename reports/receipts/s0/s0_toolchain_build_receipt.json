@@ -1,0 +1,34 @@
+{
+  "schema_version": "tensorfold-surgical-s0-toolchain-v1",
+  "timestamp_utc": "2026-12-16T23:36:30Z",
+  "image": "dsv41-tf-surgical:s0-base",
+  "image_id": "sha256:9c2f3f23a6bcbc87b8c616a60b7dae2f23bcdb973d9f7584ad9331058ae4080c",
+  "image_size_bytes": 29694392458,
+  "build_elapsed_s": 1401,
+  "build_jobs": 4,
+  "tf_ref": "83b5b7f186570f74066f31454b43f499d54a8628",
+  "xgrammar_tag": "v0.2.8",
+  "xgrammar_commit": "97787376faee5ed8466cfad57c99855e4ce2f6aa",
+  "upstream_patches_applied": 76,
+  "surgical_patches_applied": 0,
+  "binaries": {
+    "tensorfold-dsv41": 149203680,
+    "tf-dsv41": 92901440,
+    "tf-dsv41-token-map": 5841888,
+    "tf-dsv41-assets": 7302992,
+    "tf-dsv41-engram-pack": 5874984
+  },
+  "libraries": {
+    "libtfgrammar.so": 3092456,
+    "libturbojpeg.so.0": 916072,
+    "libturbojpeg.so.0.4.0": 916072,
+    "libwebpdecoder.so.3": 295560,
+    "libwebpdecoder.so.3.2.0": 295560
+  },
+  "tp_mailbox_fatbin_bytes": 591416,
+  "tp_mailbox_sm121_verified": true,
+  "tp_mailbox_sm121_evidence": "cuobjdump -lelf -> ELF file 1: tp_mailbox.1.sm_121.cubin; cuobjdump -arch sm_121 -sass -> arch = sm_121, code version = [1,8], compile_size = 64bit (nvdisasm not bundled in base image)",
+  "vision_sidecar_verified": true,
+  "msi_post_build_mem_available_mib": 120094,
+  "msi_post_build_swap_used_mib": 47
+}

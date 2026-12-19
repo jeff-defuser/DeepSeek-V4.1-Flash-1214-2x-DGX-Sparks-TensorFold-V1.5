@@ -1,0 +1,357 @@
+From 1e785fffa163f07be9a17e84372bfdd14e8b0d17 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Thu, 17 Dec 2026 21:24:45 +0800
+Subject: [PATCH] 0097: lossless DSpark round-graph AOT enumeration and
+ surgical unit tests
+
+---
+ build.zig                                     |   4 +
+ zig/src/core/engine_capabilities.zig          |   1 +
+ zig/src/families/deepseek_v41/aot_needs.zig   |  39 +++
+ zig/src/families/deepseek_v41/block.zig       |   9 +-
+ .../families/deepseek_v41/surgical_test.zig   | 236 ++++++++++++++++++
+ 5 files changed, 288 insertions(+), 1 deletion(-)
+ create mode 100644 zig/src/families/deepseek_v41/surgical_test.zig
+
+diff --git a/build.zig b/build.zig
+index 0796dbb8..b9a8a11b 100644
+--- a/build.zig
++++ b/build.zig
+@@ -116,6 +116,10 @@ pub fn build(b: *std.Build) void {
+     const uocr_host = b.step("test-uocr-host", "Unlimited-OCR-2 grouped prompt plans without Metal or a GPU");
+     uocr_host.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = uocr_prompt })).step);
+     test_step.dependOn(uocr_host);
++    const dsv41_surgical = b.addRunArtifact(b.addTest(.{ .root_module = @import("zig/build/dsv41_cuda.zig").module(b, b.graph.host, "surgical_test.zig", false) }));
++    const dsv41_surgical_step = b.step("test-dsv41-surgical", "TensorFold-Surgical hybrid planning, prepared-only, RMS_FOLD, L2PF, hybrid MoE, and lossless DSpark tests");
++    dsv41_surgical_step.dependOn(&dsv41_surgical.step);
++    test_step.dependOn(dsv41_surgical_step);
+     @import("zig/build/nemotron_decode_host.zig").steps(b);
+     @import("zig/build/draft_parity.zig").steps(b);
+     @import("zig/build/gguf_host.zig").steps(b, test_step);
+diff --git a/zig/src/core/engine_capabilities.zig b/zig/src/core/engine_capabilities.zig
+index 887e5958..b4e46ee6 100644
+--- a/zig/src/core/engine_capabilities.zig
++++ b/zig/src/core/engine_capabilities.zig
+@@ -34,6 +34,7 @@ pub const Capability = enum {
+     rerank,
+     thinking_switch,
+     thinking_applicable,
++    prediction,
+ };
+ 
+ pub inline fn read(info: anytype, comptime capability: Capability) bool {
+diff --git a/zig/src/families/deepseek_v41/aot_needs.zig b/zig/src/families/deepseek_v41/aot_needs.zig
+index 3c9489bf..f47683b1 100644
+--- a/zig/src/families/deepseek_v41/aot_needs.zig
++++ b/zig/src/families/deepseek_v41/aot_needs.zig
+@@ -585,6 +585,45 @@ pub fn main(gpa: std.mem.Allocator, io: std.Io, sigs_path: []const u8, out_path:
+     var n: Needs = .{ .gpa = gpa, .sigs = &parsed.value.kernels };
+     defer n.deinit();
+     for (try @import("float_linear.zig").tables(a, &cfg, &w, &@import("serve_knobs.zig").env, log)) |t| try enumerate(gpa, &n, &cfg, &t, sv, log);
++    // TensorFold-Surgical: also enumerate hybrid MXFP8/BF16 spine + mixed-tier MoE + lossless DSpark Triton variants.
++    {
++        var sw: block.Widths = .{};
++        try sw.release.put(a, "head", .bf16);
++        try sw.release.put(a, "dspark.main_proj", .fp8);
++        for (0..cfg.allLayers()) |li| {
++            const L: u32 = @intCast(li);
++            try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wq_a", .{L}), .fp8);
++            try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wkv", .{L}), .fp8);
++            try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wq_b", .{L}), .fp8);
++            try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wo_b", .{L}), .fp8);
++            for (0..cfg.o_groups) |gi| {
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wo_a.{d}", .{ L, gi }), .fp8);
++            }
++            if (cfg.mode(L) == .full) {
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.comp_wkv", .{L}), .bf16);
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.comp_wgate", .{L}), .bf16);
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wk", .{L}), .bf16);
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wq_b", .{L}), .fp8);
++            } else if (cfg.mode(L) == .reindex) {
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wq_b", .{L}), .fp8);
++            }
++            if (cfg.isEngram(L)) {
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.engram.wkv", .{L}), .fp8);
++            }
++            inline for (.{ "w1", "w2", "w3" }) |p| {
++                try sw.release.put(a, try std.fmt.allocPrint(a, "L{d}.moe.shared.0.{s}", .{ L, p }), .fp8);
++            }
++            if (cfg.isBackbone(L)) {
++                try sw.hot_count.put(a, L, 24);
++                try sw.mul1_count.put(a, L, cfg.experts - 24);
++                try sw.experts.put(a, L, .{ .{ 4, 6 }, .{ 4, 6 } });
++                try sw.gm.put(a, L, .{ (1 << 4) | (1 << 6), (1 << 4) | (1 << 6) });
++            } else {
++                try sw.mxfp4_experts.put(a, L, cfg.dspark_experts);
++            }
++        }
++        try enumerate(gpa, &n, &cfg, &sw, sv, log);
++    }
+     var out: std.Io.Writer.Allocating = .init(gpa);
+     defer out.deinit();
+     const ow = &out.writer;
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index e475eb56..53bd4537 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -607,7 +607,14 @@ pub const Emitter = struct {
+     // L2 prefetch (TF_DSV41_L2PF): table rows filled by l2pf.zig at boot, issued on the runner's side stream ------
+ 
+     /// What a site prefetches, in read order: a weight, a projection's trellis words, or an expert entry's trellis.
+-    pub const L2Src = struct { kind: enum { weight, words, expert }, name: []const u8, index: u32 = 0, offset: u64 = 0, bytes: u64 };
++    pub const L2Src = struct {
++        pub const Kind = enum { weight, words, expert };
++        kind: Kind,
++        name: []const u8,
++        index: u32 = 0,
++        offset: u64 = 0,
++        bytes: u64,
++    };
+     pub const L2Site = enum { o, f, x };
+ 
+     pub const linSrcs = block_prefetch.linSrcs;
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+new file mode 100644
+index 00000000..93142941
+--- /dev/null
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -0,0 +1,236 @@
++//! Unit tests for TensorFold-Surgical (Patches 0077..0080): hybrid planning, prepared-only, RMS_FOLD + L2PF,
++//! mixed-tier MoE decode/prefill emission, and lossless 3-layer DSpark inside ROUND_GRAPH.
++
++const std = @import("std");
++const testing = std.testing;
++const Config = @import("config.zig").Config;
++const Pack = @import("pack.zig").Pack;
++const Spec = @import("pack.zig").Spec;
++const plan = @import("plan.zig");
++const named = @import("named.zig");
++const prepared = @import("prepared.zig");
++const prepare_rank = @import("prepare_rank.zig");
++const block = @import("block.zig");
++const block_moe = @import("block_moe.zig");
++const block_prefill = @import("block_prefill.zig");
++const block_prefill_moe = @import("block_prefill_moe.zig");
++const block_prefetch = @import("block_prefetch.zig");
++const release_dense = @import("release_dense.zig");
++const dspark_emit = @import("dspark_emit.zig");
++
++fn makeHybridWidths(a: std.mem.Allocator, cfg: *const Config) !block.Widths {
++    var w: block.Widths = .{};
++    try w.release.put(a, "head", .bf16);
++    try w.release.put(a, "dspark.main_proj", .fp8);
++    for (0..cfg.allLayers()) |li| {
++        const L: u32 = @intCast(li);
++        try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wq_a", .{L}), .fp8);
++        try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wkv", .{L}), .fp8);
++        try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wq_b", .{L}), .fp8);
++        try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wo_b", .{L}), .fp8);
++        for (0..cfg.o_groups) |gi| {
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.wo_a.{d}", .{ L, gi }), .fp8);
++        }
++        if (cfg.mode(L) == .full) {
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.comp_wkv", .{L}), .bf16);
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.comp_wgate", .{L}), .bf16);
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wk", .{L}), .bf16);
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wq_b", .{L}), .fp8);
++        } else if (cfg.mode(L) == .reindex) {
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.attn.ix_wq_b", .{L}), .fp8);
++        }
++        if (cfg.isEngram(L)) {
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.engram.wkv", .{L}), .fp8);
++        }
++        inline for (.{ "w1", "w2", "w3" }) |p| {
++            try w.release.put(a, try std.fmt.allocPrint(a, "L{d}.moe.shared.0.{s}", .{ L, p }), .fp8);
++        }
++        if (cfg.isBackbone(L)) {
++            try w.hot_count.put(a, L, 23);
++            try w.mul1_count.put(a, L, cfg.experts - 23);
++            try w.experts.put(a, L, .{ .{ 4, 6 }, .{ 4, 6 } });
++            try w.gm.put(a, L, .{ (1 << 4) | (1 << 6), (1 << 4) | (1 << 6) });
++        } else {
++            try w.mxfp4_experts.put(a, L, cfg.dspark_experts);
++        }
++    }
++    return w;
++}
++
++test "surgical 0077: prepared-only reads pack_digest.hex and fails fast on missing layer" {
++    const a = testing.allocator;
++    const io = testing.io;
++    var tmp = testing.tmpDir(.{});
++    defer tmp.cleanup();
++    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
++    defer a.free(root);
++
++    const digest: [32]u8 = @splat(0xab);
++    const key: prepared.Key = .{ .rank = 0, .world = 2, .o_groups = 8, .blocks = &.{ 0, 1 }, .dspark = false };
++    var cw = try prepared.Cache.open(a, io, root, digest, key, true, false);
++    defer cw.deinit();
++
++    // pack_digest.hex was written automatically and reads back identically
++    const got_digest = try prepared.readPackDigestHex(io, root);
++    try testing.expectEqualSlices(u8, &digest, &got_digest);
++
++    // prepared_only fails fast with error.PreparedCacheMiss on a missing file
++    var cr = try prepared.Cache.open(a, io, root, got_digest, key, false, true);
++    defer cr.deinit();
++    cr.prepared_only = true;
++    var p = Pack.init(a);
++    defer p.deinit();
++    var b: named.Builder = .{ .gpa = a, .io = io, .pack = &p };
++    defer b.deinit();
++    try testing.expectError(error.PreparedCacheMiss, cr.get(&b, "L0", &.{}));
++}
++
++test "surgical 0077: writeHeaderStub truncates safetensors shards to header-only bytes" {
++    const a = testing.allocator;
++    const io = testing.io;
++    var tmp = testing.tmpDir(.{});
++    defer tmp.cleanup();
++    const specs = [_]Spec{
++        .{ .name = "a.weight", .dtype = "F8_E4M3", .shape = &.{ 64, 64 }, .fill = 1 },
++        .{ .name = "a.scale", .dtype = "F8_E8M0", .shape = &.{ 2, 2 }, .fill = 127 },
++    };
++    const img = try @import("pack.zig").image(a, &specs);
++    defer a.free(img);
++    try tmp.dir.createDirPath(io, "pack");
++    try tmp.dir.writeFile(io, .{ .sub_path = "pack/model.safetensors", .data = img });
++    try tmp.dir.writeFile(io, .{ .sub_path = "pack/config.json", .data = "{}" });
++    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
++    defer a.free(base);
++    const pack_dir = try std.fs.path.join(a, &.{ base, "pack" });
++    defer a.free(pack_dir);
++    const stub_dir = try std.fs.path.join(a, &.{ base, "stub" });
++    defer a.free(stub_dir);
++
++    var p = try Pack.open(a, io, pack_dir);
++    defer p.deinit();
++    const stub_bytes = try prepare_rank.writeHeaderStub(a, io, &p, stub_dir);
++    try testing.expect(stub_bytes > 8 and stub_bytes < img.len);
++}
++
++test "surgical 0078: release RMS_FOLD emits rms_actq with normed output only for mixed FP8+BF16 groups and L2PF emits weight spans" {
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try makeHybridWidths(a, &cfg);
++    var e: block.Emitter = .{ .a = a, .cfg = &cfg, .w = &w, .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true }, .n = 4, .start = 0 };
++    const x = try e.buf("w.out", .{}, .bf16, &.{ 4, cfg.hidden });
++    const nw = try e.weight("L2.attn_norm", .{}, .f32, &.{cfg.hidden});
++    const y_fp8 = try e.buf("L.qa", .{}, .bf16, &.{ 4, cfg.q_lora });
++    const y_bf16 = try e.buf("L.comp", .{}, .bf16, &.{ 4, cfg.head_dim });
++
++    // Pure FP8 group: rms_actq gets normed = .none
++    try e.fusedNorm("q", &.{.{ .w = "L0.attn.wq_a", .x = x, .y = y_fp8, .k = cfg.hidden, .n = cfg.q_lora }}, .{ .w = nw, .eps = 1e-6 });
++    try testing.expectEqualStrings(release_dense.ext ++ ".rms_actq", e.out.items[0].name);
++    try testing.expect(e.out.items[0].args[5].arg == .none);
++    try testing.expectEqualStrings(release_dense.ext ++ ".fp8", e.out.items[1].name);
++
++    // Mixed FP8 + BF16 group: single rms_actq emits BF16 normed for the sibling BF16 projection
++    e.out.clearRetainingCapacity();
++    try e.fusedNorm("x", &.{
++        .{ .w = "L2.attn.wq_a", .x = x, .y = y_fp8, .k = cfg.hidden, .n = cfg.q_lora },
++        .{ .w = "L2.attn.comp_wkv", .x = x, .y = y_bf16, .k = cfg.hidden, .n = cfg.head_dim },
++    }, .{ .w = nw, .eps = 1e-6 });
++    try testing.expectEqualStrings(release_dense.ext ++ ".rms_actq", e.out.items[0].name);
++    try testing.expect(e.out.items[0].args[5].arg == .t);
++    try testing.expectEqualStrings(release_dense.ext ++ ".fp8", e.out.items[1].name);
++    try testing.expectEqualStrings(release_dense.ext ++ ".bf16", e.out.items[2].name);
++
++    // L2PF: site .o and site .f emit .weight spans for .w and .s
++    const srcs_o = try block_prefetch.l2pfSources(&e, 0, .o);
++    try testing.expect(srcs_o.len >= 4);
++    for (srcs_o) |s| try testing.expectEqual(block.Emitter.L2Src.Kind.weight, s.kind);
++    const srcs_f = try block_prefetch.l2pfSources(&e, 0, .f);
++    try testing.expectEqual(@as(usize, 5), srcs_f.len); // gate + shared w1.{w,s} + shared w3.{w,s}
++    for (srcs_f) |s| try testing.expectEqual(block.Emitter.L2Src.Kind.weight, s.kind);
++}
++
++test "surgical 0079: hybrid MoE decode and prefill emit Hot MXFP4 + MXFP8 shared + MUL1 k2 in {4,6}" {
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try makeHybridWidths(a, &cfg);
++
++    // Decode (n = 6, r1 = true, x3ld_epi = true)
++    var ed: block.Emitter = .{
++        .a = a,
++        .cfg = &cfg,
++        .w = &w,
++        .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true, .x3ld_epi = true },
++        .n = 6,
++        .start = 0,
++    };
++    try block_moe.moe(&ed, 0);
++    var saw_remap = false;
++    var saw_gateup_mxfp4 = false;
++    var saw_epi_down = false;
++    var saw_hybrid_add = false;
++    for (ed.out.items) |c| {
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".mul1_remap")) saw_remap = true;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".gateup")) saw_gateup_mxfp4 = true;
++        if (std.mem.eql(u8, c.name, "tf_dsv41_x3ld_epi_v1.down")) saw_epi_down = true;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".hybrid_add")) saw_hybrid_add = true;
++    }
++    try testing.expect(saw_remap and saw_gateup_mxfp4 and saw_epi_down and saw_hybrid_add);
++
++    // Prefill (n = 128, gm_v2 = .one)
++    var ep: block.Emitter = .{
++        .a = a,
++        .cfg = &cfg,
++        .w = &w,
++        .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true, .gm_v2 = .one },
++        .n = 128,
++        .start = 0,
++    };
++    var seg: block_prefill.Seg = .{ .e = &ep, .staged = false, .ring = 2 * cfg.window };
++    try block_prefill_moe.moeBlock(&seg, 0);
++    var saw_rot_in = false;
++    var saw_gm2 = false;
++    var saw_hybrid_combine = false;
++    for (ep.out.items) |c| {
++        if (std.mem.eql(u8, c.name, "tensorfold_exl3_experts_v1.rot_in")) saw_rot_in = true;
++        if (std.mem.eql(u8, c.name, "tf_dsv41_x3gm_v1.gateup2")) saw_gm2 = true;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".hybrid_combine")) saw_hybrid_combine = true;
++    }
++    try testing.expect(saw_rot_in and saw_gm2 and saw_hybrid_combine);
++}
++
++test "surgical 0080: lossless 3-layer DSpark keeps W=3->J=2 compaction, release MoE/dense, BF16 head, and zero kit_logits" {
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try makeHybridWidths(a, &cfg);
++    const o: block.Options = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true };
++
++    // Ingest main_proj uses lossless MXFP8 release_dense
++    const ing = try dspark_emit.emitIngest(a, &cfg, &w, o, 4, 0);
++    var saw_fp8_mp = false;
++    for (ing) |c| if (std.mem.eql(u8, c.name, release_dense.ext ++ ".fp8")) {
++        saw_fp8_mp = true;
++    };
++    try testing.expect(saw_fp8_mp);
++
++    // Draft pass with W=3 -> J=2 compaction over 3 lossless DSpark blocks (L40..42)
++    const cs = try dspark_emit.emitPassSlotsCompact(a, &cfg, &w, o, 3, 2, 1, 1);
++    var saw_compact = false;
++    var saw_rel_moe = false;
++    var saw_bf16_head = false;
++    var saw_kit = false;
++    for (cs) |c| {
++        if (std.mem.eql(u8, c.name, "glue.ds_compact_final")) saw_compact = true;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".gateup")) saw_rel_moe = true;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".bf16")) saw_bf16_head = true;
++        if (std.mem.eql(u8, c.name, "glue.kit_logits")) saw_kit = true;
++    }
++    try testing.expect(saw_compact);
++    try testing.expect(saw_rel_moe);
++    try testing.expect(saw_bf16_head);
++    try testing.expect(!saw_kit);
++}
+-- 
+2.56.1
+

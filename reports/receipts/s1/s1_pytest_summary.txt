@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.9, pytest-9.2.0, pluggy-1.7.0 -- /home/jeff/Projects/agy/local-AI/.venv/bin/python
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/jeff/Projects/agy/local-AI
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.173.3
+collecting ... collected 12 items
+
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_zero_agpl_contamination PASSED [  8%]
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_notice_complete_and_permissive PASSED [ 16%]
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_upstream_patch_pin_integrity PASSED [ 25%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_tp2_partition_tile_equivalence PASSED [ 33%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_odirect_4096_alignment_symbolic_and_concrete PASSED [ 41%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_expert_15360_tier_bijection PASSED [ 50%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_per_rank_memory_budget_within_99_5_gib PASSED [ 58%]
+dsv41-tensorfold-a/tests/test_s1_surgical_patches_and_receipts.py::test_s1_surgical_patches_and_zig_tests PASSED [ 66%]
+dsv41-tensorfold-a/tests/test_s1_surgical_patches_and_receipts.py::test_s1_ptxas_zero_spill_and_compute_sanitizer PASSED [ 75%]
+dsv41-tensorfold-a/tests/test_s1_surgical_patches_and_receipts.py::test_s1_cold_l2_bandwidth_and_moe_speedup PASSED [ 83%]
+dsv41-tensorfold-a/tests/test_s1_surgical_patches_and_receipts.py::test_s1_single_gpu_2l_dspark_numerical_fidelity PASSED [ 91%]
+dsv41-tensorfold-a/tests/test_s1_surgical_patches_and_receipts.py::test_s1_prepared_caches_stub_and_triton_aot_assets PASSED [100%]
+
+============================== 12 passed in 0.31s ==============================

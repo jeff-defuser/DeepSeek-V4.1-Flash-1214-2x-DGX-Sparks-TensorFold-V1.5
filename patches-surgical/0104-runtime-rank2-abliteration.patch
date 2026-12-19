@@ -1,0 +1,550 @@
+From 0fe300ff6b329a4741ef54d0dbd48e7c06c512aa Mon Sep 17 00:00:00 2001
+From: Jeff <you@example.com>
+Date: Fri, 18 Dec 2026 13:49:53 +0800
+Subject: [PATCH] surgical 0104: runtime rank-2 refusal-subspace abliteration
+ (V3-4 Plan B)
+
+---
+ zig/kernels/cuda/deepseek_v41/release_glue.cu |  76 ++++++
+ zig/src/families/deepseek_v41/block.zig       |   2 +
+ zig/src/families/deepseek_v41/cuda_model.zig  |   4 +
+ .../families/deepseek_v41/kernels_release.zig |  25 +-
+ .../deepseek_v41/kernels_replay_release.zig   |  16 ++
+ .../families/deepseek_v41/release_dense.zig   |  12 +
+ .../families/deepseek_v41/runtime_ablit.zig   | 221 ++++++++++++++++++
+ .../families/deepseek_v41/serve_engine.zig    |   2 +
+ .../families/deepseek_v41/surgical_test.zig   |  47 ++++
+ zig/src/platform/environment_dsv41_rules.zig  |   2 +
+ 10 files changed, 406 insertions(+), 1 deletion(-)
+ create mode 100644 zig/src/families/deepseek_v41/runtime_ablit.zig
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_glue.cu b/zig/kernels/cuda/deepseek_v41/release_glue.cu
+index 534a405e..65255826 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_glue.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_glue.cu
+@@ -77,3 +77,79 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_rms_actq(RelRms a
+     __shared__ float part[8];
+     for (long long row = blockIdx.x; row < a.m; row += gridDim.x) rms_row(a, row, part, threadIdx.x);
+ }
++
++// Runtime Rank-2 refusal-subspace abliteration (V3-4 Plan B):
++// In-place y[r, d] <- y[r, d] - strength * (dot0 * Q[d, 0] + dot1 * Q[d, 1]) per row r in [0, m).
++// Q is float2[k] (row-major orthonormal rank-2 basis, 40 KiB for D=5120, resident in L1/L2).
++struct RelAblitProj {
++    char* y;
++    long long y_ld;
++    const float2* q;
++    float strength;
++    int m;
++    int k;
++    int f32;
++};
++
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_ablit_proj(RelAblitProj a) {
++    __shared__ float p0[8];
++    __shared__ float p1[8];
++    const int tid = threadIdx.x;
++    const int lane = tid & 31;
++    const int warp = tid >> 5;
++    for (long long row = blockIdx.x; row < a.m; row += gridDim.x) {
++        float s0 = 0.0f;
++        float s1 = 0.0f;
++        if (a.f32) {
++            float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
++            for (int i = tid; i < a.k; i += 256) {
++                const float v = yr[i];
++                const float2 qv = a.q[i];
++                s0 = fmaf(v, qv.x, s0);
++                s1 = fmaf(v, qv.y, s1);
++            }
++        } else {
++            __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
++            for (int i = tid; i < a.k; i += 256) {
++                const float v = __bfloat162float(yr[i]);
++                const float2 qv = a.q[i];
++                s0 = fmaf(v, qv.x, s0);
++                s1 = fmaf(v, qv.y, s1);
++            }
++        }
++#pragma unroll
++        for (int o = 16; o > 0; o >>= 1) {
++            s0 = s0 + __shfl_xor_sync(0xffffffffu, s0, o);
++            s1 = s1 + __shfl_xor_sync(0xffffffffu, s1, o);
++        }
++        if (lane == 0) {
++            p0[warp] = s0;
++            p1[warp] = s1;
++        }
++        __syncthreads();
++        float d0 = p0[0];
++        float d1 = p1[0];
++#pragma unroll
++        for (int w = 1; w < 8; ++w) {
++            d0 = d0 + p0[w];
++            d1 = d1 + p1[w];
++        }
++        __syncthreads();
++        const float c0 = a.strength * d0;
++        const float c1 = a.strength * d1;
++        if (a.f32) {
++            float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
++            for (int i = tid; i < a.k; i += 256) {
++                const float2 qv = a.q[i];
++                yr[i] = yr[i] - (c0 * qv.x + c1 * qv.y);
++            }
++        } else {
++            __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
++            for (int i = tid; i < a.k; i += 256) {
++                const float2 qv = a.q[i];
++                const float v = __bfloat162float(yr[i]);
++                yr[i] = __float2bfloat16_rn(v - (c0 * qv.x + c1 * qv.y));
++            }
++        }
++    }
++}
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index da42a906..f293a805 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -108,6 +108,8 @@ pub const Options = struct {
+     ds_int4_head: bool = false,
+     /// TF_DSV41_CERT_HEAD (V3-2C, target decode <= 16 rows): defer head out of backbone graph for 0-ULP CertHead greedy
+     defer_head: bool = false,
++    /// TF_DSV41_ABLIT_PATH / _SCALE (V3-4 Plan B): optional runtime rank-2 refusal-subspace projection strengths
++    ablit_scales: ?*const @import("runtime_ablit.zig").Scales = null,
+     /// after each block, its streams with the last post applied out of place, to glue step "trace" (never served)
+     trace: bool = false,
+     /// DSpark's taps: boundaries entering target layers write the streams' mean into "w.taps" bf16 [n, 3 x hidden]
+diff --git a/zig/src/families/deepseek_v41/cuda_model.zig b/zig/src/families/deepseek_v41/cuda_model.zig
+index 3a10bd19..cd32218e 100644
+--- a/zig/src/families/deepseek_v41/cuda_model.zig
++++ b/zig/src/families/deepseek_v41/cuda_model.zig
+@@ -385,6 +385,10 @@ pub const Model = struct {
+         if (!o.front_stage) {
+             _ = try @import("cert_head.zig").CertHead.maybeInit(gpa, &m.f);
+         }
++        // V3-4 Plan B: optional runtime Rank-2 refusal-subspace abliteration (40 KiB GPU Q buffer, 0 weight edits)
++        if (!o.front_stage) {
++            _ = try @import("runtime_ablit.zig").RuntimeAblit.maybeInit(gpa, io, &m.f);
++        }
+         // the buffer plan: every window up to the prefill rows (a verify window is at most a block + 1), DSpark's too
+         var buckets: [64]u32 = undefined;
+         const nb = @max(o.prefill_rows, m.cfg.dspark_block + 1);
+diff --git a/zig/src/families/deepseek_v41/kernels_release.zig b/zig/src/families/deepseek_v41/kernels_release.zig
+index 0fc1aa6c..b1545a9f 100644
+--- a/zig/src/families/deepseek_v41/kernels_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_release.zig
+@@ -123,8 +123,19 @@ pub const DsInt4Head = extern struct {
+ 
+ pub const ds_int4_smem: u32 = 34816;
+ 
++/// Mirrors RelAblitProj (release_glue.cu): runtime rank-2 refusal-subspace projection.
++pub const AblitProj = extern struct {
++    y: u64 = 0,
++    y_ld: i64 = 0,
++    q: u64 = 0,
++    strength: f32 = 0.0,
++    m: c_int = 0,
++    k: c_int = 0,
++    f32: c_int = 0,
++};
++
+ comptime {
+-    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(DsInt4Head) == 72);
++    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
+ }
+ 
+ /// A staged tile's geometry (release_proj.cu's Cfg): rows and columns a CTA, threads, stages, dynamic shared bytes.
+@@ -181,6 +192,8 @@ pub const Functions = struct {
+     /// V3-2A-INT4 Group-32 symmetric INT4 DSpark drafter head kernels
+     ds_int4_build: ?cuda.Function = null,
+     ds_int4_head: ?cuda.Function = null,
++    /// V3-4 Plan B: runtime rank-2 refusal-subspace projection (in release_glue.cu)
++    ablit_proj: ?cuda.Function = null,
+ 
+     /// `proj`: the dsv41_rel image, `glue`: dsv41_rel_glue.
+     pub fn resolve(proj: cuda.Module, glue: cuda.Module) !Functions {
+@@ -207,6 +220,7 @@ pub const Functions = struct {
+             .cert_rescore_merge = proj.function("tf_dsv41_rel_cert_rescore_merge") catch null,
+             .ds_int4_build = proj.function("tf_dsv41_rel_ds_int4_build") catch null,
+             .ds_int4_head = proj.function("tf_dsv41_rel_ds_int4_head") catch null,
++            .ablit_proj = glue.function("tf_dsv41_rel_ablit_proj") catch null,
+         };
+         for ([_]Form{ .fp8, .bf16 }, &f.staged) |form, *row| for (row, [_]Size{ .decode, .mid, .prompt }) |fun, size| {
+             const t = tile(form, size);
+@@ -392,6 +406,15 @@ pub const Ops = struct {
+         const gy: u32 = (@as(u32, @intCast(a.m)) + 15) / 16;
+         try cuda.launch.launch(f_head, .{ .grid = .{ .x = gx, .y = gy }, .block = .{ .x = 64 }, .shared = ds_int4_smem }, o.s, &args);
+     }
++
++    pub fn ablitProj(o: Ops, a: AblitProj) !void {
++        if (a.m <= 0 or a.k <= 0 or @rem(a.k, 32) != 0 or a.y_ld < a.k) return error.Shape;
++        if (a.y == 0 or a.q == 0 or !std.math.isFinite(a.strength)) return error.Shape;
++        const f_ablit = o.f.ablit_proj orelse return error.Unsupported;
++        var args: cuda.Args = .{};
++        args.add(a);
++        try cuda.launch.launch(f_ablit, .{ .grid = .{ .x = ctas(@intCast(a.m), 1) }, .block = .{ .x = glue_threads } }, o.s, &args);
++    }
+ };
+ 
+ test "release launches refuse ragged groups, narrow views, odd splits and missing scratch" {
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index 7bfe78f6..ceb27593 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -308,5 +308,21 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         });
+         return true;
+     }
++    if (is(func, "ablit_proj")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "y", "q", "strength" } };
++        const y = try c.tensor(0);
++        const q = try c.tensor(1);
++        if (q.dtype != .f32 or q.shape.len != 2 or q.shape[1] != 2 or q.shape[0] != y.shape[1]) return error.WrongArgument;
++        try o.ablitProj(.{
++            .y = y.ptr,
++            .y_ld = y.stride[0],
++            .q = q.ptr,
++            .strength = @floatCast(try c.float(2)),
++            .m = try rows(y),
++            .k = try cols(y),
++            .f32 = try f32Of(y),
++        });
++        return true;
++    }
+     return error.Unsupported;
+ }
+diff --git a/zig/src/families/deepseek_v41/release_dense.zig b/zig/src/families/deepseek_v41/release_dense.zig
+index 94f390fb..c3bf7175 100644
+--- a/zig/src/families/deepseek_v41/release_dense.zig
++++ b/zig/src/families/deepseek_v41/release_dense.zig
+@@ -74,6 +74,18 @@ pub fn project(e: *Emitter, w: []const u8, form: Form, src: Src, m: i64, k: i64,
+         }),
+         .bf16 => try e.ext(ext ++ ".bf16", &.{ src.bf16, try e.weight("{s}.w", .{w}, .bf16, &.{ n, k }), y, .{ .i = col }, p }),
+     }
++    if (e.o.ablit_scales) |sc| {
++        if (col == 0 and n == e.cfg.hidden) {
++            const ablit = @import("runtime_ablit.zig");
++            if (ablit.strengthFor(w, sc, e.cfg.layers)) |s| {
++                try e.ext(ext ++ ".ablit_proj", &.{
++                    y,
++                    try e.buf(ablit.role_q, .{}, .f32, &.{ n, ablit.ablit_rank }),
++                    .{ .f = @as(f64, s) },
++                });
++            }
++        }
++    }
+ }
+ 
+ /// A weight prefix's form, from the loaded weights (gate_forward.widths).
+diff --git a/zig/src/families/deepseek_v41/runtime_ablit.zig b/zig/src/families/deepseek_v41/runtime_ablit.zig
+new file mode 100644
+index 00000000..71445fc1
+--- /dev/null
++++ b/zig/src/families/deepseek_v41/runtime_ablit.zig
+@@ -0,0 +1,221 @@
++//! Runtime Rank-2 Refusal-Subspace Abliteration (V3-4 Plan B).
++//! Copyright 2026 Jeff (@jeff-defuser) and Contributors. Licensed under Apache-2.0.
++//!
++//! Applies linear rank-2 orthogonal projection `y <- y - s * Q (Q^T y)` in-place after
++//! `L{0..layers-1}.attn.wo_b` and `L{0..layers-1}.moe.shared.0.w2` (both decode and prefill,
++//! exact under TP=2 sum-AllReduce by linearity). Leaves all on-disk weights, routed experts,
++//! embeddings, vision tower, Engram tables, and DSpark MTP layers (`L >= layers`) untouched.
++const std = @import("std");
++const cuda = @import("cuda");
++const fwd = @import("forward.zig");
++const Io = std.Io;
++
++pub const role_q = "s.ablit.q";
++pub const max_layers: usize = 64;
++pub const ablit_rank: u32 = 2;
++
++/// Per-layer projection strengths: `[layer][0]` = `attn.wo_b`, `[layer][1]` = `moe.shared.0.w2`.
++pub const Scales = [max_layers][2]f32;
++
++const Header = extern struct {
++    magic: [8]u8,
++    version: u32,
++    hidden: u32,
++    layers: u32,
++    rank: u32,
++};
++
++comptime {
++    std.debug.assert(@sizeOf(Header) == 24);
++}
++
++pub const Target = struct {
++    layer: u32,
++    kind: u1, // 0 = attn.wo_b, 1 = moe.shared.0.w2
++};
++
++/// Matches `L<N>.attn.wo_b` (kind=0) and `L<N>.moe.shared.0.w2` (kind=1) for `N < max_layer` ONLY.
++pub fn parseWeightTarget(w: []const u8, max_layer: u32) ?Target {
++    if (w.len < 12 or w[0] != 'L') return null;
++    const dot = std.mem.indexOfScalar(u8, w, '.') orelse return null;
++    if (dot < 2) return null;
++    const layer = std.fmt.parseInt(u32, w[1..dot], 10) catch return null;
++    if (layer >= max_layer or layer >= max_layers) return null;
++    const suffix = w[dot + 1 ..];
++    if (std.mem.eql(u8, suffix, "attn.wo_b")) return .{ .layer = layer, .kind = 0 };
++    if (std.mem.eql(u8, suffix, "moe.shared.0.w2")) return .{ .layer = layer, .kind = 1 };
++    return null;
++}
++
++/// Returns non-zero projection strength for `w`, or `null` if inactive/unmatched.
++pub fn strengthFor(w: []const u8, scales: *const Scales, max_layer: u32) ?f32 {
++    const t = parseWeightTarget(w, max_layer) orelse return null;
++    const s = scales[t.layer][t.kind];
++    return if (s != 0.0 and std.math.isFinite(s)) s else null;
++}
++
++pub const RuntimeAblit = struct {
++    gpa: std.mem.Allocator,
++    q_buf: cuda.DeviceBuffer,
++    scales: Scales,
++    hidden: u32,
++    layers: u32,
++    active_count: u32,
++    global_scale: f32,
++
++    pub fn deinit(x: *RuntimeAblit) void {
++        x.q_buf.free();
++        x.gpa.destroy(x);
++    }
++
++    pub fn scaleFromEnv() !f32 {
++        const s = try @import("sys").environment.read(f64, "TF_DSV41_ABLIT_SCALE", 1.0);
++        if (!std.math.isFinite(s) or s < 0.0) return error.BadAblitConfig;
++        return @floatCast(s);
++    }
++
++    /// Loads `TFABLT01` rank-2 subspace file when `TF_DSV41_ABLIT_PATH` is set and
++    /// `TF_DSV41_ABLIT_SCALE > 0`, uploads `Q [hidden, 2]` f32 (`~40 KiB`) to GPU,
++    /// binds external persistent role `"s.ablit.q"`, and enables `f.opts.ablit_scales`.
++    pub fn maybeInit(gpa: std.mem.Allocator, io: Io, f: *fwd.Forward) !?*RuntimeAblit {
++        const file_path = (try @import("sys").environment.path(
++            "TF_DSV41_ABLIT_PATH",
++            @import("sys").environment.Process.get(.{}, "TF_DSV41_ABLIT_PATH"),
++        )) orelse return null;
++        if (file_path.len == 0) return null;
++
++        const global_scale = try scaleFromEnv();
++        if (global_scale == 0.0) {
++            std.log.scoped(.dsv41).info("runtime ablit: TF_DSV41_ABLIT_SCALE=0 -> disabled (stock 0-ULP path)", .{});
++            return null;
++        }
++
++        const r = f.runner;
++        if (r.kernels.rel == null) {
++            std.log.scoped(.dsv41).err("runtime ablit: release kernels not loaded", .{});
++            return error.BadAblitConfig;
++        }
++        const D: u32 = f.cfg.hidden;
++        const L: u32 = f.cfg.layers;
++        if (L == 0 or L > max_layers or D == 0 or D % 32 != 0) {
++            std.log.scoped(.dsv41).err("runtime ablit: incompatible model geometry L={d} D={d}", .{ L, D });
++            return error.BadAblitConfig;
++        }
++
++        const file = Io.Dir.cwd().openFile(io, file_path, .{}) catch |err| {
++            std.log.scoped(.dsv41).err("runtime ablit: failed to open {s} ({t})", .{ file_path, err });
++            return error.BadAblitConfig;
++        };
++        defer file.close(io);
++
++        var hdr_bytes: [@sizeOf(Header)]u8 = undefined;
++        const hn = try file.readPositionalAll(io, &hdr_bytes, 0);
++        if (hn != @sizeOf(Header)) {
++            std.log.scoped(.dsv41).err("runtime ablit: truncated header in {s}", .{file_path});
++            return error.BadAblitConfig;
++        }
++        const hdr = std.mem.bytesToValue(Header, &hdr_bytes);
++        if (!std.mem.eql(u8, &hdr.magic, "TFABLT01") or hdr.version != 1 or
++            hdr.hidden != D or hdr.layers != L or hdr.rank != ablit_rank)
++        {
++            std.log.scoped(.dsv41).err(
++                "runtime ablit: header mismatch in {s} (got ver={d} D={d} L={d} R={d}, want ver=1 D={d} L={d} R=2)",
++                .{ file_path, hdr.version, hdr.hidden, hdr.layers, hdr.rank, D, L },
++            );
++            return error.BadAblitConfig;
++        }
++
++        const scales_bytes: usize = @as(usize, L) * 2 * @sizeOf(f32);
++        const q_bytes: usize = @as(usize, D) * ablit_rank * @sizeOf(f32);
++        const payload = try gpa.alloc(u8, scales_bytes + q_bytes);
++        defer gpa.free(payload);
++        const pn = try file.readPositionalAll(io, payload, @sizeOf(Header));
++        if (pn != payload.len) {
++            std.log.scoped(.dsv41).err("runtime ablit: truncated payload in {s} ({d} vs {d})", .{ file_path, pn, payload.len });
++            return error.BadAblitConfig;
++        }
++
++        var scales: Scales = std.mem.zeroes(Scales);
++        var active_count: u32 = 0;
++        const raw_scales = std.mem.bytesAsSlice(f32, payload[0..scales_bytes]);
++        for (0..L) |li| {
++            for (0..2) |ki| {
++                const v = raw_scales[li * 2 + ki];
++                if (!std.math.isFinite(v)) {
++                    std.log.scoped(.dsv41).err("runtime ablit: non-finite scale at L={d} kind={d}", .{ li, ki });
++                    return error.BadAblitConfig;
++                }
++                const eff = v * global_scale;
++                scales[li][ki] = eff;
++                if (eff != 0.0) active_count += 1;
++            }
++        }
++        if (active_count == 0) {
++            std.log.scoped(.dsv41).info("runtime ablit: 0 active matrices in {s} -> disabled", .{file_path});
++            return null;
++        }
++
++        // Validate Q entries are finite before uploading to GPU
++        const q_slice = payload[scales_bytes..][0..q_bytes];
++        const q_f32 = std.mem.bytesAsSlice(f32, q_slice);
++        for (q_f32) |v| {
++            if (!std.math.isFinite(v)) {
++                std.log.scoped(.dsv41).err("runtime ablit: non-finite entry in Q basis of {s}", .{file_path});
++                return error.BadAblitConfig;
++            }
++        }
++
++        var q_buf = try cuda.DeviceBuffer.alloc(r.d, q_bytes);
++        errdefer q_buf.free();
++        try q_buf.upload(0, q_slice);
++
++        const x = try gpa.create(RuntimeAblit);
++        errdefer gpa.destroy(x);
++        x.* = .{
++            .gpa = gpa,
++            .q_buf = q_buf,
++            .scales = scales,
++            .hidden = D,
++            .layers = L,
++            .active_count = active_count,
++            .global_scale = global_scale,
++        };
++        const Drop = struct {
++            fn run(ptr: *anyopaque) void {
++                const owner: *RuntimeAblit = @ptrCast(@alignCast(ptr));
++                owner.deinit();
++            }
++        };
++        try @import("construction.zig").attach(f, x, Drop.run);
++        errdefer @import("construction.zig").failed(f, x);
++
++        try r.externals(&.{
++            .{ .role = role_q, .addr = x.q_buf.ptr },
++        });
++        f.opts.ablit_scales = &x.scales;
++        const rank: u32 = @intCast(f.comm.rank());
++        std.log.scoped(.dsv41).info(
++            "runtime ablit: rank {d} loaded {s} ({d} active matrices, scale={d:.3}, {d:.1} KiB GPU)",
++            .{ rank, file_path, active_count, global_scale, @as(f64, @floatFromInt(q_bytes)) / 1024.0 },
++        );
++        return x;
++    }
++};
++
++test "parseWeightTarget matches backbone L0..39 wo_b and shared.0.w2 only" {
++    const t0 = parseWeightTarget("L0.attn.wo_b", 40).?;
++    try std.testing.expectEqual(@as(u32, 0), t0.layer);
++    try std.testing.expectEqual(@as(u1, 0), t0.kind);
++
++    const t1 = parseWeightTarget("L39.moe.shared.0.w2", 40).?;
++    try std.testing.expectEqual(@as(u32, 39), t1.layer);
++    try std.testing.expectEqual(@as(u1, 1), t1.kind);
++
++    // Must exclude DSpark MTP layers (L40..42) and all other projections
++    try std.testing.expect(parseWeightTarget("L40.attn.wo_b", 40) == null);
++    try std.testing.expect(parseWeightTarget("L41.moe.shared.0.w2", 40) == null);
++    try std.testing.expect(parseWeightTarget("L10.attn.wo_a.0", 40) == null);
++    try std.testing.expect(parseWeightTarget("L10.moe.shared.0.w1", 40) == null);
++    try std.testing.expect(parseWeightTarget("L10.moe.shared.0.w3", 40) == null);
++    try std.testing.expect(parseWeightTarget("head", 40) == null);
++}
+diff --git a/zig/src/families/deepseek_v41/serve_engine.zig b/zig/src/families/deepseek_v41/serve_engine.zig
+index 211b13c0..f1e3a836 100644
+--- a/zig/src/families/deepseek_v41/serve_engine.zig
++++ b/zig/src/families/deepseek_v41/serve_engine.zig
+@@ -273,6 +273,8 @@ pub const Served = struct {
+             "TF_DSV41_DS_NUC_GAMMA",
+             "TF_DSV41_DRAFT_ALPHA_TAIL",
+             "TF_DSV41_DRAFT_BETA_TAIL",
++            "TF_DSV41_ABLIT_PATH",
++            "TF_DSV41_ABLIT_SCALE",
+             "TF_DSV41_MARKOV_FP8",
+             "TF_DSV41_KV_SPLIT",
+             "TF_DSV41_KV_SPLIT_COMPACT",
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 6731cd92..58b8b282 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -436,3 +436,50 @@ test "surgical 0103: Experiment E FeatHead parses 5x4 weights and matches logist
+     // Missing features fall back cleanly to calibrated conf head
+     try testing.expectApproxEqAbs(d.calForConst(false).q(0, 0.75), d.predQ(0, 0.75, -1.0, 0.0, false), 1e-12);
+ }
++
++test "surgical 0104: runtime rank-2 abliteration emits ablit_proj only on active L0..39 wo_b and shared.0.w2" {
++    const ablit = @import("runtime_ablit.zig");
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: @import("config.zig").Config = .{};
++    var w: block.Widths = .{};
++    try w.release.put(a, "L0.attn.wo_b", .fp8);
++    try w.release.put(a, "L10.moe.shared.0.w2", .fp8);
++    try w.release.put(a, "L39.attn.wo_b", .fp8);
++    try w.release.put(a, "L40.attn.wo_b", .fp8); // DSpark MTP layer must never be touched
++    try w.release.put(a, "L0.moe.shared.0.w1", .fp8);
++
++    var scales: ablit.Scales = std.mem.zeroes(ablit.Scales);
++    scales[0][0] = 0.52; // L0 attn.wo_b active
++    scales[10][1] = 0.13; // L10 shared.0.w2 active
++    // L39 attn.wo_b left 0.0 (inactive)
++
++    const D: i64 = cfg.hidden;
++    // Case 1: disabled (ablit_scales == null) -> 0 ablit_proj calls
++    {
++        var e: block.Emitter = .{ .a = a, .cfg = &cfg, .w = &w, .o = .{ .format = .release_fp8, .world = 2 }, .n = 4, .start = 0 };
++        const x = try e.buf("L.x", .{}, .bf16, &.{ 4, D });
++        const y = try e.buf("L.y", .{}, .bf16, &.{ 4, D });
++        try release_dense.upstream(&e, "L0.attn.wo_b", x, D, D, y);
++        for (e.out.items) |c| {
++            try testing.expect(!std.mem.eql(u8, c.name, release_dense.ext ++ ".ablit_proj"));
++        }
++    }
++    // Case 2: active -> emits ablit_proj ONLY for L0.attn.wo_b and L10.moe.shared.0.w2
++    {
++        var e: block.Emitter = .{ .a = a, .cfg = &cfg, .w = &w, .o = .{ .format = .release_fp8, .world = 2, .ablit_scales = &scales }, .n = 4, .start = 0 };
++        const x = try e.buf("L.x", .{}, .bf16, &.{ 4, D });
++        const y = try e.buf("L.y", .{}, .bf16, &.{ 4, D });
++        try release_dense.upstream(&e, "L0.attn.wo_b", x, D, D, y);
++        try release_dense.upstream(&e, "L10.moe.shared.0.w2", x, 1152, D, y);
++        try release_dense.upstream(&e, "L39.attn.wo_b", x, D, D, y); // strength == 0 -> skipped
++        try release_dense.upstream(&e, "L40.attn.wo_b", x, D, D, y); // MTP L40 -> skipped
++        try release_dense.upstream(&e, "L0.moe.shared.0.w1", x, D, 1152, try e.buf("L.g", .{}, .bf16, &.{ 4, 1152 }));
++        var count: usize = 0;
++        for (e.out.items) |c| {
++            if (std.mem.eql(u8, c.name, release_dense.ext ++ ".ablit_proj")) count += 1;
++        }
++        try testing.expectEqual(@as(usize, 2), count);
++    }
++}
+diff --git a/zig/src/platform/environment_dsv41_rules.zig b/zig/src/platform/environment_dsv41_rules.zig
+index dc3bab27..75ae207b 100644
+--- a/zig/src/platform/environment_dsv41_rules.zig
++++ b/zig/src/platform/environment_dsv41_rules.zig
+@@ -57,6 +57,8 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_DSV41_MARGIN_CAL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+     .{ .name = "TF_DSV41_GREEDY_MARGIN_CAL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (apply 4-bin margin calibration on greedy T=0; default 0)" },
+     .{ .name = "TF_DSV41_CONF_FEAT", .scope = .dsv41, .kind = .path, .forms = "path to 5x4 fitted logistic draft-depth weights (Experiment E)" },
++    .{ .name = "TF_DSV41_ABLIT_PATH", .scope = .dsv41, .kind = .path, .forms = "path to TFABLT01 runtime rank-2 refusal-subspace binary (Plan B; unset = stock)" },
++    .{ .name = "TF_DSV41_ABLIT_SCALE", .scope = .dsv41, .kind = .real, .forms = "global multiplier >= 0 for runtime rank-2 abliteration (default 1.0 when ABLIT_PATH set; 0 = off)" },
+     .{ .name = "TF_DSV41_ADAPT_BYPASS", .scope = .dsv41, .kind = .u32, .min = 0, .max = 16, .forms = "0 (off) or min active streams (2..16) for adaptive pre-draft bypass" },
+     .{ .name = "TF_DSV41_DIAG", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+     .{ .name = "TF_DSV41_OWN_PREFILL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+-- 
+2.56.1
+

@@ -1,0 +1,124 @@
+{
+  "schema_version": "tensorfold-surgical-s1-prepared-and-assets-receipt-v1",
+  "generated_utc": "2026-12-17T04:29:00Z",
+  "host": "edgexpert-0b13",
+  "docker_image": "dsv41-tf-surgical:v2",
+  "network_mode": "none",
+  "pack_digest_sha256": "f7514c8ece7e7a736b2be240881780ad6f45c5d788525f23ea579a40ff3b3b7b",
+  "prepared_ranks": {
+    "rank0": {
+      "dir": "/home/jeff/models/dsv41-tf-prepared-r0",
+      "cache_root": "/home/jeff/models/dsv41-tf-prepared-r0/cec8eccb2ace5d045ed1cd8faf4ee7a41d1d832d28daa61ce03f66cd5309acec/rank0",
+      "pack_digest_hex_bytes": 65,
+      "files_written": 44,
+      "total_bytes": 103058108481,
+      "total_gib": 95.98,
+      "prepare_elapsed_s": 386.1,
+      "verify_prepared_only": {
+        "env": {
+          "TF_DSV41_PREPARED_ONLY": "1",
+          "TF_DSV41_PREPARED_VERIFY": "1"
+        },
+        "source_dir": "/home/jeff/models/dsv41-tf-model-stub",
+        "header_only": true,
+        "hits": 44,
+        "misses": 0,
+        "sha256_errors": 0,
+        "read_gib": 95.98,
+        "elapsed_s": 88.8,
+        "passed": true
+      }
+    },
+    "rank1": {
+      "dir": "/home/jeff/models/dsv41-tf-prepared-r1",
+      "cache_root": "/home/jeff/models/dsv41-tf-prepared-r1/7edf0825442fa8e9db929191848304850b9a33c451dae8457c432dd4540d6a03/rank1",
+      "pack_digest_hex_bytes": 65,
+      "files_written": 44,
+      "total_bytes": 103058108481,
+      "total_gib": 95.98,
+      "prepare_elapsed_s": 402.8,
+      "verify_prepared_only": {
+        "env": {
+          "TF_DSV41_PREPARED_ONLY": "1",
+          "TF_DSV41_PREPARED_VERIFY": "1"
+        },
+        "source_dir": "/home/jeff/models/dsv41-tf-model-stub",
+        "header_only": true,
+        "hits": 44,
+        "misses": 0,
+        "sha256_errors": 0,
+        "read_gib": 95.98,
+        "elapsed_s": 89.6,
+        "passed": true
+      }
+    }
+  },
+  "header_stub": {
+    "dir": "/home/jeff/models/dsv41-tf-model-stub",
+    "entries": 52,
+    "shards": 46,
+    "total_bytes": 39717304,
+    "total_mib": 37.88,
+    "under_100_mib_gate": true
+  },
+  "assets": {
+    "dir": "/home/jeff/models/dsv41-tf-assets",
+    "total_bytes": 552415979,
+    "total_mib": 526.82,
+    "engram_token_map": {
+      "file": "engram-token-map.bin",
+      "bytes": 517680,
+      "sha256": "f30d661debf455d35a7b7d689519030e8471de9bea24b15e6bd38fb1554a286b",
+      "raw_ids": 129280,
+      "keys": 99092,
+      "layers": 2
+    },
+    "rope": {
+      "file": "rope.bin",
+      "context": 1048576,
+      "rows": 1050624,
+      "bytes": 537919504,
+      "expected_bytes": 537919504,
+      "exact_size_match": true
+    },
+    "triton_aot": {
+      "arch": "sm_121",
+      "sigs_file": "sigs.json",
+      "sigs_bytes": 125587,
+      "sigs_sha256": "748f473bbd466f7972af8ae8fdce75d1e2b22ec4a843eb246d1ccdd2cce349e3",
+      "sigs_kernel_count": 88,
+      "aot_json_bytes": 239230,
+      "aot_json_sha256": "c021c551bf98597b1779ae8e90d17ebc4db0b584fcda72c2da60a6d28b9b2c54",
+      "programs_enumerated_per_rank": 682923,
+      "variants_needed_r0": 139,
+      "variants_needed_r1": 139,
+      "cubins_compiled": 139,
+      "failed": [],
+      "s2_serving_settings": {
+        "TF_TP_WORLD": 2,
+        "TF_DSV41_EXPERT_TOPP": "",
+        "TF_DSV41_CONTEXT": 1048576,
+        "TF_DSV41_POOL_TOKENS": 1572864,
+        "TF_DSV41_KV_SPLIT": 0,
+        "TF_DSV41_SLOTS": 4,
+        "TF_DSV41_SESSION_SLOTS": 1,
+        "TF_DSV41_DRAFTS": 1,
+        "TF_DSV41_COPY_DRAFTER": 1,
+        "TF_DSV41_COPY_FIRST": 1,
+        "TF_DSV41_PREDICTION": 1,
+        "TF_DSV41_VISION": 1
+      }
+    }
+  },
+  "msi_memory_and_disk_guard": {
+    "baseline_mem_available_mib": 120289,
+    "baseline_swap_used_mib": 45,
+    "post_s1_mem_available_mib": 120136,
+    "post_s1_mem_available_gib": 117.32,
+    "post_s1_swap_used_mib": 43,
+    "swap_delta_mib": -2,
+    "nvme_free_gib": 1182,
+    "mem_available_ge_20gib_passed": true,
+    "swap_delta_le_16mib_passed": true
+  }
+}

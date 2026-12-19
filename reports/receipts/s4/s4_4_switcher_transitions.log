@@ -1,0 +1,99 @@
+===== TRANSITION -> dsv41-v3 (elapsed=99.93s, rc=0) =====
+[cluster-switch] Ensuring Surgical V3 systemd units are installed on asus and msi...
+[cluster-switch] Stopping conflicting modes (qwen4, dsv41-tf, prior dsv41-v3)...
+[cluster-switch] Starting dsv41-surgical-v3-rank0.service (asus) & dsv41-surgical-v3-rank1.service (msi)...
+[cluster-switch] Waiting for DSV41-V3-Golden http://127.0.0.1:18401/health on asus (timeout 600s)...
+[cluster-switch]   ... 80s elapsed (HTTP=000, unit=active)
+[cluster-switch] DSV41-V3-Golden READY (HTTP 200 OK on :18401/health in 90s).
+[cluster-switch] Switch to dsv41-v3 complete in 97s.
+==================================================================
+Cluster Mode : dsv41-v3 (2x Spark TP=2 Surgical V3 Golden on :18401)
+Units (TF)   : asus:dsv41-tf-rank0.service=inactive | msi:dsv41-tf-rank1.service=inactive
+Units (V3)   : asus:dsv41-surgical-v3-rank0.service=active | msi:dsv41-surgical-v3-rank1.service=active
+Units (Qwen) : asus:qwen4-35b-fp8.service=inactive
+Health HTTP  : Qwen4 :18301=000 | DSV41-V3 :18401=200 | DSV41-TF :18402=000
+==================================================================
+--- asus ---
+NAMES               IMAGE                      STATUS
+dsv41-surgical-v3   dsv41-surgical-v3:golden   Up About a minute
+RAM: MemAvailable=2.97 GiB | SwapUsed=60.8 MiB
+GPU: NVIDIA GB10, 47, 8.26 W, 1989 MHz
+--- msi ---
+NAMES               IMAGE                      STATUS
+dsv41-surgical-v3   dsv41-surgical-v3:golden   Up About a minute
+RAM: MemAvailable=4.13 GiB | SwapUsed=67.0 MiB
+GPU: NVIDIA GB10, 46, 8.83 W, 1989 MHz
+===== TRANSITION -> dsv41-tf (elapsed=85.26s, rc=0) =====
+[cluster-switch] Ensuring TensorFold-Surgical seccomp, shared rank-secret, vision tools, and systemd units...
+[cluster-switch] Stopping conflicting modes (qwen4, dsv41-v3, prior dsv41-tf)...
+[cluster-switch] Starting dsv41-tf-rank1.service (msi) & dsv41-tf-rank0.service (asus)...
+[cluster-switch] Waiting for TensorFold-Surgical-Golden http://127.0.0.1:18402/health on asus (timeout 600s)...
+[cluster-switch] TensorFold-Surgical-Golden READY (HTTP 200 OK on :18402/health and /v1/models in 52s).
+[cluster-switch] Switch to dsv41-tf complete in 81s.
+==================================================================
+Cluster Mode : dsv41-tf (2x Spark TP=2 TensorFold-Surgical Golden on :18402)
+Units (TF)   : asus:dsv41-tf-rank0.service=active | msi:dsv41-tf-rank1.service=active
+Units (V3)   : asus:dsv41-surgical-v3-rank0.service=inactive | msi:dsv41-surgical-v3-rank1.service=inactive
+Units (Qwen) : asus:qwen4-35b-fp8.service=inactive
+Health HTTP  : Qwen4 :18301=000 | DSV41-V3 :18401=000 | DSV41-TF :18402=200
+==================================================================
+--- asus ---
+NAMES      IMAGE                      STATUS
+dsv41-tf   dsv41-tf-surgical:golden   Up 55 seconds
+RAM: MemAvailable=9.35 GiB | SwapUsed=60.8 MiB
+GPU: NVIDIA GB10, 47, 8.31 W, 1989 MHz
+--- msi ---
+NAMES             IMAGE                      STATUS
+dsv41-tf          dsv41-tf-surgical:golden   Up 54 seconds
+dsv41-tf-vision   dsv41-tf-surgical:golden   Up 56 seconds
+RAM: MemAvailable=9.30 GiB | SwapUsed=66.9 MiB
+GPU: NVIDIA GB10, 46, 8.81 W, 1989 MHz
+===== TRANSITION -> qwen4 (elapsed=61.84s, rc=0) =====
+[cluster-switch] Stopping dual-node DSV41 modes (dsv41-tf, dsv41-v3) on asus + msi...
+[cluster-switch] Confirmed msi idle (0 running containers).
+[cluster-switch] Starting qwen4-35b-fp8.service on asus...
+[cluster-switch] Waiting for Qwen4-V2.31-Golden http://127.0.0.1:18301/health on asus (timeout 600s)...
+[cluster-switch]   ... 20s elapsed (HTTP=000, unit=activating)
+[cluster-switch] Qwen4-V2.31-Golden READY (HTTP 200 OK on :18301/health in 53s).
+[cluster-switch] Switch to qwen4 complete in 59s.
+==================================================================
+Cluster Mode : qwen4 (1x Spark Qwen4-V2.31 Golden on :18301)
+Units (TF)   : asus:dsv41-tf-rank0.service=inactive | msi:dsv41-tf-rank1.service=inactive
+Units (V3)   : asus:dsv41-surgical-v3-rank0.service=inactive | msi:dsv41-surgical-v3-rank1.service=inactive
+Units (Qwen) : asus:qwen4-35b-fp8.service=activating
+Health HTTP  : Qwen4 :18301=200 | DSV41-V3 :18401=000 | DSV41-TF :18402=000
+==================================================================
+--- asus ---
+NAMES           IMAGE                         STATUS
+qwen4-35b-fp8   qwen4-surgical-v2.31:golden   Up 55 seconds
+RAM: MemAvailable=23.40 GiB | SwapUsed=60.8 MiB
+GPU: NVIDIA GB10, 55, 42.81 W, 1989 MHz
+--- msi ---
+NAMES     IMAGE     STATUS
+RAM: MemAvailable=117.36 GiB | SwapUsed=66.7 MiB
+GPU: NVIDIA GB10, 44, 5.53 W, 208 MHz
+===== TRANSITION -> dsv41-tf (elapsed=69.14s, rc=0) =====
+[cluster-switch] Ensuring TensorFold-Surgical seccomp, shared rank-secret, vision tools, and systemd units...
+[cluster-switch] Stopping conflicting modes (qwen4, dsv41-v3, prior dsv41-tf)...
+[cluster-switch] Starting dsv41-tf-rank1.service (msi) & dsv41-tf-rank0.service (asus)...
+[cluster-switch] Waiting for TensorFold-Surgical-Golden http://127.0.0.1:18402/health on asus (timeout 600s)...
+[cluster-switch] TensorFold-Surgical-Golden READY (HTTP 200 OK on :18402/health and /v1/models in 53s).
+[cluster-switch] Switch to dsv41-tf complete in 66s.
+==================================================================
+Cluster Mode : dsv41-tf (2x Spark TP=2 TensorFold-Surgical Golden on :18402)
+Units (TF)   : asus:dsv41-tf-rank0.service=active | msi:dsv41-tf-rank1.service=active
+Units (V3)   : asus:dsv41-surgical-v3-rank0.service=inactive | msi:dsv41-surgical-v3-rank1.service=inactive
+Units (Qwen) : asus:qwen4-35b-fp8.service=inactive
+Health HTTP  : Qwen4 :18301=000 | DSV41-V3 :18401=000 | DSV41-TF :18402=200
+==================================================================
+--- asus ---
+NAMES      IMAGE                      STATUS
+dsv41-tf   dsv41-tf-surgical:golden   Up 55 seconds
+RAM: MemAvailable=9.16 GiB | SwapUsed=60.8 MiB
+GPU: NVIDIA GB10, 47, 8.30 W, 1989 MHz
+--- msi ---
+NAMES             IMAGE                      STATUS
+dsv41-tf          dsv41-tf-surgical:golden   Up 54 seconds
+dsv41-tf-vision   dsv41-tf-surgical:golden   Up 56 seconds
+RAM: MemAvailable=9.28 GiB | SwapUsed=66.6 MiB
+GPU: NVIDIA GB10, 45, 8.85 W, 1989 MHz

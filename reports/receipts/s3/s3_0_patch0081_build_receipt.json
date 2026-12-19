@@ -1,0 +1,98 @@
+{
+  "task": "S3-0",
+  "timestamp_utc": "2026-12-17T06:31:51.630964+00:00",
+  "patch_0081": {
+    "name": "0081-dsv41-logprobs-and-hybrid-expert-topp.patch",
+    "bytes": 12105,
+    "sha256": "119baeada6c545e9b46d90de8c87231ac7a9f1a9277d38878f492104ee941045",
+    "features": [
+      "serve_engine.zig: s.host.info_.logprobs = tgt.vtable.scored_prompt != null",
+      "release_experts.cu: zero-spill tf_dsv41_rel_topp_prune (IEEE-754 exact match to router_gemv.cu:prune_row)",
+      "kernels_release_ex.zig + kernels_replay_release.zig + block_moe.zig: hybridMoeDecode expert_topp wiring (0 calls when unset or >= 1.0)",
+      "surgical_test.zig: 0081 unit tests covering topp_prune on/off and scored_prompt"
+    ]
+  },
+  "docker_image": {
+    "tag": "dsv41-tf-surgical:v3",
+    "msi_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+    "asus_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+    "identical_match": true,
+    "cx7_stream_elapsed_s": 195,
+    "sudo_used": false,
+    "nfs_used": false
+  },
+  "zig_tests": {
+    "run_zig_tests": 1,
+    "targets": [
+      "test-dsv41-surgical",
+      "test-dsv41-shared",
+      "test-dsv41-sm-host",
+      "test-dsv41-token-map",
+      "test-dsv41-state"
+    ],
+    "exit_code": 0,
+    "passed": true
+  },
+  "ptxas_zero_spill": {
+    "gate_passed": true,
+    "arch": "sm_121a",
+    "total_kernels_checked": 51,
+    "total_spilling_kernels": 0,
+    "topp_prune_kernel": {
+      "kernel": "tf_dsv41_rel_topp_prune",
+      "stack_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "registers": 80
+    },
+    "per_module_counts": {
+      "zig/kernels/cuda/deepseek_v41/release_proj.cu": 9,
+      "zig/kernels/cuda/deepseek_v41/release_glue.cu": 2,
+      "zig/kernels/cuda/deepseek_v41/release_experts.cu": 13,
+      "zig/kernels/cuda/exl3_block/x3ld_epi.cu": 27
+    }
+  },
+  "live_tp2_logprobs_sanity": {
+    "timestamp_utc": "2026-12-17T06:31:51.598281+00:00",
+    "endpoint": "http://100.73.4.119:18402/v1",
+    "model": "DeepSeek-V4.1-Flash-1214",
+    "models_logprobs_capability": true,
+    "all_passed": true,
+    "checks": [
+      {
+        "id": "code_cuda_01",
+        "prompt_tokens": 36,
+        "gen_token": "#",
+        "ref_stage_b_step0_token": "#",
+        "step0_matches_stage_b": true,
+        "gen_logprob": -0.014091,
+        "argmax_matches_gen": true,
+        "top_k_returned": 20,
+        "top_k_prob_sum": 0.999986
+      },
+      {
+        "id": "code_python_02",
+        "prompt_tokens": 34,
+        "gen_token": "#",
+        "ref_stage_b_step0_token": "#",
+        "step0_matches_stage_b": true,
+        "gen_logprob": -0.527772,
+        "argmax_matches_gen": true,
+        "top_k_returned": 20,
+        "top_k_prob_sum": 0.999871
+      },
+      {
+        "id": "math_nt_03",
+        "prompt_tokens": 27,
+        "gen_token": "#",
+        "ref_stage_b_step0_token": "#",
+        "step0_matches_stage_b": true,
+        "gen_logprob": -1.026253,
+        "argmax_matches_gen": true,
+        "top_k_returned": 20,
+        "top_k_prob_sum": 0.998205
+      }
+    ]
+  },
+  "all_gates_passed": true
+}

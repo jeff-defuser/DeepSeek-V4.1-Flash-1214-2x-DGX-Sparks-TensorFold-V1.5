@@ -1,0 +1,634 @@
+{
+  "milestone": "V3-2",
+  "generated_at": "2026-12-18T00:54:39+0800",
+  "vision_sidecar": {
+    "container": "dsv41-tf-vision",
+    "image": "dsv41-tf-surgical:v3-2",
+    "endpoint": "10.1.1.11:18950",
+    "status": "Up and listening"
+  },
+  "runs": [
+    {
+      "name": "v3_1_baseline",
+      "pre_boot": {
+        "asus": {
+          "note": "reused_just_booted",
+          "buddy_o9_12": [
+            7166,
+            5346,
+            3107,
+            1475
+          ],
+          "mem_avail_mib": 118534,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "note": "reused_just_booted",
+          "buddy_o9_12": [
+            13490,
+            872,
+            57,
+            1
+          ],
+          "mem_avail_mib": 119047,
+          "swap_used_mib": 56
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            992,
+            549,
+            50,
+            5
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114076,
+          "mem_avail_mib": 10467,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1,
+            0,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113819,
+          "mem_avail_mib": 10723,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 77
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            947,
+            550,
+            50,
+            5
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114174,
+          "mem_avail_mib": 10369,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1,
+            0,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113950,
+          "mem_avail_mib": 10592,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 61
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": 5
+      }
+    },
+    {
+      "name": "v3_2a_svd_only",
+      "pre_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            7321,
+            5618,
+            3047,
+            1476
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 4543,
+          "mem_avail_mib": 120000,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            11508,
+            5765,
+            2525,
+            802
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 4387,
+          "mem_avail_mib": 120155,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 59
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            928,
+            793,
+            99,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114040,
+          "mem_avail_mib": 10504,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1453,
+            923,
+            13,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113825,
+          "mem_avail_mib": 10717,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 61
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            843,
+            792,
+            96,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114193,
+          "mem_avail_mib": 10350,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1364,
+            922,
+            10,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113975,
+          "mem_avail_mib": 10567,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 61
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": 2
+      }
+    },
+    {
+      "name": "v3_2c_cert_only",
+      "pre_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            7482,
+            5800,
+            3226,
+            1361
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 4507,
+          "mem_avail_mib": 120036,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            11059,
+            5951,
+            2622,
+            894
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 4375,
+          "mem_avail_mib": 120167,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 60
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            1263,
+            532,
+            127,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114373,
+          "mem_avail_mib": 10170,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1790,
+            863,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 114121,
+          "mem_avail_mib": 10421,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 60
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            1222,
+            532,
+            124,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114471,
+          "mem_avail_mib": 10072,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1719,
+            857,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 114256,
+          "mem_avail_mib": 10286,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 60
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": 0
+      },
+      "fallback_smoke": {
+        "sampled_t07": {
+          "ok": true,
+          "elapsed_s": 1.903,
+          "completion_tokens": 59,
+          "sha12": "ecb3591b8257"
+        },
+        "grammar_json": {
+          "ok": true,
+          "elapsed_s": 0.7,
+          "parsed": {
+            "city": "Tokyo",
+            "count": 3
+          }
+        },
+        "logprobs_top3": {
+          "ok": true,
+          "elapsed_s": 0.207,
+          "n_tokens": 1,
+          "first_token": "Paris",
+          "first_logprob": -0.008860253728926182
+        }
+      }
+    },
+    {
+      "name": "v3_2a_int4_only",
+      "pre_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            7571,
+            5907,
+            3296,
+            1288
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 7934,
+          "mem_avail_mib": 116609,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            13262,
+            2315,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 7270,
+          "mem_avail_mib": 117271,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 56
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            776,
+            611,
+            43,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114263,
+          "mem_avail_mib": 10280,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113881,
+          "mem_avail_mib": 10661,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 125
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            739,
+            611,
+            40,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114352,
+          "mem_avail_mib": 10191,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 114091,
+          "mem_avail_mib": 10451,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 82
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": 26
+      }
+    },
+    {
+      "name": "v3_1_baseline_b",
+      "pre_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            7700,
+            5993,
+            3082,
+            1319
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 4544,
+          "mem_avail_mib": 119999,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            12205,
+            5774,
+            1996,
+            659
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 4421,
+          "mem_avail_mib": 120121,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 79
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            1249,
+            472,
+            108,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114074,
+          "mem_avail_mib": 10469,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1552,
+            745,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113817,
+          "mem_avail_mib": 10725,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 75
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            1189,
+            473,
+            105,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114168,
+          "mem_avail_mib": 10375,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1501,
+            739,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 113942,
+          "mem_avail_mib": 10599,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 74
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": -5
+      }
+    },
+    {
+      "name": "v3_2d_combined",
+      "pre_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            7858,
+            6148,
+            3072,
+            1332
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 4538,
+          "mem_avail_mib": 120005,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            11329,
+            6248,
+            2554,
+            749
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 4400,
+          "mem_avail_mib": 120142,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 73
+        }
+      },
+      "post_boot": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            861,
+            493,
+            146,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114577,
+          "mem_avail_mib": 9966,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1471,
+            693,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 114665,
+          "mem_avail_mib": 9876,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 73
+        }
+      },
+      "post_bench": {
+        "asus": {
+          "host": "asus",
+          "buddy_o9_12": [
+            802,
+            492,
+            143,
+            0
+          ],
+          "mem_total_mib": 124544,
+          "mem_used_mib": 114691,
+          "mem_avail_mib": 9852,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 58
+        },
+        "msi": {
+          "host": "msi",
+          "buddy_o9_12": [
+            1406,
+            686,
+            0,
+            0
+          ],
+          "mem_total_mib": 124542,
+          "mem_used_mib": 114804,
+          "mem_avail_mib": 9738,
+          "swap_total_mib": 16383,
+          "swap_used_mib": 72
+        }
+      },
+      "swap_delta_mib": {
+        "asus_boot_to_bench": 0,
+        "msi_boot_to_bench": -1
+      },
+      "fallback_smoke": {
+        "sampled_t07": {
+          "ok": true,
+          "elapsed_s": 1.951,
+          "completion_tokens": 59,
+          "sha12": "ecb3591b8257"
+        },
+        "grammar_json": {
+          "ok": true,
+          "elapsed_s": 0.694,
+          "parsed": {
+            "city": "Tokyo",
+            "count": 3
+          }
+        },
+        "logprobs_top3": {
+          "ok": true,
+          "elapsed_s": 0.204,
+          "n_tokens": 1,
+          "first_token": "Paris",
+          "first_logprob": -0.008860253728926182
+        }
+      }
+    }
+  ]
+}

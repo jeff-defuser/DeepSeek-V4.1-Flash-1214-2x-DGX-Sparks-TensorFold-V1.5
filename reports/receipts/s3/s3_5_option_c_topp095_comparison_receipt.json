@@ -1,0 +1,570 @@
+{
+  "task": "S3-5",
+  "timestamp_utc": "2026-12-17T08:07:07.006908+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "arm_tested": "EXPERT_TOPP=0.95 (TF_DSV41_EXPERT_TOPP=0.95 via Patch 0081 tf_dsv41_rel_topp_prune)",
+  "zig_calibration_topp095": {
+    "calib_file": "/cache/calib/calib-zig-1f48d511296a98e0.json",
+    "draft_ms": 6.32,
+    "verify_1_4_16_rows_ms": [
+      36.4,
+      50.9,
+      87.7
+    ]
+  },
+  "head_to_head_comparison": {
+    "c1_decode_4cell_mean_tok_s": {
+      "topp_0_95": 44.53,
+      "topp_1_00": 45.64,
+      "v3_golden": 31.06,
+      "delta_095_vs_100_pct": -2.43
+    },
+    "c1_code_t0_tok_s": {
+      "topp_0_95": 57.91,
+      "topp_1_00": 59.68,
+      "v3_golden": 31.06
+    },
+    "c4_code_t0_agg_decode_tok_s": {
+      "topp_0_95": 97.6,
+      "topp_1_00": 100.06
+    },
+    "c4_4cell_mean_agg_decode_tok_s": {
+      "topp_0_95": 87.3,
+      "topp_1_00": 88.52
+    },
+    "r1_kl_vs_stage_b_nats": {
+      "topp_0_95": 0.006127,
+      "topp_1_00": 0.006492,
+      "top1_0_95_pct": 98.31,
+      "top1_1_00_pct": 97.99
+    },
+    "r1_kl_vs_stage_a_nats": {
+      "topp_0_95": 0.020842,
+      "topp_1_00": 0.020889,
+      "v3_stage_b_vs_stage_a": 0.019409
+    },
+    "m6_4_battery": {
+      "score_0_95": "17/20 (85.0%)",
+      "score_1_00": "17/20 (85.0%)",
+      "score_v3_golden": "16/20 (80.0%)",
+      "wall_s_0_95": 396.55,
+      "wall_s_1_00": 358.65,
+      "wall_s_v3_golden": 531.0,
+      "dspark_alpha_0_95": 0.6857,
+      "dspark_alpha_1_00": 0.6936,
+      "completion_tokens_0_95": 19751,
+      "completion_tokens_1_00": 17704
+    }
+  },
+  "recommendation": "Keep EXPERT_TOPP='' (1.0 unpruned) as production default. Under DeepSeek-V4.1 top_k=6 softplus+sqrt routing, EXPERT_TOPP=0.95 preserves 17/20 M6-4 intelligence and R1 fidelity (0.006127 nats / 98.31% Top-1 vs Stage-B) with zero spills, but provides no net end-to-end throughput gain over unpruned 1.0 (44.53 vs 45.64 tok/s c=1 mean; 396.55s vs 358.65s M6-4 wall clock due to +1,857 extra CoT tokens and flat top-6 weight mass).",
+  "decode_4cell_topp095": {
+    "timestamp_utc": "2026-12-17T07:54:01.278078+00:00",
+    "label": "tf_topp095",
+    "expert_topp": "0.95",
+    "summary": {
+      "c1_unweighted_4cell_mean_tok_s": 44.53,
+      "c1_code_t0_tok_s": 57.91,
+      "c1_prose_t0_tok_s": 37.2,
+      "c4_code_t0_agg_decode_tok_s": 97.6,
+      "c4_unweighted_4cell_agg_decode_mean_tok_s": 87.3,
+      "vs_v3_golden_c1_31_06_x": 1.434,
+      "vs_topp100_c1_45_64_x": 0.976
+    },
+    "cells": [
+      {
+        "domain": "prose",
+        "temperature": 0.0,
+        "concurrency": 1,
+        "wall_s": 14.068,
+        "total_output_tokens": 512,
+        "mean_stream_decode_tok_s": 37.2,
+        "agg_decode_tok_s": 37.2,
+        "agg_e2e_tok_s": 36.39,
+        "ttft_s": [
+          0.3275
+        ],
+        "draft_alpha": 0.5218
+      },
+      {
+        "domain": "prose",
+        "temperature": 0.0,
+        "concurrency": 4,
+        "wall_s": 25.388,
+        "total_output_tokens": 2048,
+        "mean_stream_decode_tok_s": 21.22,
+        "agg_decode_tok_s": 82.29,
+        "agg_e2e_tok_s": 80.67,
+        "ttft_s": [
+          0.5458,
+          0.2748,
+          0.7973,
+          1.0505
+        ],
+        "draft_alpha": 0.5526
+      },
+      {
+        "domain": "prose",
+        "temperature": 0.7,
+        "concurrency": 1,
+        "wall_s": 15.467,
+        "total_output_tokens": 512,
+        "mean_stream_decode_tok_s": 33.64,
+        "agg_decode_tok_s": 33.64,
+        "agg_e2e_tok_s": 33.1,
+        "ttft_s": [
+          0.2717
+        ],
+        "draft_alpha": 0.5
+      },
+      {
+        "domain": "prose",
+        "temperature": 0.7,
+        "concurrency": 4,
+        "wall_s": 26.641,
+        "total_output_tokens": 2048,
+        "mean_stream_decode_tok_s": 20.77,
+        "agg_decode_tok_s": 78.99,
+        "agg_e2e_tok_s": 76.87,
+        "ttft_s": [
+          0.2777,
+          0.787,
+          0.5297,
+          1.036
+        ],
+        "draft_alpha": 0.7004
+      },
+      {
+        "domain": "code",
+        "temperature": 0.0,
+        "concurrency": 1,
+        "wall_s": 9.111,
+        "total_output_tokens": 512,
+        "mean_stream_decode_tok_s": 57.91,
+        "agg_decode_tok_s": 57.91,
+        "agg_e2e_tok_s": 56.19,
+        "ttft_s": [
+          0.2837
+        ],
+        "draft_alpha": 0.7318
+      },
+      {
+        "domain": "code",
+        "temperature": 0.0,
+        "concurrency": 4,
+        "wall_s": 21.225,
+        "total_output_tokens": 2048,
+        "mean_stream_decode_tok_s": 26.02,
+        "agg_decode_tok_s": 97.6,
+        "agg_e2e_tok_s": 96.49,
+        "ttft_s": [
+          0.277,
+          0.5919,
+          0.8506,
+          1.1511
+        ],
+        "draft_alpha": 0.7144
+      },
+      {
+        "domain": "code",
+        "temperature": 0.7,
+        "concurrency": 1,
+        "wall_s": 10.641,
+        "total_output_tokens": 512,
+        "mean_stream_decode_tok_s": 49.37,
+        "agg_decode_tok_s": 49.37,
+        "agg_e2e_tok_s": 48.11,
+        "ttft_s": [
+          0.2871
+        ],
+        "draft_alpha": 0.7472
+      },
+      {
+        "domain": "code",
+        "temperature": 0.7,
+        "concurrency": 4,
+        "wall_s": 23.132,
+        "total_output_tokens": 2048,
+        "mean_stream_decode_tok_s": 24.05,
+        "agg_decode_tok_s": 90.3,
+        "agg_e2e_tok_s": 88.54,
+        "ttft_s": [
+          0.3207,
+          0.5722,
+          0.8363,
+          1.136
+        ],
+        "draft_alpha": 0.8303
+      }
+    ]
+  },
+  "r1_kl_topp095": {
+    "primary_same_weights_vs_stage_b": {
+      "positions": 944,
+      "mean_kl_tf_vs_ref": 0.006127,
+      "mean_kl_ref_vs_tf": 0.006131,
+      "top1_agreement_pct": 98.31,
+      "mean_abs_delta_logprob": 0.022838
+    },
+    "primary_per_domain": {
+      "chinese_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.014904,
+        "mean_kl_ref_vs_tf": 0.015348,
+        "top1_agreement_pct": 96.88,
+        "mean_abs_delta_logprob": 0.043906
+      },
+      "coding": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.00301,
+        "mean_kl_ref_vs_tf": 0.002939,
+        "top1_agreement_pct": 98.83,
+        "mean_abs_delta_logprob": 0.015343
+      },
+      "english_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.011961,
+        "mean_kl_ref_vs_tf": 0.011257,
+        "top1_agreement_pct": 96.09,
+        "mean_abs_delta_logprob": 0.042725
+      },
+      "long_context": {
+        "positions": 64,
+        "mean_kl_tf_vs_ref": 0.003802,
+        "mean_kl_ref_vs_tf": 0.004197,
+        "top1_agreement_pct": 98.44,
+        "mean_abs_delta_logprob": 0.012554
+      },
+      "math": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.002321,
+        "mean_kl_ref_vs_tf": 0.002571,
+        "top1_agreement_pct": 99.22,
+        "mean_abs_delta_logprob": 0.012852
+      },
+      "tool_calling": {
+        "positions": 112,
+        "mean_kl_tf_vs_ref": 0.00658,
+        "mean_kl_ref_vs_tf": 0.006273,
+        "top1_agreement_pct": 99.11,
+        "mean_abs_delta_logprob": 0.021865
+      }
+    },
+    "secondary_pre_waterfill_vs_stage_a": {
+      "positions": 941,
+      "mean_kl_tf_vs_ref": 0.020842,
+      "mean_kl_ref_vs_tf": 0.021038,
+      "top1_agreement_pct": 96.81,
+      "mean_abs_delta_logprob": 0.048877
+    }
+  },
+  "m6_4_topp095": {
+    "total_passed": 17,
+    "total_tasks": 20,
+    "pass_rate_pct": 85.0,
+    "per_domain": {
+      "coding": {
+        "passed": 4,
+        "total": 5,
+        "pct": 80.0
+      },
+      "math": {
+        "passed": 5,
+        "total": 5,
+        "pct": 100.0
+      },
+      "zh_tech": {
+        "passed": 2,
+        "total": 4,
+        "pct": 50.0
+      },
+      "dsml_tools": {
+        "passed": 4,
+        "total": 4,
+        "pct": 100.0
+      },
+      "long_context": {
+        "passed": 2,
+        "total": 2,
+        "pct": 100.0
+      }
+    },
+    "battery_wall_s": 396.55,
+    "total_completion_tokens": 19751,
+    "mean_think_tokens_on_reasoning_tasks": 1113.9,
+    "tensorfold_metrics": {
+      "mtp_drafted_delta": 19897.0,
+      "mtp_accepted_delta": 13644.0,
+      "dspark_alpha": 0.6857,
+      "prompt_tokens_delta": 45227.0,
+      "prompt_tokens_cached_delta": 0.0,
+      "prompt_cache_hit_ratio": 0.0,
+      "kv_cache_usage_ratio_end": 0.0,
+      "kept_tool_calls_malformed_delta": 0.0
+    },
+    "asus_swap_growth_mib": 0.0,
+    "msi_swap_growth_mib": 0.0,
+    "tasks": [
+      {
+        "id": "code_hard_01",
+        "domain": "coding",
+        "thinking": true,
+        "passed": true,
+        "detail": "ALL_TESTS_PASSED",
+        "elapsed_s": 29.951,
+        "prompt_tokens": 137,
+        "completion_tokens": 1631,
+        "reasoning_chars": 3940,
+        "content_chars": 1622,
+        "est_think_tokens": 1155
+      },
+      {
+        "id": "code_hard_02",
+        "domain": "coding",
+        "thinking": true,
+        "passed": true,
+        "detail": "ALL_TESTS_PASSED",
+        "elapsed_s": 28.27,
+        "prompt_tokens": 128,
+        "completion_tokens": 1523,
+        "reasoning_chars": 3971,
+        "content_chars": 1905,
+        "est_think_tokens": 1029
+      },
+      {
+        "id": "code_hard_03",
+        "domain": "coding",
+        "thinking": true,
+        "passed": false,
+        "detail": "Traceback (most recent call last):\n  File \"/tmp/tmpdv7mm3mj.py\", line 4, in <module>\n    assert eval_expr(\"-2^2\", {}) == -4\n           ^^^^^^^^^\nNameError: name 'eval_expr' is not ",
+        "elapsed_s": 40.73,
+        "prompt_tokens": 209,
+        "completion_tokens": 2048,
+        "reasoning_chars": 7402,
+        "content_chars": 0,
+        "est_think_tokens": 2048
+      },
+      {
+        "id": "code_hard_04",
+        "domain": "coding",
+        "thinking": true,
+        "passed": true,
+        "detail": "ALL_TESTS_PASSED",
+        "elapsed_s": 12.931,
+        "prompt_tokens": 133,
+        "completion_tokens": 690,
+        "reasoning_chars": 1600,
+        "content_chars": 733,
+        "est_think_tokens": 473
+      },
+      {
+        "id": "code_hard_05",
+        "domain": "coding",
+        "thinking": true,
+        "passed": true,
+        "detail": "ALL_TESTS_PASSED",
+        "elapsed_s": 10.995,
+        "prompt_tokens": 175,
+        "completion_tokens": 562,
+        "reasoning_chars": 1309,
+        "content_chars": 857,
+        "est_think_tokens": 340
+      },
+      {
+        "id": "math_comp_01",
+        "domain": "math",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=338 exp=338",
+        "elapsed_s": 11.824,
+        "prompt_tokens": 80,
+        "completion_tokens": 608,
+        "reasoning_chars": 1280,
+        "content_chars": 359,
+        "est_think_tokens": 475
+      },
+      {
+        "id": "math_comp_02",
+        "domain": "math",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=2862 exp=2862",
+        "elapsed_s": 33.979,
+        "prompt_tokens": 75,
+        "completion_tokens": 1868,
+        "reasoning_chars": 4592,
+        "content_chars": 273,
+        "est_think_tokens": 1763
+      },
+      {
+        "id": "math_comp_03",
+        "domain": "math",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=989 exp=989",
+        "elapsed_s": 32.842,
+        "prompt_tokens": 84,
+        "completion_tokens": 1829,
+        "reasoning_chars": 3848,
+        "content_chars": 422,
+        "est_think_tokens": 1648
+      },
+      {
+        "id": "math_comp_04",
+        "domain": "math",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=333 exp=333",
+        "elapsed_s": 47.448,
+        "prompt_tokens": 102,
+        "completion_tokens": 2520,
+        "reasoning_chars": 5780,
+        "content_chars": 429,
+        "est_think_tokens": 2346
+      },
+      {
+        "id": "math_comp_05",
+        "domain": "math",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=261 exp=261",
+        "elapsed_s": 8.495,
+        "prompt_tokens": 81,
+        "completion_tokens": 553,
+        "reasoning_chars": 956,
+        "content_chars": 292,
+        "est_think_tokens": 424
+      },
+      {
+        "id": "zh_tech_01",
+        "domain": "zh_tech",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=3 exp=3",
+        "elapsed_s": 9.433,
+        "prompt_tokens": 181,
+        "completion_tokens": 491,
+        "reasoning_chars": 1012,
+        "content_chars": 319,
+        "est_think_tokens": 373
+      },
+      {
+        "id": "zh_tech_02",
+        "domain": "zh_tech",
+        "thinking": true,
+        "passed": false,
+        "detail": "got=None exp=5570560",
+        "elapsed_s": 45.662,
+        "prompt_tokens": 143,
+        "completion_tokens": 2048,
+        "reasoning_chars": 7206,
+        "content_chars": 0,
+        "est_think_tokens": 2048
+      },
+      {
+        "id": "zh_tech_03",
+        "domain": "zh_tech",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=3 exp=3",
+        "elapsed_s": 11.955,
+        "prompt_tokens": 255,
+        "completion_tokens": 564,
+        "reasoning_chars": 1294,
+        "content_chars": 275,
+        "est_think_tokens": 465
+      },
+      {
+        "id": "zh_tech_04",
+        "domain": "zh_tech",
+        "thinking": true,
+        "passed": false,
+        "detail": "got=None exp=17",
+        "elapsed_s": 42.439,
+        "prompt_tokens": 219,
+        "completion_tokens": 2048,
+        "reasoning_chars": 3152,
+        "content_chars": 0,
+        "est_think_tokens": 2048
+      },
+      {
+        "id": "dsml_01",
+        "domain": "dsml_tools",
+        "thinking": false,
+        "passed": true,
+        "detail": "asus=True msi=True rdma=True",
+        "elapsed_s": 3.869,
+        "prompt_tokens": 584,
+        "completion_tokens": 241,
+        "reasoning_chars": 0,
+        "content_chars": 0,
+        "est_think_tokens": 0
+      },
+      {
+        "id": "dsml_02",
+        "domain": "dsml_tools",
+        "thinking": false,
+        "passed": true,
+        "detail": "q=True r=True",
+        "elapsed_s": 2.844,
+        "prompt_tokens": 541,
+        "completion_tokens": 163,
+        "reasoning_chars": 0,
+        "content_chars": 33,
+        "est_think_tokens": 0
+      },
+      {
+        "id": "dsml_03",
+        "domain": "dsml_tools",
+        "thinking": false,
+        "passed": true,
+        "detail": "q=True r=True",
+        "elapsed_s": 2.898,
+        "prompt_tokens": 556,
+        "completion_tokens": 176,
+        "reasoning_chars": 0,
+        "content_chars": 0,
+        "est_think_tokens": 0
+      },
+      {
+        "id": "dsml_04",
+        "domain": "dsml_tools",
+        "thinking": false,
+        "passed": true,
+        "detail": "calls=0 echoed=True",
+        "elapsed_s": 0.913,
+        "prompt_tokens": 520,
+        "completion_tokens": 27,
+        "reasoning_chars": 0,
+        "content_chars": 83,
+        "est_think_tokens": 0
+      },
+      {
+        "id": "needle_8k_multi",
+        "domain": "long_context",
+        "thinking": true,
+        "passed": true,
+        "detail": "got=2006 exp=2006",
+        "elapsed_s": 5.395,
+        "prompt_tokens": 7965,
+        "completion_tokens": 123,
+        "reasoning_chars": 200,
+        "content_chars": 136,
+        "est_think_tokens": 73
+      },
+      {
+        "id": "needle_33k",
+        "domain": "long_context",
+        "thinking": false,
+        "passed": true,
+        "detail": "matched=True preview='The ARCHIVAL BEACON TOKEN is **HELIOS-QUARTZ-58203**, with timestamp **2026-12-1'",
+        "elapsed_s": 13.599,
+        "prompt_tokens": 33059,
+        "completion_tokens": 38,
+        "reasoning_chars": 0,
+        "content_chars": 91,
+        "est_think_tokens": 0
+      }
+    ]
+  }
+}

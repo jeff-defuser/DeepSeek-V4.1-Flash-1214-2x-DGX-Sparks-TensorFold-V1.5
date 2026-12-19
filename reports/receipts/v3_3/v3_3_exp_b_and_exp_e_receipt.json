@@ -1,0 +1,263 @@
+{
+  "milestone": "V3-3",
+  "experiment_b_tree_drafts": {
+    "architectural_audit": {
+      "parallel_4_batch_mode": "batch_target.zig:17 explicitly returns error.TreeWindow whenever sg.parents != null; CUDA lacks single-pass tree attention.",
+      "parallel_1_fallback": "target.zig:647 falls back to draft/branches.zig serial second-pass verification on main-chain rejection (only Metal metal/tree.zig supports 1-launch shadow-slot tree verify)."
+    },
+    "live_silicon_ab_parallel_1": {
+      "exp_b_p1_tree0": {
+        "boot_s": 55.39,
+        "env": {
+          "IMAGE": "dsv41-tf-surgical:v3-2",
+          "PARALLEL": "1",
+          "TREE": "0",
+          "DSPARK_INT4_HEAD": "1",
+          "CERT_HEAD": "1"
+        },
+        "kit_bench_5rep": {
+          "code": {
+            "median_tok_s": 71.82,
+            "min_tok_s": 70.98,
+            "max_tok_s": 72.43,
+            "ttft_s_median": 0.235,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "9979f833506d",
+            "all_sha_match": true,
+            "median_rounds": 119,
+            "median_accept_pct": 79.72,
+            "median_ms_per_round": 59.82
+          },
+          "prose": {
+            "median_tok_s": 38.48,
+            "min_tok_s": 38.34,
+            "max_tok_s": 38.63,
+            "ttft_s_median": 0.182,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "bce10ee76c0a",
+            "all_sha_match": true,
+            "median_rounds": 240,
+            "median_accept_pct": 51.35,
+            "median_ms_per_round": 44.33
+          },
+          "structured": {
+            "median_tok_s": 101.85,
+            "min_tok_s": 101.66,
+            "max_tok_s": 101.98,
+            "ttft_s_median": 0.181,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "0b83470bc146",
+            "all_sha_match": true,
+            "median_rounds": 67,
+            "median_accept_pct": 99.4,
+            "median_ms_per_round": 58.49
+          }
+        },
+        "last_tree_log": null
+      },
+      "exp_b_p1_tree2": {
+        "boot_s": 55.37,
+        "env": {
+          "IMAGE": "dsv41-tf-surgical:v3-2",
+          "PARALLEL": "1",
+          "TREE": "2",
+          "DSPARK_INT4_HEAD": "1",
+          "CERT_HEAD": "1"
+        },
+        "kit_bench_5rep": {
+          "code": {
+            "median_tok_s": 71.7,
+            "min_tok_s": 70.29,
+            "max_tok_s": 71.81,
+            "ttft_s_median": 0.231,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "9979f833506d",
+            "all_sha_match": true,
+            "median_rounds": 120,
+            "median_accept_pct": 79.8,
+            "median_ms_per_round": 59.39
+          },
+          "prose": {
+            "median_tok_s": 38.49,
+            "min_tok_s": 37.75,
+            "max_tok_s": 38.56,
+            "ttft_s_median": 0.182,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "bce10ee76c0a",
+            "all_sha_match": true,
+            "median_rounds": 231,
+            "median_accept_pct": 48.53,
+            "median_ms_per_round": 46.3
+          },
+          "structured": {
+            "median_tok_s": 101.98,
+            "min_tok_s": 101.46,
+            "max_tok_s": 102.03,
+            "ttft_s_median": 0.18,
+            "identical_texts": true,
+            "reps_logged": 5,
+            "sha12": "0b83470bc146",
+            "all_sha_match": true,
+            "median_rounds": 67,
+            "median_accept_pct": 99.4,
+            "median_ms_per_round": 58.37
+          }
+        },
+        "last_tree_log": "info(dsv41): tree windows: 1792 (0 under a grammar), 1845 chains, 53 rows run again"
+      }
+    },
+    "delta_tree2_vs_tree0_pct": {
+      "code": -0.17,
+      "prose": 0.03,
+      "structured": 0.13
+    },
+    "kill_gate_pct": 3.0,
+    "verdict": "FAIL / KILLED (+0.03% prose < +3.0% kill-gate; 53 serial reruns erased the -9 prose round reduction)"
+  },
+  "experiment_e_4weight_depth_head": {
+    "dataset": {
+      "rounds_with_features": 3067,
+      "requests": 18,
+      "domains": {
+        "writing": 1750,
+        "chat": 771,
+        "code": 546
+      },
+      "collection_mode": "Fixed-depth W=5 greedy rounds on live :v3-3 2xGB10",
+      "cost_table_ms": [
+        40.67,
+        46.71,
+        51.21,
+        54.96,
+        58.84,
+        60.88
+      ],
+      "cross_validation": "4-fold cross-fit by request via fit_draft_features.py",
+      "max_serve_vs_fit_abs_err": 0.000697
+    },
+    "auc_pos_1_to_5": {
+      "ALL_raw_head": [
+        0.854,
+        0.841,
+        0.844,
+        0.841,
+        0.845
+      ],
+      "ALL_head_plus_draft": [
+        0.878,
+        0.875,
+        0.885,
+        0.879,
+        0.909
+      ],
+      "writing_raw_head": [
+        0.821,
+        0.79,
+        0.772,
+        0.741,
+        0.669
+      ],
+      "writing_head_plus_draft": [
+        0.847,
+        0.848,
+        0.832,
+        0.814,
+        0.801
+      ],
+      "chat_raw_head": [
+        0.856,
+        0.822,
+        0.814,
+        0.826,
+        0.863
+      ],
+      "chat_head_plus_draft": [
+        0.887,
+        0.861,
+        0.87,
+        0.838,
+        0.927
+      ],
+      "code_raw_head": [
+        0.906,
+        0.836,
+        0.871,
+        0.833,
+        0.799
+      ],
+      "code_head_plus_draft": [
+        0.923,
+        0.881,
+        0.914,
+        0.897,
+        0.908
+      ]
+    },
+    "offline_cross_fitted_replay_tok_s": {
+      "ALL": {
+        "raw_head": 47.0,
+        "head_plus_draft": 47.6,
+        "delta_pct": 1.2,
+        "oracle": 53.7
+      },
+      "writing": {
+        "raw_head": 38.0,
+        "head_plus_draft": 38.7,
+        "delta_pct": 1.8,
+        "oracle": 44.1
+      },
+      "chat": {
+        "raw_head": 49.5,
+        "head_plus_draft": 50.3,
+        "delta_pct": 1.5,
+        "oracle": 57.3
+      },
+      "code": {
+        "raw_head": 68.3,
+        "head_plus_draft": 68.8,
+        "delta_pct": 0.8,
+        "oracle": 75.1
+      }
+    },
+    "offline_prose_gate_pct": 1.0,
+    "offline_verdict": "PASS (+1.8% writing/prose >= +1.0% gate; +13.2 pts pos-5 AUC on writing)",
+    "exported_weights_file": "/assets/conf_feat_v33.txt",
+    "weights_5x4_w0_w1logitc_w2margin_w3logitp1": [
+      [
+        -0.59210666,
+        0.54849015,
+        -0.02117877,
+        0.45225064
+      ],
+      [
+        -0.45956,
+        0.39439912,
+        -0.43230686,
+        0.85355931
+      ],
+      [
+        -0.38355376,
+        0.31363914,
+        -0.5152614,
+        0.95438451
+      ],
+      [
+        -0.33051633,
+        0.3320913,
+        -0.45101395,
+        0.86122371
+      ],
+      [
+        -0.51342378,
+        0.21977236,
+        -0.5443872,
+        1.15639629
+      ]
+    ]
+  }
+}

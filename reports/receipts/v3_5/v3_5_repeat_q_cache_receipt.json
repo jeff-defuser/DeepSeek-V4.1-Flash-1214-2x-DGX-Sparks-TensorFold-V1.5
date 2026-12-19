@@ -1,0 +1,109 @@
+{
+  "endpoint": "http://100.73.4.119:18402",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "timestamp": "2026-12-18T22:24:31+0800",
+  "tests": [
+    {
+      "layout": "single_user_message",
+      "target_k": 32,
+      "codes": [
+        "7419203",
+        "5831942",
+        "9024618"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46777,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 21.2213,
+        "prefill_tok_s": 2204.25,
+        "decode_s": 0.3417,
+        "decode_tok_s": 70.25,
+        "wall_s": 21.5638,
+        "answer": "Amber: 7419203, Cobalt: 5831942, Saffron: 9024618"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46755,
+        "cached_tokens": 45744,
+        "cache_hit_pct": 97.84,
+        "completion_tokens": 512,
+        "ttft_s": 0.9011,
+        "prefill_tok_s": 51888.31,
+        "decode_s": 10.0289,
+        "decode_tok_s": 50.95,
+        "wall_s": 10.93,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies\n\n## Performance Bottlenecks\n\nThe compendium identifies several critical bottlenecks in deploying DeepSee"
+      }
+    },
+    {
+      "layout": "single_user_message",
+      "target_k": 128,
+      "codes": [
+        "3184729",
+        "6492015",
+        "8751346"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 177845,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 84.4898,
+        "prefill_tok_s": 2104.93,
+        "decode_s": 0.3532,
+        "decode_tok_s": 67.95,
+        "wall_s": 84.8431,
+        "answer": "Amber: 3184729, Cobalt: 6492015, Saffron: 8751346"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 177823,
+        "cached_tokens": 176816,
+        "cache_hit_pct": 99.43,
+        "completion_tokens": 512,
+        "ttft_s": 1.2166,
+        "prefill_tok_s": 146169.19,
+        "decode_s": 9.6998,
+        "decode_tok_s": 52.68,
+        "wall_s": 10.9164,
+        "sample": "# Technical Overview: Performance Bottlenecks, Memory Constraints, and Evaluation Methodologies\n\n## Performance Bottlenecks\n\nThe compendium identifies GB10's physical DRAM read ceiling (~234.74 GB/s) "
+      }
+    },
+    {
+      "layout": "shared_system_prompt",
+      "target_k": 32,
+      "codes": [
+        "2948173",
+        "4610928",
+        "7359104"
+      ],
+      "needle_hits": 3,
+      "q1_cold": {
+        "prompt_tokens": 46903,
+        "cached_tokens": 0,
+        "cache_hit_pct": 0.0,
+        "completion_tokens": 25,
+        "ttft_s": 21.1534,
+        "prefill_tok_s": 2217.28,
+        "decode_s": 0.3257,
+        "decode_tok_s": 73.69,
+        "wall_s": 21.4791,
+        "answer": "Amber: 2948173, Cobalt: 4610928, Saffron: 7359104"
+      },
+      "q2_repeat": {
+        "prompt_tokens": 46881,
+        "cached_tokens": 45872,
+        "cache_hit_pct": 97.85,
+        "completion_tokens": 256,
+        "ttft_s": 0.9848,
+        "prefill_tok_s": 47603.53,
+        "decode_s": 4.9689,
+        "decode_tok_s": 51.32,
+        "wall_s": 5.9538,
+        "sample": "The compendium documents a two-node NVIDIA DGX Spark (GB10, sm_121a) deployment of DeepSeek-V4.1-Flash-1214, where the dominant constraints are unified-memory capacity and DRAM read bandwidth. Each Sp"
+      }
+    }
+  ]
+}

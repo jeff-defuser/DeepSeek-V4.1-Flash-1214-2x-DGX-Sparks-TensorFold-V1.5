@@ -1,0 +1,87 @@
+TensorFold-Surgical (`dsv41-tensorfold-a`)
+Copyright 2026 Jeff (@jeff-defuser) and Contributors.
+Licensed under the Apache License, Version 2.0 (see ../LICENSE).
+
+Clean-Room License Firewall Policy:
+This project strictly prohibits copying, cloning, linking, or deriving from any
+AGPL-3.0-licensed component (including vcruz305/vllm-exl3 and patches thereto).
+All upstream sources and build dependencies are strictly permissive
+(Apache-2.0, MIT, BSD-3-Clause, IJG, or NVIDIA container license).
+
+Third-Party Attributions & Reference Specifications:
+
+1. TensorFold
+   https://github.com/ashhart/TensorFold
+   Pinned commit: 83b5b7f186570f74066f31454b43f499d54a8628
+   Copyright 2026 TensorFold contributors — Apache License, Version 2.0.
+   TensorFold's NOTICE reads: "TensorFold / Copyright 2026 TensorFold contributors /
+   https://github.com/ashhart/TensorFold".
+
+2. MiaAI-Lab DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks (patches-upstream/0001..0093, v1.4.2, build/runtime helpers)
+   https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks
+   Pinned commit: e3eaf5b8cb457a5b75f7026ab5e35ddb33951dc6 (updated from 67f7fe4b014efc6c3b8cde50aacdd0ced9df83c7)
+   Copyright 2026 MiaAI-Lab and contributors — Apache License, Version 2.0.
+   upstream/Dockerfile, upstream/patches-upstream/0001..0093 (92 patches), upstream/scripts/, and
+   upstream/tools/vision/ are pinned/adapted from this repository.
+
+3. MiaAI-Lab DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks (vision/video sidecar bridge)
+   https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks
+   Copyright 2026 MiaAI-Lab — Apache License, Version 2.0.
+   upstream/tools/vision/{vision_encoder.py,video_frames.py} are adapted from it.
+
+4. jayleaton/deepseek-v41-tensorfold-spark (Triton AOT cubin & RoPE build reference tools)
+   https://github.com/jayleaton/deepseek-v41-tensorfold-spark
+   Copyright 2026 Jay Leaton — Apache License, Version 2.0.
+
+5. hecisaza DeepSeek-V4.1-Flash-1017-4x-DGX-Sparks-TensorFold (verification claims)
+   https://github.com/hecisaza/DeepSeek-V4.1-Flash-1017-4x-DGX-Sparks-TensorFold
+   Written by Hector Isaza (@hecisaza) — Apache License, Version 2.0.
+
+6. xgrammar (v0.2.8, commit 97787376faee5ed8466cfad57c99855e4ce2f6aa)
+   https://github.com/mlc-ai/xgrammar
+   Copyright MLC AI Contributors — Apache License, Version 2.0.
+   Built into libtfgrammar.so for structured output and tool-call grammar enforcement.
+
+7. DeepSeek-V4.1-Flash-1214 (model weights, Engram tables, reference vision & encoding)
+   https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214
+   Pinned revision: 1589ebaad349c28fa53ee02584ff0b48c1728522
+   Copyright (c) 2023-2026 DeepSeek-AI — MIT License.
+   upstream/tools/vision/inference/{vision.py,image_processor.py,config.json} are MIT-licensed.
+
+8. ExLlamaV3 (EXL3 MUL1 trellis & Walsh-Hadamard format specification)
+   https://github.com/turboderp-org/exllamav3
+   Copyright (c) 2025-2026 Turboderp — MIT License.
+
+9. diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000 (3.0b MUL1 warm expert weights)
+   https://huggingface.co/diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000
+   Copyright (c) 2026 Diffbot — MIT License.
+   (Note: recipe/patches/vllm-exl3/ is AGPL-3.0-only and is strictly excluded.)
+
+10. libjpeg-turbo (3.1.4.1) & libwebp (1.6.0)
+    https://github.com/libjpeg-turbo/libjpeg-turbo — BSD-3-Clause / IJG License.
+    https://chromium.googlesource.com/webm/libwebp — BSD-3-Clause License.
+
+11. Base CUDA / PyTorch Container (`vllm/vllm-openai:cu135-nightly-...` / `nvcr.io/nvidia/pytorch:26.07-py3`)
+    Apache License 2.0 (vLLM) and NVIDIA Container License / component licenses.
+
+12. knapcio/ds41-fast (Rank-256 Int8 SVD drafter head & certified INT8 LM head design concepts)
+    https://github.com/knapcio/ds41-fast
+    MIT License.
+
+13. nickharris808/certhead (Certified exact INT8 LM head error-bound formulation)
+    https://github.com/nickharris808/certhead
+    Apache License, Version 2.0.
+
+14. sudoingx/dgx-spark-deepseek-v41 (Native-1214 panel KLD harness, draft-depth feature fitting, GB10 operational findings)
+    https://github.com/sudoingx/dgx-spark-deepseek-v41
+    Apache License, Version 2.0.
+
+15. Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw & avifenesh/drinkme (Stage-C Hessian w2+1b staircase routed experts)
+    https://huggingface.co/Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw
+    Pinned revision: 982bd4a31a1f1bab6176c9b9981d126b7b95acb8
+    MIT License (weights) / Apache License, Version 2.0 (`avifenesh/drinkme`).
+
+16. Piecrust/DeepSeek-V4.1-Flash-1214-Abliterated (1214 rank-2 refusal-subspace basis Q and per-layer strengths `abliteration-edit.npz`)
+    https://huggingface.co/Piecrust/DeepSeek-V4.1-Flash-1214-Abliterated
+    Pinned revision: c0e40dc1261420661da49d8df8aac7057584ffb1
+    MIT License.

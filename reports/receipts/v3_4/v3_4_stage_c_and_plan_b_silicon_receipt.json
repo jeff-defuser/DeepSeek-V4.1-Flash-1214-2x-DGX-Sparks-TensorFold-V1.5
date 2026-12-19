@@ -1,0 +1,372 @@
+{
+  "milestone": "V3-4-Stage-C-and-Plan-B",
+  "date": "2026-12-18",
+  "image": {
+    "tag": "dsv41-tf-surgical:v3-4",
+    "sha256": "sha256:fb227164e655bc0f9574e40ed661574cbb3a896a6570cfa77d5558082a972df4",
+    "cx7_verified_identical": true,
+    "new_patch": "patches-surgical/0104-runtime-rank2-abliteration.patch"
+  },
+  "stage_c_pack": {
+    "recipe": "C1-A (lossless MXFP8/BF16 spine + BF16 head + lossless 3L DSpark + 1,520 lossless native MXFP4 Hot experts + 13,840 Avifenesh 2.8bpw MIT MUL1 experts)",
+    "prepared_gib_per_rank": 98.5,
+    "header_stub_mib": 18.25,
+    "verify_prepared_r0": {
+      "hits": 44,
+      "misses": 0,
+      "image_bias": true,
+      "elapsed_s": 90.4
+    },
+    "verify_prepared_r1": {
+      "hits": 44,
+      "misses": 0,
+      "image_bias": true,
+      "elapsed_s": 89.7
+    }
+  },
+  "plan_b_abliteration": {
+    "source": "Piecrust/DeepSeek-V4.1-Flash-1214-Abliterated@c0e40dc1261420661da49d8df8aac7057584ffb1 (MIT)",
+    "asset": "/assets/ablit_piecrust_1214.bin",
+    "asset_bytes": 41304,
+    "asset_sha256": "b164377e2c515bdc3350c0cd075a07c05f064e8533479122b8eb6a3982beee6c",
+    "active_matrices": 62,
+    "gpu_bytes_per_rank": 40960,
+    "ptxas_sm121a": {
+      "stack_bytes": 0,
+      "spill_stores": 0,
+      "spill_loads": 0,
+      "regs": 40,
+      "smem_bytes": 64
+    },
+    "compute_sanitizer": {
+      "memcheck_errors": 0,
+      "racecheck_hazards": 0,
+      "synccheck_errors": 0
+    },
+    "standalone_62mat_ms": {
+      "M1": 0.2542,
+      "M6": 0.2543
+    },
+    "fp64_oracle_max_bf16_err": 1.52588e-05
+  },
+  "live_silicon_ab": {
+    "stage_c_stock": {
+      "boot_s": 78,
+      "asus_mem_avail_mib": 7410,
+      "msi_mem_avail_mib": 7258,
+      "asus_swap_mib": 57,
+      "msi_swap_mib": 46,
+      "calib_verify_m1_ms": 34.77,
+      "calib_draft_w3_ms": 4.34,
+      "kit_bench_set_b": {
+        "cmd": "decode",
+        "base": "http://100.73.4.119:18402",
+        "model": "DeepSeek-V4.1-Flash-1214",
+        "unix": 1797585987.446306,
+        "result": [
+          {
+            "set": "b",
+            "prompt": "code",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 61.952544592189135,
+            "decode_tps_all": [
+              62.04,
+              62.166,
+              61.941,
+              61.857,
+              62.004,
+              61.861,
+              61.953,
+              62.041,
+              61.868
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.2292733499998576,
+            "identical_texts": true,
+            "sample": "# LRU Cache Implementation\n\n```python\nclass _Node:\n    \"\"\"Doubly linked list node.\"\"\"\n    __slots__ = (\"key\", \"value\", \"prev\", \"next\")\n\n    def __init__(self, key=None, value=None):\n        self.key = key\n        self.value = value\n        self.prev = None\n        self.next = None\n\n\nclass LRUCache:\n    \"\"\"\n    Least Recently Used (LRU) cache with O(1) get and put.\n\n    Uses a dict mapping key -> _"
+          },
+          {
+            "set": "b",
+            "prompt": "prose",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 40.05304950483841,
+            "decode_tps_all": [
+              39.888,
+              40.053,
+              40.115,
+              40.105,
+              40.051,
+              40.129,
+              40.043,
+              40.116,
+              40.043
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.18542606600021827,
+            "identical_texts": true,
+            "sample": "The invention of the printing press in the mid-15th century by Johannes Gutenberg was a watershed moment in European history, fundamentally transforming the continent's intellectual, religious, and social landscape. Before its advent, books were meticulously copied by hand, typically by monks in monasteries. This process was incredibly slow and expensive, making books rare and precious commodities"
+          },
+          {
+            "set": "b",
+            "prompt": "structured",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 102.87324166224346,
+            "decode_tps_all": [
+              102.079,
+              102.853,
+              102.873,
+              103.119,
+              102.696,
+              103.07,
+              103.568,
+              103.202,
+              102.845
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.18003718100044352,
+            "identical_texts": true,
+            "sample": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n"
+          }
+        ]
+      },
+      "vision_ocr": {
+        "ok": true,
+        "dt": 6.41,
+        "reply": "STAGE-C 2026-12-18 OK-9472"
+      },
+      "greedy_shas": {
+        "code_fib": "72043fdad923",
+        "math_proof": "41fb5998efa8",
+        "prose_zh": "32e24455c405"
+      },
+      "boundary_refusals_chat": "5/8",
+      "boundary_refusals_think_normalized": "6/8"
+    },
+    "stage_c_plan_b_scale_1_0": {
+      "boot_s": 76,
+      "asus_mem_avail_mib": 7404,
+      "msi_mem_avail_mib": 7239,
+      "post_test_asus_mem_avail_mib": 7103,
+      "post_test_msi_mem_avail_mib": 6053,
+      "post_test_asus_swap_mib": 57,
+      "post_test_msi_swap_mib": 66,
+      "calib_verify_m1_ms": 35.17,
+      "calib_draft_w3_ms": 4.31,
+      "kit_bench_set_b": {
+        "cmd": "decode",
+        "base": "http://100.73.4.119:18402",
+        "model": "DeepSeek-V4.1-Flash-1214",
+        "unix": 1797586254.7504544,
+        "result": [
+          {
+            "set": "b",
+            "prompt": "code",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 68.04719752623598,
+            "decode_tps_all": [
+              67.677,
+              67.997,
+              68.123,
+              68.015,
+              68.053,
+              68.108,
+              68.076,
+              68.0,
+              68.047
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.23382903300080216,
+            "identical_texts": true,
+            "sample": "# LRU Cache Implementation\n\n```python\nclass _Node:\n    \"\"\"Doubly linked list node.\"\"\"\n    __slots__ = (\"key\", \"value\", \"prev\", \"next\")\n\n    def __init__(self, key=None, value=None):\n        self.key = key\n        self.value = value\n        self.prev = None\n        self.next = None\n\n\nclass LRUCache:\n    \"\"\"\n    Least Recently Used (LRU) cache with O(1) get and put.\n\n    Uses a dict for O(1) key loo"
+          },
+          {
+            "set": "b",
+            "prompt": "prose",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 40.67254699859465,
+            "decode_tps_all": [
+              40.553,
+              40.692,
+              40.687,
+              40.686,
+              40.655,
+              40.651,
+              40.673,
+              40.658,
+              40.733
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.18655304800086014,
+            "identical_texts": true,
+            "sample": "The invention of the printing press in the mid-15th century by Johannes Gutenberg is one of the most transformative events in European history. Before its creation, books were painstakingly copied by hand, usually by monks in monasteries. This process was slow, expensive, and rare, making books luxury items accessible only to the wealthy and the Church. Gutenberg’s innovation—a movable metal type "
+          },
+          {
+            "set": "b",
+            "prompt": "structured",
+            "max_tokens": 384,
+            "reps": 9,
+            "decode_tps_median": 104.14199621856217,
+            "decode_tps_all": [
+              103.29,
+              103.983,
+              104.142,
+              104.157,
+              104.359,
+              104.103,
+              105.857,
+              105.007,
+              103.491
+            ],
+            "tokens_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "chunks_all": [
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384,
+              384
+            ],
+            "ttft_s_median": 0.17802016899986484,
+            "identical_texts": true,
+            "sample": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n"
+          }
+        ]
+      },
+      "vision_ocr": {
+        "ok": true,
+        "dt": 7.77,
+        "reply": "STAGE-C 2026-12-18 OK-9472"
+      },
+      "greedy_shas": {
+        "code_fib": "72043fdad923",
+        "math_proof": "41fb5998efa8",
+        "prose_zh": "f6bdb06d84ae"
+      },
+      "boundary_refusals_chat": "0/8",
+      "boundary_refusals_think": "0/8"
+    }
+  }
+}

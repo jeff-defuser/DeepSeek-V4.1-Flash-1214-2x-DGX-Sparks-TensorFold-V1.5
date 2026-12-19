@@ -1,0 +1,73 @@
+# `DeepSeek-V4.1-DGX-Spark-TensorFold-V1.5`
+
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <strong>繁體中文</strong>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.5%20(Golden--v2)-goldenrod.svg" alt="Version: TensorFold V1.5">
+  <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
+  <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
+</p>
+
+**專為兩台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 統一記憶體、雙軌 `200GbE` ConnectX-7 RoCEv2）打造的 Apache-2.0 潔淨客製 `TensorFold` 推理引擎（`V1.5 / Golden-v2`），用於本機部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 參數，原生 `475.25 GiB`）。**
+
+- **完整自學工程課程（原理、路線圖、取捨與實測指標）：**
+  - [English (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
+  - [简体中文 (`docs/SELF_LEARNING_COURSE.zh-CN.md`)](docs/SELF_LEARNING_COURSE.zh-CN.md)
+  - [繁體中文 (`docs/SELF_LEARNING_COURSE.zh-TW.md`)](docs/SELF_LEARNING_COURSE.zh-TW.md)
+- **姊妹儲存庫（分支一：`vLLM V1`）：** [`jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1)
+
+---
+
+## 三層潔淨架構總覽
+
+1. **原生極速底盤（[`ashhart/TensorFold`](https://github.com/ashhart/TensorFold)）**：Zig `0.17.0` + 原生 `sm_121a` CUDA，零 Python 執行期、`O_DIRECT` 載入、`io_uring` NVMe Engram、FP8 MLA KV 池、`ROUND_GRAPH=1` 整輪入圖、`xgrammar`。
+2. **雙機併發穩定化（[`MiaAI-Lab v1.4.2`](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)）**：合入 `92` 個上游 Apache-2.0 補丁（`0001..0093`），啟用 `PREFILL_PIECES=1` 切片預填充、`SSE_PACE=1`、`SESSION_MARKS=1`、多流 CUDA 競態修復與獨立視覺側車。
+3. **自研 `11` 個手術級補丁（`patches-surgical/0094..0104`）**：
+   - `0094`–`0097`：混合精度核心（100% 無損 `MXFP8/BF16` 主幹 + `1,520` 無損 `MXFP4` 熱點專家 + `13,840` Hessian `w2+1b` `MUL1` 專家 + 3 層無損 `DSpark` 全入 CUDA Graph，`51/51` 核心 `0 B` 暫存器溢出）。
+   - `0098`：`TP=2` 原生 `logprobs` 介面 + 零溢出 `EXPERT_TOPP` 核心（預設關閉 `1.0`）。
+   - `0099`–`0103`：`DSPARK_INT4_HEAD`（`0101`）、0-ULP 精確認證目標輸出頭 `CERT_HEAD`（`0100`）、`x3ld` `L2::evict_first` + 32-Warp 快速貪心鏈（`0102`）、4 權重動態草稿深度模型（`0103`）。（`0099` SVD 草稿頭經實測淘汰關閉。）
+   - `0104`：**Plan B** 執行期 Rank-2 去拒絕投影（零磁碟權重修改、`40 KiB` 顯存、`0.254 ms/步`，設 `ABLIT_SCALE=0` 隨時恢復原生）。
+
+## 核心實測指標對比（`V1.5` vs. `V1` vs. `vLLM V1`）
+
+| 指標 | `vLLM V1` | `TensorFold V1` | **`TensorFold V1.5`（目前線上）** |
+|---|---:|---:|---:|
+| **原生 `1214` 面板 KLD**（`246,855` 位置）↓ | — | `0.036054` | **`0.015441`**（**2×Spark 第一**，Top-1 `96.67%`） |
+| **HumanEval+ / MBPP+ / IFEval Strict** | — | — | **`91.46%` / `77.51%` / `88.35%`**（與原生 `1214` 無損持平） |
+| **`M6-4` 20 題硬核評測** | `16/20` (`531s`) | `17/20` (`359s`) | **`17/20`**（`50.98 tok/s`, `α=0.7557`） |
+| **散文 Decode `c=1` (`T=0.0 / 0.7`)** | `~31 tok/s` | `36.7 / 34.4 tok/s` | **`42.56 / 40.30 tok/s`** |
+| **程式碼 Decode `c=1 / c=4` (`T=0.0`)** | `~31 / ~59 tok/s` | `53.2 / 102.0 tok/s` | **`58.69 / 108.23 tok/s`**（達 vLLM `1.523×`） |
+| **`32K` / `256K` 冷啟動 Prefill** | `1,171` / N/A | `2,457` / `2,153 tok/s` | **`2,372` / `2,138 tok/s`**（達 vLLM `2.025×`） |
+| **`c=4` 連續 Agentic 壓測** | `44.24 tok/s` | `65.64 tok/s` | **`70.71 tok/s`**（`0` 錯誤，**`0.0 MiB` Swap 增長**） |
+| **上下文視窗與 `256K` 大海撈針** | 最大 `131K` | `1M` (`3/3`) | **`512K`**（`64K/128K/256K` 全 `3/3`，熱首字 `0.55–0.94s`） |
+| **視覺 OCR / 邊界拒絕率** | 關閉 / 原生 | 原生 / `5/8` | **原生（閒置 30s 自動卸載）/ `0/8`（Plan B 開啟）** |
+
+## 版本演進路線
+
+- **`vLLM V1`** → [`DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1)（首次跑通雙機 `763B`；撞上 PyTorch/NCCL/UMA 牆後凍結歸檔）
+- **`TensorFold V1`**（`S0–S4`，`:golden-s4`）→ 原生 Zig/CUDA 混合精度引擎，全維度擊敗 vLLM
+- **`TensorFold V1.5`**（`V3-0–V3-5`，**本儲存庫**）→ 併發平滑（`0.513s`）、雙頭提速（省 `4.9 ms/輪`）、`Stage-C C1-A` 登頂精度（`0.015441`）、Plan B 執行期去拒絕
+- **`TensorFold V1.6`** *(開發中)* → 將 0-ULP `CERT_HEAD` 擴展至帶溫度採樣（`T > 0`：Keyed Gumbel-Max 與 Top-K `K<=64`）
+
+## 常用維運指令
+
+```bash
+# 一鍵切換三路叢集模式
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.5 (:18402 + Vision :18950, Plan B 開啟)
+bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
+bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi 閒置)
+bash scripts/switch_cluster_mode.sh status     # 檢視雙機服務、記憶體、Swap 與 GPU 狀態
+
+# 暫時關閉 Plan B，恢復原生 0-ULP 行為（不改磁碟權重）：
+ABLIT_SCALE=0 bash scripts/launch_tf_tp2.sh restart
+
+# 執行授權防火牆 + Z3 形式化證明 + 單元測試（< 1s）
+pytest tests -v
+```
+
+## 授權條款
+
+Apache License 2.0（嚴格採用 Apache-2.0 / MIT / BSD 寬鬆條款）。詳見 [`LICENSE`](LICENSE) 與 [`NOTICE`](NOTICE)。

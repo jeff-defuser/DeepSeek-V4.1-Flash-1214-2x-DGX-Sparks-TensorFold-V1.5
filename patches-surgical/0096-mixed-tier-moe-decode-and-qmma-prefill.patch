@@ -1,0 +1,703 @@
+From 0265cb550025c44d7cf1b0fdf316b4e9567b74b5 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Thu, 17 Dec 2026 21:24:45 +0800
+Subject: [PATCH] 0096: mixed-tier MoE decode/prefill kernels and 0-spill
+ down_prompt
+
+---
+ .../cuda/deepseek_v41/release_experts.cu      |  98 +++++++++++++-
+ zig/src/families/deepseek_v41/block.zig       |   2 +
+ zig/src/families/deepseek_v41/block_moe.zig   | 121 ++++++++++++++++++
+ .../deepseek_v41/block_prefill_moe.zig        |  90 ++++++++++++-
+ zig/src/families/deepseek_v41/cuda_model.zig  |   3 +-
+ .../deepseek_v41/forward_prefill_glue.zig     |   5 +-
+ .../deepseek_v41/kernels_release_ex.zig       |  69 ++++++++++
+ .../deepseek_v41/kernels_replay_release.zig   |  49 +++++++
+ zig/src/families/deepseek_v41/release_moe.zig |  77 +++++++++--
+ zig/src/platform/environment_deepseek.zig     |   1 +
+ 10 files changed, 499 insertions(+), 16 deletions(-)
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_experts.cu b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+index 69413add..9ca73d41 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_experts.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+@@ -71,7 +71,7 @@ extern "C" __global__ void __launch_bounds__(32) tf_dsv41_rel_down(RelDown p) {
+     rel::down_ctas<16, 32, 4>(p, smem, threadIdx.x, blockIdx.x, gridDim.x);
+ }
+ 
+-extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_down_prompt(RelDown p) {
++extern "C" __global__ void __launch_bounds__(128, 2) tf_dsv41_rel_down_prompt(RelDown p) {
+     extern __shared__ __align__(16) uint8_t smem[];
+     rel::down_ctas<64, 64, 4>(p, smem, threadIdx.x, blockIdx.x, gridDim.x);
+ }
+@@ -145,3 +145,99 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_swiglu_actq(RelSw
+         rel::actq32(v, lane, p.codes + at, p.scales + row * per + (col >> 5), nullptr);
+     }
+ }
++
++// Hybrid MoE: remap router global expert ids [pairs] to MUL1 local slot [0..n_mul1-1] (or sentinel n_mul1 + weight 0.0f).
++struct RelMul1Remap {
++    const int* ids;
++    const float* wts;
++    const int* mul1_slot_of;
++    int* out_ids;
++    float* out_wts;
++    int pairs;
++    int nids;
++    int n_mul1;
++    int pad;
++};
++
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_mul1_remap(RelMul1Remap p) {
++    for (int i = blockIdx.x * 256 + threadIdx.x; i < p.pairs; i += gridDim.x * 256) {
++        const int id = p.ids[i];
++        const int slot = (id >= 0 && id < p.nids) ? p.mul1_slot_of[id] : -1;
++        if (slot >= 0) {
++            p.out_ids[i] = slot;
++            p.out_wts[i] = p.wts[i];
++        } else {
++            p.out_ids[i] = p.n_mul1;
++            p.out_wts[i] = 0.0f;
++        }
++    }
++}
++
++// Hybrid decode combine: deterministic FP32 add of MUL1 output (only on rows with >= 1 MUL1 pick) + Hot/Shared FP32 output.
++struct RelHybridAdd {
++    const float* mul1_out;
++    const float* hot_out;
++    const int* mul1_pick;
++    void* y;
++    int m;
++    int n;
++    int slots;
++    int n_mul1;
++    int f32;
++    int pad;
++};
++
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_hybrid_add(RelHybridAdd p) {
++    const long long mn = (long long)p.m * p.n;
++    for (long long i = (long long)blockIdx.x * 256 + threadIdx.x; i < mn; i += (long long)gridDim.x * 256) {
++        const int row = (int)(i / p.n);
++        bool has_mul1 = false;
++        const int base = row * p.slots;
++        for (int q = 0; q < p.slots; ++q) {
++            const int id = p.mul1_pick[base + q];
++            if (id >= 0 && id < p.n_mul1) {
++                has_mul1 = true;
++                break;
++            }
++        }
++        const float r = p.hot_out[i] + (has_mul1 ? p.mul1_out[i] : 0.0f);
++        if (p.f32) {
++            static_cast<float*>(p.y)[i] = r;
++        } else {
++            static_cast<__nv_bfloat16*>(p.y)[i] = __float2bfloat16_rn(r);
++        }
++    }
++}
++
++// Hybrid prefill combine: deterministic FP32 weighted sum of MUL1 pair outputs (skipping w == 0.0f) + Hot/Shared FP32 output.
++struct RelHybridCombine {
++    const float* y_mul1;
++    const float* mul1_wts;
++    const float* hot_out;
++    void* out;
++    int m;
++    int n;
++    int topk;
++    int f32;
++};
++
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_hybrid_combine(RelHybridCombine p) {
++    const long long mn = (long long)p.m * p.n;
++    for (long long i = (long long)blockIdx.x * 256 + threadIdx.x; i < mn; i += (long long)gridDim.x * 256) {
++        const long long row = i / p.n;
++        const int col = (int)(i % p.n);
++        float acc = p.hot_out[i];
++        const long long wbase = row * p.topk;
++        for (int k = 0; k < p.topk; ++k) {
++            const float w = p.mul1_wts[wbase + k];
++            if (w != 0.0f) {
++                acc = fmaf(w, p.y_mul1[(wbase + k) * p.n + col], acc);
++            }
++        }
++        if (p.f32) {
++            static_cast<float*>(p.out)[i] = acc;
++        } else {
++            static_cast<__nv_bfloat16*>(p.out)[i] = __float2bfloat16_rn(acc);
++        }
++    }
++}
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index b8ae074f..e475eb56 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -96,6 +96,8 @@ pub const Options = struct {
+     sms: i64 = 188,
+     /// TF_DSV41_EXPERT_TOPP (lossy). null: no pruning; the router's tail rounds kit weights and groups experts itself
+     expert_topp: ?f64 = null,
++    /// Optional runtime backbone top-k override (TF_DSV41_TOPK; 0 = checkpoint config.json default, e.g., 6 or 8)
++    hybrid_topk: u32 = 0,
+     /// TF_DSV41_DS_EXPERT_TOPP / _MODE (proposal-only, 100% unbiased): selective DSpark MoE top-p pruning (default off)
+     ds_expert_topp: ?f64 = null,
+     ds_expert_topp_mode: u8 = 1,
+diff --git a/zig/src/families/deepseek_v41/block_moe.zig b/zig/src/families/deepseek_v41/block_moe.zig
+index 5c7af94d..1f2b56a0 100644
+--- a/zig/src/families/deepseek_v41/block_moe.zig
++++ b/zig/src/families/deepseek_v41/block_moe.zig
+@@ -172,11 +172,132 @@ pub fn postOnly(e: *E, out: ?calls.Arg) !void {
+ }
+ 
+ /// Router GEMV, top-p prune, group, then routed + shared experts: rot_in, x3ld gate/up, epilogue, x3ld down, combine.
++/// Mixed-tier backbone decode MoE (L=0..39): Hot MXFP4 + MXFP8 shared + Warm/Cold MUL1 (k2 in {4, 6}), 100% graphed.
++fn hybridMoeDecode(e: *E, L: u32, hot_count: u32, mul1_count: u32) !void {
++    const rd = @import("release_dense.zig");
++    const rm = @import("release_moe.zig");
++    const n = e.n;
++    const D: i64 = e.cfg.hidden;
++    const ex = e.cfg.expertsOf(L);
++    const topk: i64 = if (e.o.hybrid_topk > 0) e.o.hybrid_topk else ex.topk;
++    const slots: i64 = topk;
++    const Et: i64 = mul1_count;
++    const I: i64 = (try @import("partition.zig").expertShare(e.cfg, e.o.rank, e.o.world)).len;
++    const P = n * slots;
++    const rows: i64 = e.o.expert_rows;
++    const x = try e.buf("w.out", .{}, .bf16, &.{ n, D });
++    const rel_pick = try e.buf("L.rel.pick", .{}, .i32, &.{ n, topk });
++    const rel_wts = try e.buf("L.rel.wts", .{}, .f32, &.{ n, topk });
++    try rm.routeExact(e, L, n, x, "bias", topk, rel_pick, rel_wts);
++    // Hot MXFP4 + lossless MXFP8 shared -> FP32 L.rel.hot_out [n, D]
++    const hot_out = try e.buf("L.rel.hot_out", .{}, .f32, &.{ n, D });
++    try rm.hotAndShared(e, L, n, x, rel_pick, rel_wts, topk, hot_count, hot_out);
++    // Warm/Cold MUL1 remap -> sentinel Et with weight 0.0f for hot picks
++    const pick = try e.buf("L.pick", .{}, .i32, &.{ n, slots });
++    const wts = try e.buf("L.wts", .{}, .f32, &.{ n, slots });
++    const mul1_slot = try e.buf("s.L{d}.ex.mul1_slot", .{L}, .i32, &.{ex.count});
++    try e.ext(rd.ext ++ ".mul1_remap", &.{ rel_pick, rel_wts, mul1_slot, pick, wts, .{ .i = Et } });
++    // MUL1 decode path (group/group_rot_in + rot_in + x3ld_epi/x3ld) -> FP32 L.mul1_out [n, D]
++    const uids = try e.buf("s.ex.ids", .{}, .i32, &.{P});
++    const ucount = try e.buf("s.ex.count", .{}, .i32, &.{1});
++    const members = try e.buf("s.ex.members", .{}, .i32, &.{ P, n });
++    const group_rot = e.o.router_group_rot and n <= 64 and slots <= 9 and Et <= 512 and D == 5120;
++    if (!group_rot) try e.ext("tensorfold_exl3_experts_v1.group", &.{ pick, uids, ucount, members, .{ .i = n }, .{ .i = slots }, .{ .i = Et } });
++    const pre = try e.fmt("s.L{d}.ex", .{L});
++    const xg = try e.buf("s.ex.xg", .{}, .f16, &.{ rows * slots, D });
++    const xu = try e.buf("s.ex.xu", .{}, .f16, &.{ rows * slots, D });
++    const xd = try e.buf("s.ex.xd", .{}, .f16, &.{ rows * slots, I });
++    const z = try e.buf("s.ex.z", .{}, .f32, &.{rows * slots * @max(4 * 2 * I, D)});
++    try e.ext(if (group_rot) "tensorfold_exl3_experts_v1.group_rot_in" else "tensorfold_exl3_experts_v1.rot_in", &.{
++        x,            .{ .i = D }, pick,        try e.buf("{s}.suh_g", .{pre}, .f16, &.{ Et, D }), try e.buf("{s}.suh_u", .{pre}, .f16, &.{ Et, D }),
++        xg,           xu,          .{ .i = n }, .{ .i = D },                                       .{ .i = slots },
++        .{ .i = Et },
++    });
++    if (group_rot) try e.appendLast(&.{ uids, ucount, members });
++    const r = e.w.experts.get(L) orelse return error.NoWidth;
++    const gu = try block.k2Range(r[0][0], r[0][1]);
++    const dn = try block.k2Range(r[1][0], r[1][1]);
++    const svh_g = try e.buf("{s}.svh_g", .{pre}, .f16, &.{ Et, I });
++    const svh_u = try e.buf("{s}.svh_u", .{pre}, .f16, &.{ Et, I });
++    const suh_d = try e.buf("{s}.suh_d", .{pre}, .f16, &.{ Et, I });
++    const tp_g = try e.buf("{s}.tp_g", .{pre}, .i64, &.{Et});
++    const tp_u = try e.buf("{s}.tp_u", .{pre}, .i64, &.{Et});
++    const k2_g = try e.buf("{s}.k2_g", .{pre}, .i32, &.{Et});
++    const k2_u = try e.buf("{s}.k2_u", .{pre}, .i32, &.{Et});
++    const tp_d = try e.buf("{s}.tp_d", .{pre}, .i64, &.{Et});
++    const k2_d = try e.buf("{s}.k2_d", .{pre}, .i32, &.{Et});
++    const svh_d = try e.buf("{s}.svh_d", .{pre}, .f16, &.{ Et, D });
++    const y = try e.buf("s.ex.y", .{}, .f32, &.{ rows * slots, D });
++    const mul1_out = try e.buf("L.mul1_out", .{}, .f32, &.{ n, D });
++    const out = try e.buf("L.moe", .{}, if (e.o.r1) .bf16 else .f32, &.{ n, D });
++    const limit: Arg = .{ .f = E.dec(e.cfg.swiglu_limit) };
++    if (e.o.x3ld_epi) {
++        const mt = std.math.divCeil(i64, n, 16) catch unreachable;
++        const ticket = try e.buf("s.ex.epi", .{}, .i32, &.{@max(P * mt * @divExact(I, 128), n * @divExact(D, 128))});
++        try e.ext("tf_dsv41_x3ld_epi_v1.gateup", &.{
++            xg,          xu,          tp_g,         tp_u,            k2_g,            k2_u,        uids,        ucount,
++            members,     z,           .{ .i = 2 },  .{ .i = D },     .{ .i = I },     .{ .i = P }, .{ .i = 4 }, .{ .i = slots },
++            .{ .i = 2 }, .{ .i = 8 }, .{ .i = 1 },  .{ .i = gu[0] }, .{ .i = gu[1] }, pick,        svh_g,       svh_u,
++            suh_d,       xd,          .{ .i = Et }, limit,           .{ .i = 1 },     ticket,
++        });
++        try e.ext("tf_dsv41_x3ld_epi_v1.down", &.{
++            xd,          xd,          tp_d,         tp_d,            k2_d,            k2_d,        uids,        ucount,
++            members,     z,           .{ .i = 1 },  .{ .i = I },     .{ .i = D },     .{ .i = P }, .{ .i = 1 }, .{ .i = slots },
++            .{ .i = 2 }, .{ .i = 8 }, .{ .i = 1 },  .{ .i = dn[0] }, .{ .i = dn[1] }, pick,        svh_d,       y,
++            wts,         mul1_out,    .{ .i = Et }, ticket,
++        });
++    } else {
++        try e.ext("tf_dsv41_x3ld_v1.grouped", &.{
++            xg,              xu,
++            tp_g,            tp_u,
++            k2_g,            k2_u,
++            uids,            ucount,
++            members,         z,
++            .{ .i = 2 },     .{ .i = D },
++            .{ .i = I },     .{ .i = P },
++            .{ .i = 4 },     .{ .i = slots },
++            .{ .i = 2 },     .{ .i = 8 },
++            .{ .i = 1 },     .{ .i = 0 },
++            .{ .i = gu[0] }, .{ .i = gu[1] },
++            .{ .b = false },
++        });
++        try e.ext("tensorfold_exl3_experts_v1.gateup_epilogue", &.{
++            z,               pick,
++            svh_g,           svh_u,
++            suh_d,           xd,
++            .{ .i = n },     .{ .i = P },
++            .{ .i = I },     .{ .i = 4 },
++            .{ .i = slots }, .{ .i = Et },
++            limit,           .{ .i = 1 },
++        });
++        try e.ext("tf_dsv41_x3ld_v1.grouped", &.{
++            xd,          xd,          tp_d,        tp_d,        k2_d,            k2_d,            uids,            ucount,
++            members,     z,           .{ .i = 1 }, .{ .i = I }, .{ .i = D },     .{ .i = P },     .{ .i = 1 },     .{ .i = slots },
++            .{ .i = 2 }, .{ .i = 8 }, .{ .i = 1 }, .{ .i = 0 }, .{ .i = dn[0] }, .{ .i = dn[1] }, .{ .b = false },
++        });
++        try e.ext("tensorfold_exl3_experts_v1.down_combine", &.{
++            z,               pick,
++            svh_d,           y,
++            wts,             mul1_out,
++            .{ .i = n },     .{ .i = P },
++            .{ .i = D },     .{ .i = 1 },
++            .{ .i = slots }, .{ .i = Et },
++        });
++    }
++    try e.ext(rd.ext ++ ".hybrid_add", &.{ mul1_out, hot_out, pick, out, .{ .i = Et } });
++}
++
+ pub fn moe(e: *E, L: u32) !void {
+     const n = e.n;
+     const D: i64 = e.cfg.hidden;
+     if (e.o.format == .release_fp8) // the release's MXFP4 / FP8 experts; L.moe in fp32 for exchange_f32 (no r1)
+         return @import("release_moe.zig").body(e, L, n, try e.buf("w.out", .{}, .bf16, &.{ n, D }), "bias", try e.buf("L.moe", .{}, .f32, &.{ n, D }));
++    if (e.w.mxfp4_experts.contains(L)) // pure MXFP4 layer (DSpark L=40..42): L.moe in bf16 under r1, fp32 otherwise
++        return @import("release_moe.zig").body(e, L, n, try e.buf("w.out", .{}, .bf16, &.{ n, D }), "bias", try e.buf("L.moe", .{}, if (e.o.r1) .bf16 else .f32, &.{ n, D }));
++    if (e.w.hot_count.get(L)) |hot_c| {
++        const mul1_c = e.w.mul1_count.get(L) orelse return error.NoWidth;
++        return hybridMoeDecode(e, L, hot_c, mul1_c);
++    }
+     const backbone = e.cfg.isBackbone(L);
+     // the router folds kit rounding + grouping into its tail when no prune follows; with `r1` it folds the prune too
+     const fold = !backbone or e.o.expert_topp == null or e.o.r1;
+diff --git a/zig/src/families/deepseek_v41/block_prefill_moe.zig b/zig/src/families/deepseek_v41/block_prefill_moe.zig
+index 7efbff44..66ff0a50 100644
+--- a/zig/src/families/deepseek_v41/block_prefill_moe.zig
++++ b/zig/src/families/deepseek_v41/block_prefill_moe.zig
+@@ -50,7 +50,11 @@ pub fn moeRows(s: *Seg, L: u32, n: i64, x: Arg, comptime bias: []const u8, part:
+     const seg_rows = e.n;
+     e.n = n;
+     defer e.n = seg_rows;
+-    if (e.o.format == .release_fp8) return @import("release_moe.zig").body(e, L, n, x, bias, part);
++    if (e.o.format == .release_fp8 or e.w.mxfp4_experts.contains(L)) return @import("release_moe.zig").body(e, L, n, x, bias, part);
++    if (e.w.hot_count.get(L)) |hot_c| {
++        const mul1_c = e.w.mul1_count.get(L) orelse return error.NoWidth;
++        return hybridMoePrefill(e, L, n, x, bias, part, again, hot_c, mul1_c);
++    }
+     const D: i64 = e.cfg.hidden;
+     const ex = e.cfg.expertsOf(L);
+     const topk: i64 = ex.topk;
+@@ -273,3 +277,87 @@ pub fn engram(s: *Seg, L: u32) !void {
+         .{ .name = "HAS_GATE", .arg = .{ .b = false } },
+     });
+ }
++
++/// Mixed-tier backbone prefill MoE: Hot MXFP4 + MXFP8 shared (release_moe prompt) + MUL1 FP8 QMMA (gm2pf/x3gm).
++fn hybridMoePrefill(e: *E, L: u32, n: i64, x: Arg, comptime bias: []const u8, part: Arg, again: bool, hot_count: u32, mul1_count: u32) !void {
++    const rd = @import("release_dense.zig");
++    const rm = @import("release_moe.zig");
++    const D: i64 = e.cfg.hidden;
++    const ex = e.cfg.expertsOf(L);
++    const topk: i64 = if (e.o.hybrid_topk > 0) e.o.hybrid_topk else ex.topk;
++    const Et: i64 = mul1_count;
++    const I: i64 = (try @import("partition.zig").expertShare(e.cfg, e.o.rank, e.o.world)).len;
++    const P = n * topk;
++    const pre = try e.fmt("L{d}.moe", .{L});
++    const rel_pick = try e.buf("L.rel.pick", .{}, .i32, &.{ n, topk });
++    const rel_wts = try e.buf("L.rel.wts", .{}, .f32, &.{ n, topk });
++    try rm.routeExact(e, L, n, x, bias, topk, rel_pick, rel_wts);
++    // Hot MXFP4 (64x64 prompt) + MXFP8 shared (128x256 prompt) -> FP32 L.rel.hot_out [n, D]
++    const hot_out = try e.buf("L.rel.hot_out", .{}, .f32, &.{ n, D });
++    try rm.hotAndShared(e, L, n, x, rel_pick, rel_wts, topk, hot_count, hot_out);
++    // Remap MUL1 picks: [0..Et-1] or sentinel Et with weight 0.0f for hot picks
++    const pk = try e.buf("L.gm.pk", .{}, .i32, &.{ n, topk });
++    const w6 = try e.buf("L.gm.wts", .{}, .f32, &.{ n, topk });
++    const mul1_slot = try e.buf("s.L{d}.ex.mul1_slot", .{L}, .i32, &.{ex.count});
++    try e.ext(rd.ext ++ ".mul1_remap", &.{ rel_pick, rel_wts, mul1_slot, pk, w6, .{ .i = Et } });
++    // Bounds-safe Hadamard rotation of MUL1 picks (rot_in checks 0 <= e < Et, skipping sentinel Et)
++    const xg = try e.buf("L.gm.xg", .{}, .f16, &.{ P, D });
++    const xu = try e.buf("L.gm.xu", .{}, .f16, &.{ P, D });
++    const xd = try e.buf("L.gm.xd", .{}, .f16, &.{ P, I });
++    const y = try e.buf("L.gm.y", .{}, .f32, &.{ P, D });
++    try e.ext("tensorfold_exl3_experts_v1.rot_in", &.{
++        x,            .{ .i = D }, pk,          try e.weight("{s}.w1.suh", .{pre}, .f16, &.{ Et, D }), try e.weight("{s}.w3.suh", .{pre}, .f16, &.{ Et, D }),
++        xg,           xu,          .{ .i = n }, .{ .i = D },                                            .{ .i = topk },
++        .{ .i = Et },
++    });
++    const ticket = try e.buf("L.gm.ticket", .{}, .i32, &.{2 * gm_widths});
++    try e.glue(if (again) "gm_ticket_again" else "gm_ticket", &.{ticket});
++    const widths = e.w.gm.get(L);
++    const tmax = @divFloor(P, gm_bm) + Et + 1;
++    const lim: f64 = E.dec(e.cfg.swiglu_limit);
++    if (e.o.gm_v2 != .off) {
++        try gm2pf.emit(e, e.o.gm_v2, .{ .L = L, .pre = pre, .P = P, .Et = Et, .D = D, .I = I, .pk = pk, .xg = xg, .xu = xu, .xd = xd, .y = y, .ticket = ticket, .limit = lim, .widths = widths });
++    } else for (0..2) |down| {
++        const wd = (widths orelse return error.NoWidth)[down];
++        var j: i64 = 0;
++        for (0..32) |kk| {
++            const k2: i64 = @intCast(kk);
++            if (wd >> @intCast(kk) & 1 == 0) continue;
++            const tag = if (down == 1) "d" else "g";
++            const gm_plan = [5]Arg{
++                try e.buf("L.gm.{s}{d}.order", .{ tag, j }, .i32, &.{P}),
++                try e.buf("L.gm.{s}{d}.pe", .{ tag, j }, .i32, &.{tmax}),
++                try e.buf("L.gm.{s}{d}.poff", .{ tag, j }, .i32, &.{tmax}),
++                try e.buf("L.gm.{s}{d}.pcnt", .{ tag, j }, .i32, &.{tmax}),
++                try e.buf("L.gm.{s}{d}.npass", .{ tag, j }, .i32, &.{1}),
++            };
++            try e.glue("gm_plan", &.{ pk, gm_plan[0], gm_plan[1], gm_plan[2], gm_plan[3], gm_plan[4], .{ .i = k2 }, .{ .b = down == 1 }, .{ .i = gm_bm }, .{ .i = Et } });
++            const t = try e.view(ticket.t.role, .i32, &.{1}, &.{1}, (j + if (down == 1) @as(i64, gm_widths) else 0) * 4);
++            if (down == 0) {
++                try e.ext("tf_dsv41_x3gm_v1.gateup", &.{
++                    xg,                                                    xu,
++                    try e.buf("s.L{d}.gm.tg", .{L}, .i64, &.{Et}),         try e.buf("s.L{d}.gm.tu", .{L}, .i64, &.{Et}),
++                    gm_plan[0],                                            gm_plan[1],
++                    gm_plan[2],                                            gm_plan[3],
++                    gm_plan[4],                                            t,
++                    try e.weight("{s}.w1.svh", .{pre}, .f16, &.{ Et, I }), try e.weight("{s}.w3.svh", .{pre}, .f16, &.{ Et, I }),
++                    try e.weight("{s}.w2.suh", .{pre}, .f16, &.{ Et, I }), xd,
++                    .{ .i = D },                                           .{ .i = I },
++                    .{ .i = k2 },                                          .{ .b = false },
++                    .{ .i = 1 },                                           .{ .b = true },
++                    .{ .f = lim },                                         .{ .b = true },
++                });
++            } else {
++                try e.ext("tf_dsv41_x3gm_v1.down", &.{
++                    xd,                                                    try e.buf("s.L{d}.gm.td", .{L}, .i64, &.{Et}), gm_plan[0],     gm_plan[1],
++                    gm_plan[2],                                            gm_plan[3],                                    gm_plan[4],     t,
++                    try e.weight("{s}.w2.svh", .{pre}, .f16, &.{ Et, D }), y,                                             .{ .i = I },    .{ .i = D },
++                    .{ .i = k2 },                                          .{ .i = 0 },                                   .{ .b = true }, .{ .b = true },
++                });
++            }
++            j += 1;
++        }
++    }
++    // Deterministic FP32 accumulate of MUL1 pair outputs (skipping w == 0) + Hot/Shared FP32 -> part
++    try e.ext(rd.ext ++ ".hybrid_combine", &.{ y, w6, hot_out, part });
++}
+diff --git a/zig/src/families/deepseek_v41/cuda_model.zig b/zig/src/families/deepseek_v41/cuda_model.zig
+index d1d7c534..937796bf 100644
+--- a/zig/src/families/deepseek_v41/cuda_model.zig
++++ b/zig/src/families/deepseek_v41/cuda_model.zig
+@@ -334,6 +334,7 @@ pub const Model = struct {
+         // TF_DSV41_PROFILE=<file>: the served engine's eager windows and prefill segments timed, JSON written at close
+         m.runner.prof = if (try @import("profile.zig").Profile.fromEnv(gpa, &m.driver)) |p| p.timer() else null;
+         const topp = try @import("sys").environment.read(?f64, "TF_DSV41_EXPERT_TOPP", null);
++        const hybrid_topk = try @import("sys").environment.read(u32, "TF_DSV41_TOPK", 0);
+         // Optional DSpark block width override (TF_DSV41_DSPARK_WIDTH: 1..cfg.dspark_block, 0 = checkpoint default)
+         if (try @import("sys").environment.read(?u32, "TF_DSV41_DSPARK_WIDTH", null)) |dw| {
+             if (dw >= 1 and dw <= m.cfg.dspark_block) {
+@@ -343,7 +344,7 @@ pub const Model = struct {
+         }
+         // TF_DSV41_R1=1, or the eight separate R1 knobs (the knob reader's r1)
+         const r1 = try @import("serve_knobs.zig").r1(&@import("serve_knobs.zig").env);
+-        m.f = fwd.Forward.init(gpa, &m.cfg, &m.widths, .{ .world = world, .rank = m.tcfg.rank, .expert_topp = topp, .r1 = r1, .taps = o.drafts, .front_stage = o.front_stage, .engram_wkv_shard = engram_wkv_shard }, &m.runner, comm);
++        m.f = fwd.Forward.init(gpa, &m.cfg, &m.widths, .{ .world = world, .rank = m.tcfg.rank, .expert_topp = topp, .hybrid_topk = hybrid_topk, .r1 = r1, .taps = o.drafts, .front_stage = o.front_stage, .engram_wkv_shard = engram_wkv_shard }, &m.runner, comm);
+         try @import("engine_hooks.zig").open(&m.f); // the forward's later-layer hooks and prefill state
+         cuda_stage.configureForward(&m.f, backbone, o);
+         // the rope tables cover the limit + a prefill segment (the assets' rope.bin)
+diff --git a/zig/src/families/deepseek_v41/forward_prefill_glue.zig b/zig/src/families/deepseek_v41/forward_prefill_glue.zig
+index 6fa30b62..92a4806f 100644
+--- a/zig/src/families/deepseek_v41/forward_prefill_glue.zig
++++ b/zig/src/families/deepseek_v41/forward_prefill_glue.zig
+@@ -87,13 +87,14 @@ pub fn ready(f: *Forward) !void {
+     for (try f.backbone(la.allocator())) |L| for ([_][2][]const u8{ .{ "tg", "tp_g" }, .{ "tu", "tp_u" }, .{ "td", "tp_d" } }) |t| {
+         const dst = r.addressOf(try std.fmt.bufPrint(&nb, "s.L{d}.gm.{s}", .{ L, t[0] })) orelse continue;
+         const src = r.addressOf(try std.fmt.bufPrint(&nb, "s.L{d}.ex.{s}", .{ L, t[1] })) orelse return error.NoExpertTable;
+-        try copy(r, dst, src, 8 * @as(usize, f.cfg.expertsOf(L).count));
++        const Et: usize = f.widths.mul1_count.get(L) orelse f.cfg.expertsOf(L).count;
++        try copy(r, dst, src, 8 * Et);
+     };
+     // x3gm v2's width tables (gm2pf.zig, x3gm.Ragged.k2g / k2d): the routed experts' K2s, then a 0 sentinel
+     for (try f.backbone(la.allocator())) |L| for ([_][2][]const u8{ .{ "k2g", "k2_g" }, .{ "k2d", "k2_d" } }) |t| {
+         const dst = r.addressOf(try std.fmt.bufPrint(&nb, "s.L{d}.gm.{s}", .{ L, t[0] })) orelse continue;
+         const src = r.addressOf(try std.fmt.bufPrint(&nb, "s.L{d}.ex.{s}", .{ L, t[1] })) orelse return error.NoK2Table;
+-        const Et: usize = f.cfg.expertsOf(L).count;
++        const Et: usize = f.widths.mul1_count.get(L) orelse f.cfg.expertsOf(L).count;
+         try copy(r, dst, src, 4 * Et);
+         try zero(r, dst + 4 * Et, 4);
+     };
+diff --git a/zig/src/families/deepseek_v41/kernels_release_ex.zig b/zig/src/families/deepseek_v41/kernels_release_ex.zig
+index 6ab3f09b..bc8c2123 100644
+--- a/zig/src/families/deepseek_v41/kernels_release_ex.zig
++++ b/zig/src/families/deepseek_v41/kernels_release_ex.zig
+@@ -87,9 +87,49 @@ pub const Swiglu = extern struct {
+     n: c_int,
+ };
+ 
++/// Mirrors RelMul1Remap: remap global expert ids -> MUL1 local slot (0..n_mul1-1) or sentinel n_mul1 + weight 0.0f.
++pub const Mul1Remap = extern struct {
++    ids: u64,
++    wts: u64,
++    mul1_slot_of: u64,
++    out_ids: u64,
++    out_wts: u64,
++    pairs: c_int,
++    nids: c_int,
++    n_mul1: c_int,
++    pad: c_int = 0,
++};
++
++/// Mirrors RelHybridAdd: FP32 add of MUL1 output (rows with >=1 MUL1 pick) + Hot/Shared output -> BF16/FP32.
++pub const HybridAdd = extern struct {
++    mul1_out: u64,
++    hot_out: u64,
++    mul1_pick: u64,
++    y: u64,
++    m: c_int,
++    n: c_int,
++    slots: c_int,
++    n_mul1: c_int,
++    f32: c_int = 0,
++    pad: c_int = 0,
++};
++
++/// Mirrors RelHybridCombine: FP32 weighted MUL1 pair sum (skipping w==0) + Hot/Shared output -> BF16/FP32.
++pub const HybridCombine = extern struct {
++    y_mul1: u64,
++    mul1_wts: u64,
++    hot_out: u64,
++    out: u64,
++    m: c_int,
++    n: c_int,
++    topk: c_int,
++    f32: c_int = 0,
++};
++
+ comptime {
+     std.debug.assert(@sizeOf(Group) == 72 and @sizeOf(GateUp) == 176 and @sizeOf(Down) == 72);
+     std.debug.assert(@sizeOf(Combine) == 72 and @sizeOf(Swiglu) == 64);
++    std.debug.assert(@sizeOf(Mul1Remap) == 56 and @sizeOf(HybridAdd) == 56 and @sizeOf(HybridCombine) == 48);
+ }
+ 
+ pub const group_threads = 1024;
+@@ -136,6 +176,9 @@ pub const Functions = struct {
+     down: [3]cuda.Function,
+     combine: cuda.Function,
+     swiglu: cuda.Function,
++    mul1_remap: cuda.Function,
++    hybrid_add: cuda.Function,
++    hybrid_combine: cuda.Function,
+ 
+     pub fn resolve(m: cuda.Module) !Functions {
+         const f: Functions = .{
+@@ -144,6 +187,9 @@ pub const Functions = struct {
+             .down = .{ try m.function("tf_dsv41_rel_down"), try m.function("tf_dsv41_rel_down_prompt"), try m.function("tf_dsv41_rel_down_warp") },
+             .combine = try m.function("tf_dsv41_rel_combine"),
+             .swiglu = try m.function("tf_dsv41_rel_swiglu_actq"),
++            .mul1_remap = try m.function("tf_dsv41_rel_mul1_remap"),
++            .hybrid_add = try m.function("tf_dsv41_rel_hybrid_add"),
++            .hybrid_combine = try m.function("tf_dsv41_rel_hybrid_combine"),
+         };
+         for ([_]Size{ .decode, .prompt }) |size| for ([_]u32{ 2, 1 }, [_]cuda.Function{ f.gateup[@backingInt(size)], f.down[@backingInt(size)] }) |nb, fun| {
+             const t = tile(nb, size);
+@@ -230,6 +276,29 @@ pub const Ops = struct {
+         const blocks = @as(u64, @intCast(p.m)) * @as(u64, @intCast(@divExact(p.n, 32)));
+         try cuda.launch.launch(o.f.swiglu, .{ .grid = .{ .x = ctas(blocks, 8) }, .block = .{ .x = glue_threads } }, o.s, &args);
+     }
++
++    pub fn mul1Remap(o: Ops, p: Mul1Remap) !void {
++        if (p.pairs <= 0 or p.nids <= 0 or p.n_mul1 <= 0) return error.Shape;
++        var args: cuda.Args = .{};
++        args.add(p);
++        try cuda.launch.launch(o.f.mul1_remap, .{ .grid = .{ .x = ctas(@intCast(p.pairs), glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
++    }
++
++    pub fn hybridAdd(o: Ops, p: HybridAdd) !void {
++        if (p.m <= 0 or p.n <= 0 or p.slots <= 0 or p.n_mul1 <= 0) return error.Shape;
++        const mn = @as(u64, @intCast(p.m)) * @as(u64, @intCast(p.n));
++        var args: cuda.Args = .{};
++        args.add(p);
++        try cuda.launch.launch(o.f.hybrid_add, .{ .grid = .{ .x = ctas(mn, glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
++    }
++
++    pub fn hybridCombine(o: Ops, p: HybridCombine) !void {
++        if (p.m <= 0 or p.n <= 0 or p.topk <= 0) return error.Shape;
++        const mn = @as(u64, @intCast(p.m)) * @as(u64, @intCast(p.n));
++        var args: cuda.Args = .{};
++        args.add(p);
++        try cuda.launch.launch(o.f.hybrid_combine, .{ .grid = .{ .x = ctas(mn, glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
++    }
+ };
+ 
+ /// Gate/up's shape checks: whole groups, 16-byte code rows and weight rows (the stages read 16-byte chunks).
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index 7d391565..b5d7ef1b 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -202,5 +202,54 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         });
+         return true;
+     }
++    if (is(func, "mul1_remap")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "ids", "wts", "mul1_slot_of", "out_ids", "out_wts", "n_mul1" } };
++        const ids = try c.tensor(0);
++        const slot_of = try c.tensor(2);
++        try ex.mul1Remap(.{
++            .ids = ids.ptr,
++            .wts = try c.ptr(1),
++            .mul1_slot_of = slot_of.ptr,
++            .out_ids = try c.ptr(3),
++            .out_wts = try c.ptr(4),
++            .pairs = @intCast(numel(ids)),
++            .nids = @intCast(slot_of.shape[0]),
++            .n_mul1 = @intCast(try c.int(5)),
++        });
++        return true;
++    }
++    if (is(func, "hybrid_add")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "mul1_out", "hot_out", "mul1_pick", "y", "n_mul1" } };
++        const pick = try c.tensor(2);
++        const y = try c.tensor(3);
++        try ex.hybridAdd(.{
++            .mul1_out = try c.ptr(0),
++            .hot_out = try c.ptr(1),
++            .mul1_pick = pick.ptr,
++            .y = y.ptr,
++            .m = try rows(y),
++            .n = try cols(y),
++            .slots = try cols(pick),
++            .n_mul1 = @intCast(try c.int(4)),
++            .f32 = try f32Of(y),
++        });
++        return true;
++    }
++    if (is(func, "hybrid_combine")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "y_mul1", "mul1_wts", "hot_out", "out" } };
++        const wts = try c.tensor(1);
++        const out = try c.tensor(3);
++        try ex.hybridCombine(.{
++            .y_mul1 = try c.ptr(0),
++            .mul1_wts = wts.ptr,
++            .hot_out = try c.ptr(2),
++            .out = out.ptr,
++            .m = try rows(out),
++            .n = try cols(out),
++            .topk = try cols(wts),
++            .f32 = try f32Of(out),
++        });
++        return true;
++    }
+     return error.Unsupported;
+ }
+diff --git a/zig/src/families/deepseek_v41/release_moe.zig b/zig/src/families/deepseek_v41/release_moe.zig
+index b462a8a0..68e31ab4 100644
+--- a/zig/src/families/deepseek_v41/release_moe.zig
++++ b/zig/src/families/deepseek_v41/release_moe.zig
+@@ -25,18 +25,10 @@ pub fn slotRole(e: *E, count: i64) !Arg {
+     return e.buf("s.rel.slot_of{d}", .{count}, .i32, &.{count});
+ }
+ 
+-/// Block L's MoE over `n` FFN-normed rows `x` into `out` [n, D] (bf16 / fp32), rank-local, before the exchange.
+-pub fn body(e: *E, L: u32, n: i64, x: Arg, comptime bias: []const u8, out: Arg) !void {
++/// Exact FP32 router (no kit rounding, no shared slot, route_eps = 1e-20).
++pub fn routeExact(e: *E, L: u32, n: i64, x: Arg, comptime bias: []const u8, topk: i64, pick: Arg, wts: Arg) !void {
+     const D: i64 = e.cfg.hidden;
+-    const ex = e.cfg.expertsOf(L);
+-    const topk: i64 = ex.topk;
+-    const count: i64 = ex.count;
+-    const held = count; // expert degree 1: the rank holds every expert (an expert group would plan fewer slots)
+-    const I: i64 = (try partition.expertShare(e.cfg, e.o.rank, e.o.world)).len;
+-    const P = n * topk;
+-    // route: ids and FP32 weights [n, topk], no kit rounding and no shared slot (the shared expert runs dense)
+-    const pick = try e.buf("L.rel.pick", .{}, .i32, &.{ n, topk });
+-    const wts = try e.buf("L.rel.wts", .{}, .f32, &.{ n, topk });
++    const count: i64 = e.cfg.expertsOf(L).count;
+     const logits = try e.buf("L.logits", .{}, .f32, &.{ n, count });
+     const gate = try e.weight("L{d}.moe.gate", .{L}, .bf16, &.{ count, D });
+     const b = try e.weight("L{d}.moe." ++ bias, .{L}, .f32, &.{count});
+@@ -55,6 +47,69 @@ pub fn body(e: *E, L: u32, n: i64, x: Arg, comptime bias: []const u8, out: Arg)
+             .{ .f = route_eps },
+         });
+     }
++}
++
++/// Hybrid backbone Hot MXFP4 experts + lossless MXFP8 shared expert -> FP32 `hot_out` [n, D].
++pub fn hotAndShared(e: *E, L: u32, n: i64, x: Arg, pick: Arg, wts: Arg, topk: i64, hot_count: i64, hot_out: Arg) !void {
++    const D: i64 = e.cfg.hidden;
++    const count: i64 = e.cfg.expertsOf(L).count;
++    const I: i64 = (try partition.expertShare(e.cfg, e.o.rank, e.o.world)).len;
++    const P = n * topk;
++    const xq = try rd.actq(e, "moe", 0, x, n, D);
++    const offs = try e.buf("L.rel.offs", .{}, .i32, &.{hot_count + 1});
++    const pair_tok = try e.buf("L.rel.pair_tok", .{}, .i32, &.{P});
++    const pair_of = try e.buf("L.rel.pair_of", .{}, .i32, &.{ n, topk });
++    const active = try e.buf("L.rel.active", .{}, .i32, &.{hot_count + 1});
++    const nactive = try e.buf("L.rel.nactive", .{}, .i32, &.{1});
++    const hot_slot = try e.buf("s.L{d}.rel.hot_slot", .{L}, .i32, &.{count});
++    try e.ext(rd.ext ++ ".group", &.{ pick, hot_slot, offs, pair_tok, pair_of, active, nactive });
++    const hq = try e.buf("L.rel.hq", .{}, .u8, &.{ P, I });
++    const hs = try e.buf("L.rel.hqs", .{}, .u8, &.{ P, @divExact(I, 32) });
++    try e.ext(rd.ext ++ ".gateup", &.{
++        xq.codes,                                                                      xq.scales,
++        try e.weight("L{d}.moe.hot.w1.w", .{L}, .u8, &.{ hot_count, I, @divExact(D, 2) }),  try e.weight("L{d}.moe.hot.w1.s", .{L}, .u8, &.{ hot_count, I, @divExact(D, 32) }),
++        try e.weight("L{d}.moe.hot.w3.w", .{L}, .u8, &.{ hot_count, I, @divExact(D, 2) }),  try e.weight("L{d}.moe.hot.w3.s", .{L}, .u8, &.{ hot_count, I, @divExact(D, 32) }),
++        wts,                                                                           pair_tok,
++        offs,                                                                          active,
++        nactive,                                                                       hq,
++        hs,
++    });
++    const part = try e.buf("L.rel.ypart", .{}, .bf16, &.{ P, D });
++    try e.ext(rd.ext ++ ".down", &.{
++        hq,                                                                            hs,
++        try e.weight("L{d}.moe.hot.w2.w", .{L}, .u8, &.{ hot_count, D, @divExact(I, 2) }),  try e.weight("L{d}.moe.hot.w2.s", .{L}, .u8, &.{ hot_count, D, @divExact(I, 32) }),
++        offs,                                                                          active,
++        nactive,                                                                       part,
++    });
++    var shared: Arg = try e.empty(.bf16);
++    if (e.cfg.shared_experts > 0) {
++        const sh = try e.fmt("L{d}.moe.shared.0", .{L});
++        const g = try e.buf("L.rel.sg", .{}, .bf16, &.{ n, I });
++        const u = try e.buf("L.rel.su", .{}, .bf16, &.{ n, I });
++        try rd.project(e, try e.fmt("{s}.w1", .{sh}), .fp8, .{ .fp8 = xq }, n, D, I, g, 0);
++        try rd.project(e, try e.fmt("{s}.w3", .{sh}), .fp8, .{ .fp8 = xq }, n, D, I, u, 0);
++        const sq = try e.buf("L.rel.sq", .{}, .u8, &.{ n, I });
++        const ss = try e.buf("L.rel.sqs", .{}, .u8, &.{ n, @divExact(I, 32) });
++        try e.ext(rd.ext ++ ".swiglu", &.{ g, u, sq, ss });
++        shared = try e.buf("L.rel.sy", .{}, .bf16, &.{ n, D });
++        try rd.project(e, try e.fmt("{s}.w2", .{sh}), .fp8, .{ .fp8 = .{ .codes = sq, .scales = ss } }, n, I, D, shared, 0);
++    }
++    try e.ext(rd.ext ++ ".combine", &.{ part, pair_of, shared, hot_out, .{ .i = 0 } });
++}
++
++/// Block L's MoE over `n` FFN-normed rows `x` into `out` [n, D] (bf16 / fp32), rank-local, before the exchange.
++pub fn body(e: *E, L: u32, n: i64, x: Arg, comptime bias: []const u8, out: Arg) !void {
++    const D: i64 = e.cfg.hidden;
++    const ex = e.cfg.expertsOf(L);
++    const topk: i64 = ex.topk;
++    const count: i64 = ex.count;
++    const held: i64 = e.w.mxfp4_experts.get(L) orelse count;
++    const I: i64 = (try partition.expertShare(e.cfg, e.o.rank, e.o.world)).len;
++    const P = n * topk;
++    // route: ids and FP32 weights [n, topk], no kit rounding and no shared slot (the shared expert runs dense)
++    const pick = try e.buf("L.rel.pick", .{}, .i32, &.{ n, topk });
++    const wts = try e.buf("L.rel.wts", .{}, .f32, &.{ n, topk });
++    try routeExact(e, L, n, x, bias, topk, pick, wts);
+     // the FFN input's round trip, read by the routed and the shared experts
+     const xq = try rd.actq(e, "moe", 0, x, n, D);
+     // grouping: pairs (row, k) bucketed by the rank's slot, ascending (slot, row, k)
+diff --git a/zig/src/platform/environment_deepseek.zig b/zig/src/platform/environment_deepseek.zig
+index a5ae783a..d4b039f3 100644
+--- a/zig/src/platform/environment_deepseek.zig
++++ b/zig/src/platform/environment_deepseek.zig
+@@ -66,6 +66,7 @@ fn Rules(comptime Rule: type) type {
+             .{ .name = "TF_DSV41_PREPARED_WRITE", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+             .{ .name = "TF_DSV41_PREPARED_VERIFY", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+             .{ .name = "TF_DSV41_PREPARED_ONLY", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
++            .{ .name = "TF_DSV41_TOPK", .scope = .dsv41, .kind = .u32, .min = 1, .max = 16, .trim = " \t", .forms = "backbone router top-k 1..16 (unset: checkpoint default)" },
+             .{ .name = "TF_DSV41_ROUND_GRAPH", .scope = .dsv41, .kind = .word_set, .words = &.{ "split", "gate" }, .set_switch = true, .split = ", ", .trim = " \t", .forms = "0, 1 or split and gate separated by comma or space" },
+             .{ .name = "TF_DSV41_ROUND_GRAPH_HEAD", .scope = .dsv41, .kind = .u32, .min = 1, .trim = " \t", .forms = "a whole count 1..4294967295 (default existing head)" },
+             .{ .name = "TF_DSV41_SAMP_STATS", .scope = .dsv41, .kind = .word, .words = &.{ "split", "row" }, .fold = false, .forms = "split (statistics over every SM) or row (one CTA a row); unset or blank: split" },
+-- 
+2.56.1
+

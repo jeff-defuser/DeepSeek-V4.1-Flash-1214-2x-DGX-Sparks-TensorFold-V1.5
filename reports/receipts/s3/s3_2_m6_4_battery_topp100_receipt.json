@@ -1,0 +1,377 @@
+{
+  "task": "S3-2",
+  "label": "tf_topp100",
+  "timestamp_utc": "2026-12-17T06:48:33.302358+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "expert_topp": "1.0 (unset / unpruned)",
+  "total_passed": 17,
+  "total_tasks": 20,
+  "pass_rate_pct": 85.0,
+  "per_domain": {
+    "coding": {
+      "passed": 4,
+      "total": 5,
+      "pct": 80.0
+    },
+    "math": {
+      "passed": 5,
+      "total": 5,
+      "pct": 100.0
+    },
+    "zh_tech": {
+      "passed": 2,
+      "total": 4,
+      "pct": 50.0
+    },
+    "dsml_tools": {
+      "passed": 4,
+      "total": 4,
+      "pct": 100.0
+    },
+    "long_context": {
+      "passed": 2,
+      "total": 2,
+      "pct": 100.0
+    }
+  },
+  "battery_wall_s": 358.65,
+  "v3_golden_reference": {
+    "score": "16/20 (80.0%)",
+    "battery_wall_s": 531.0,
+    "wall_speedup_vs_v3_x": 1.481
+  },
+  "total_completion_tokens": 17704,
+  "mean_think_tokens_on_reasoning_tasks": 976.1,
+  "mean_comp_tokens_on_reasoning_tasks": 1137.3,
+  "tensorfold_metrics": {
+    "mtp_drafted_delta": 17634.0,
+    "mtp_accepted_delta": 12231.0,
+    "dspark_alpha": 0.6936,
+    "prompt_tokens_delta": 45227.0,
+    "prompt_tokens_cached_delta": 0.0,
+    "prompt_cache_hit_ratio": 0.0,
+    "kv_cache_usage_ratio_end": 0.0,
+    "kept_tool_calls_malformed_delta": 0.0
+  },
+  "mem_pre": {
+    "asus": {
+      "host": "asus",
+      "ts": 1797489753.38,
+      "mem_avail_mib": 8840.2,
+      "mem_avail_gib": 8.633,
+      "swap_used_mib": 62.3,
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 8.79,
+      "gpu_temp_c": 56.0,
+      "gpu_util_pct": 0.0
+    },
+    "msi": {
+      "host": "msi",
+      "ts": 1797489753.86,
+      "mem_avail_mib": 8814.35,
+      "mem_avail_gib": 8.608,
+      "swap_used_mib": 82.54,
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 9.63,
+      "gpu_temp_c": 57.0,
+      "gpu_util_pct": 0.0
+    }
+  },
+  "mem_post": {
+    "asus": {
+      "host": "asus",
+      "ts": 1797490112.92,
+      "mem_avail_mib": 7786.67,
+      "mem_avail_gib": 7.604,
+      "swap_used_mib": 62.3,
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 19.55,
+      "gpu_temp_c": 62.0,
+      "gpu_util_pct": 0.0
+    },
+    "msi": {
+      "host": "msi",
+      "ts": 1797490113.3,
+      "mem_avail_mib": 7721.66,
+      "mem_avail_gib": 7.541,
+      "swap_used_mib": 81.87,
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 14.79,
+      "gpu_temp_c": 65.0,
+      "gpu_util_pct": 0.0
+    }
+  },
+  "asus_swap_growth_mib": 0.0,
+  "msi_swap_growth_mib": 0.0,
+  "exit_gates": {
+    "score_ge_16_of_20": true,
+    "dsml_4_of_4": true,
+    "long_context_2_of_2": true,
+    "battery_wall_le_310s": false,
+    "zero_swap_growth": true,
+    "all_passed": false
+  },
+  "tasks": [
+    {
+      "id": "code_hard_01",
+      "domain": "coding",
+      "thinking": true,
+      "passed": true,
+      "detail": "ALL_TESTS_PASSED",
+      "elapsed_s": 31.854,
+      "prompt_tokens": 137,
+      "completion_tokens": 1713,
+      "reasoning_chars": 4539,
+      "content_chars": 1513,
+      "est_think_tokens": 1285
+    },
+    {
+      "id": "code_hard_02",
+      "domain": "coding",
+      "thinking": true,
+      "passed": true,
+      "detail": "ALL_TESTS_PASSED",
+      "elapsed_s": 28.198,
+      "prompt_tokens": 128,
+      "completion_tokens": 1470,
+      "reasoning_chars": 3801,
+      "content_chars": 1886,
+      "est_think_tokens": 982
+    },
+    {
+      "id": "code_hard_03",
+      "domain": "coding",
+      "thinking": true,
+      "passed": false,
+      "detail": "Traceback (most recent call last):\n  File \"/tmp/tmp037a8938.py\", line 4, in <module>\n    assert eval_expr(\"-2^2\", {}) == -4\n           ^^^^^^^^^\nNameError: name 'eval_expr' is not ",
+      "elapsed_s": 44.734,
+      "prompt_tokens": 209,
+      "completion_tokens": 2048,
+      "reasoning_chars": 7161,
+      "content_chars": 0,
+      "est_think_tokens": 2048
+    },
+    {
+      "id": "code_hard_04",
+      "domain": "coding",
+      "thinking": true,
+      "passed": true,
+      "detail": "ALL_TESTS_PASSED",
+      "elapsed_s": 7.859,
+      "prompt_tokens": 133,
+      "completion_tokens": 399,
+      "reasoning_chars": 652,
+      "content_chars": 660,
+      "est_think_tokens": 198
+    },
+    {
+      "id": "code_hard_05",
+      "domain": "coding",
+      "thinking": true,
+      "passed": true,
+      "detail": "ALL_TESTS_PASSED",
+      "elapsed_s": 9.828,
+      "prompt_tokens": 175,
+      "completion_tokens": 498,
+      "reasoning_chars": 903,
+      "content_chars": 944,
+      "est_think_tokens": 243
+    },
+    {
+      "id": "math_comp_01",
+      "domain": "math",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=338 exp=338",
+      "elapsed_s": 11.364,
+      "prompt_tokens": 80,
+      "completion_tokens": 585,
+      "reasoning_chars": 1170,
+      "content_chars": 339,
+      "est_think_tokens": 454
+    },
+    {
+      "id": "math_comp_02",
+      "domain": "math",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=2862 exp=2862",
+      "elapsed_s": 20.252,
+      "prompt_tokens": 75,
+      "completion_tokens": 1107,
+      "reasoning_chars": 2680,
+      "content_chars": 263,
+      "est_think_tokens": 1008
+    },
+    {
+      "id": "math_comp_03",
+      "domain": "math",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=989 exp=989",
+      "elapsed_s": 28.901,
+      "prompt_tokens": 84,
+      "completion_tokens": 1497,
+      "reasoning_chars": 3178,
+      "content_chars": 356,
+      "est_think_tokens": 1346
+    },
+    {
+      "id": "math_comp_04",
+      "domain": "math",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=333 exp=333",
+      "elapsed_s": 36.43,
+      "prompt_tokens": 102,
+      "completion_tokens": 1845,
+      "reasoning_chars": 4021,
+      "content_chars": 539,
+      "est_think_tokens": 1627
+    },
+    {
+      "id": "math_comp_05",
+      "domain": "math",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=261 exp=261",
+      "elapsed_s": 10.625,
+      "prompt_tokens": 81,
+      "completion_tokens": 598,
+      "reasoning_chars": 950,
+      "content_chars": 460,
+      "est_think_tokens": 403
+    },
+    {
+      "id": "zh_tech_01",
+      "domain": "zh_tech",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=3 exp=3",
+      "elapsed_s": 11.922,
+      "prompt_tokens": 181,
+      "completion_tokens": 584,
+      "reasoning_chars": 1411,
+      "content_chars": 323,
+      "est_think_tokens": 475
+    },
+    {
+      "id": "zh_tech_02",
+      "domain": "zh_tech",
+      "thinking": true,
+      "passed": false,
+      "detail": "got=None exp=5570560",
+      "elapsed_s": 45.138,
+      "prompt_tokens": 143,
+      "completion_tokens": 2048,
+      "reasoning_chars": 3385,
+      "content_chars": 0,
+      "est_think_tokens": 2048
+    },
+    {
+      "id": "zh_tech_03",
+      "domain": "zh_tech",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=3 exp=3",
+      "elapsed_s": 10.499,
+      "prompt_tokens": 255,
+      "completion_tokens": 496,
+      "reasoning_chars": 1161,
+      "content_chars": 264,
+      "est_think_tokens": 404
+    },
+    {
+      "id": "zh_tech_04",
+      "domain": "zh_tech",
+      "thinking": true,
+      "passed": false,
+      "detail": "got=None exp=17",
+      "elapsed_s": 31.042,
+      "prompt_tokens": 219,
+      "completion_tokens": 2048,
+      "reasoning_chars": 3169,
+      "content_chars": 0,
+      "est_think_tokens": 2048
+    },
+    {
+      "id": "dsml_01",
+      "domain": "dsml_tools",
+      "thinking": false,
+      "passed": true,
+      "detail": "asus=True msi=True rdma=True",
+      "elapsed_s": 3.916,
+      "prompt_tokens": 584,
+      "completion_tokens": 241,
+      "reasoning_chars": 0,
+      "content_chars": 0,
+      "est_think_tokens": 0
+    },
+    {
+      "id": "dsml_02",
+      "domain": "dsml_tools",
+      "thinking": false,
+      "passed": true,
+      "detail": "q=True r=True",
+      "elapsed_s": 2.891,
+      "prompt_tokens": 541,
+      "completion_tokens": 163,
+      "reasoning_chars": 0,
+      "content_chars": 33,
+      "est_think_tokens": 0
+    },
+    {
+      "id": "dsml_03",
+      "domain": "dsml_tools",
+      "thinking": false,
+      "passed": true,
+      "detail": "q=True r=True",
+      "elapsed_s": 2.914,
+      "prompt_tokens": 556,
+      "completion_tokens": 176,
+      "reasoning_chars": 0,
+      "content_chars": 0,
+      "est_think_tokens": 0
+    },
+    {
+      "id": "dsml_04",
+      "domain": "dsml_tools",
+      "thinking": false,
+      "passed": true,
+      "detail": "calls=0 echoed=True",
+      "elapsed_s": 0.927,
+      "prompt_tokens": 520,
+      "completion_tokens": 27,
+      "reasoning_chars": 0,
+      "content_chars": 83,
+      "est_think_tokens": 0
+    },
+    {
+      "id": "needle_8k_multi",
+      "domain": "long_context",
+      "thinking": true,
+      "passed": true,
+      "detail": "got=2006 exp=2006",
+      "elapsed_s": 5.245,
+      "prompt_tokens": 7965,
+      "completion_tokens": 123,
+      "reasoning_chars": 187,
+      "content_chars": 128,
+      "est_think_tokens": 73
+    },
+    {
+      "id": "needle_33k",
+      "domain": "long_context",
+      "thinking": false,
+      "passed": true,
+      "detail": "matched=True preview='The ARCHIVAL BEACON TOKEN is **HELIOS-QUARTZ-58203**, with timestamp **2026-12-1'",
+      "elapsed_s": 14.024,
+      "prompt_tokens": 33059,
+      "completion_tokens": 38,
+      "reasoning_chars": 0,
+      "content_chars": 91,
+      "est_think_tokens": 0
+    }
+  ]
+}

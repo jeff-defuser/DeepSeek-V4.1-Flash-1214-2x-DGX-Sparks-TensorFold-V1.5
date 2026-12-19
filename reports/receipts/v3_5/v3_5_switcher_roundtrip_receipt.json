@@ -1,0 +1,168 @@
+{
+  "task": "V3-5-SWITCHER",
+  "timestamp_utc": "2026-12-18T15:40:29.499388+00:00",
+  "switcher_script": "scripts/switch_cluster_mode.sh",
+  "final_live_mode": "dsv41-tf",
+  "final_profile": "golden-v2 (Stage-C C1-A + Plan B ABLIT_SCALE=1.0 default ON)",
+  "baseline_before_transitions": {
+    "asus": {
+      "containers": [
+        "dsv41-tf"
+      ],
+      "mem_avail_gib": 7.43,
+      "swap_used_mib": 51.027
+    },
+    "msi": {
+      "containers": [
+        "dsv41-tf",
+        "dsv41-tf-vision"
+      ],
+      "mem_avail_gib": 7.384,
+      "swap_used_mib": 62.395
+    }
+  },
+  "transitions": [
+    {
+      "step": 1,
+      "transition": "idle -> dsv41-tf (golden-v2)",
+      "target_mode": "dsv41-tf",
+      "elapsed_s": 67.65,
+      "health_http": 200,
+      "models_http": 200,
+      "asus": {
+        "containers": [
+          "dsv41-tf"
+        ],
+        "mem_avail_gib": 7.764,
+        "swap_used_mib": 51.02
+      },
+      "msi": {
+        "containers": [
+          "dsv41-tf",
+          "dsv41-tf-vision"
+        ],
+        "mem_avail_gib": 7.749,
+        "swap_used_mib": 62.188
+      },
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "DeepSeek-V4.1-Flash-1214",
+        "finish_reason": "stop",
+        "completion_tokens": 10,
+        "e2e_ms": 869.3,
+        "preview": "OK"
+      },
+      "passed": true
+    },
+    {
+      "step": 2,
+      "transition": "dsv41-tf -> qwen4",
+      "target_mode": "qwen4",
+      "elapsed_s": 62.12,
+      "health_http": 200,
+      "asus": {
+        "containers": [
+          "qwen4-35b-fp8"
+        ],
+        "mem_avail_gib": 23.226,
+        "swap_used_mib": 51.02
+      },
+      "msi": {
+        "containers": [],
+        "mem_avail_gib": 117.306,
+        "swap_used_mib": 62.105
+      },
+      "msi_zero_containers": true,
+      "msi_mem_ge_114_gib": true,
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "aj-local",
+        "finish_reason": "stop",
+        "completion_tokens": 16,
+        "e2e_ms": 8323.9,
+        "preview": "OK"
+      },
+      "passed": true
+    },
+    {
+      "step": 3,
+      "transition": "qwen4 -> dsv41-tf (golden-v2)",
+      "target_mode": "dsv41-tf",
+      "elapsed_s": 69.28,
+      "health_http": 200,
+      "models_http": 200,
+      "asus": {
+        "containers": [
+          "dsv41-tf"
+        ],
+        "mem_avail_gib": 7.393,
+        "swap_used_mib": 51.012
+      },
+      "msi": {
+        "containers": [
+          "dsv41-tf",
+          "dsv41-tf-vision"
+        ],
+        "mem_avail_gib": 7.165,
+        "swap_used_mib": 61.887
+      },
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "DeepSeek-V4.1-Flash-1214",
+        "finish_reason": "stop",
+        "completion_tokens": 10,
+        "e2e_ms": 865.0,
+        "preview": "OK"
+      },
+      "parallel_dsml_smoke": {
+        "ok": true,
+        "tool_call_count": 2,
+        "valid_json_all": true,
+        "cities": [
+          "Tokyo",
+          "Zurich"
+        ],
+        "finish_reason": "tool_calls",
+        "e2e_ms": 1605.5
+      },
+      "golden_v2_runtime_r0": {
+        "image_sha": "sha256:fb227164e655bc0f9574e40ed661574cbb3a896a6570cfa77d5558082a972df4",
+        "context": "524288",
+        "pool_tokens": "786432",
+        "cert_head": "1",
+        "dspark_int4_head": "1",
+        "conf_feat": "/assets/conf_feat_v33.txt",
+        "ablit_path": "/assets/ablit_piecrust_1214.bin",
+        "ablit_scale": "1.0",
+        "prepared_mount": "/home/jeff/models/dsv41-tf-stagec-prepared-r0",
+        "model_mount": "/home/jeff/models/dsv41-tf-stagec-model-stub"
+      },
+      "golden_v2_runtime_r1": {
+        "image_sha": "sha256:fb227164e655bc0f9574e40ed661574cbb3a896a6570cfa77d5558082a972df4",
+        "context": "524288",
+        "pool_tokens": "786432",
+        "cert_head": "1",
+        "dspark_int4_head": "1",
+        "conf_feat": "/assets/conf_feat_v33.txt",
+        "ablit_path": "/assets/ablit_piecrust_1214.bin",
+        "ablit_scale": "1.0",
+        "prepared_mount": "/home/jeff/models/dsv41-tf-stagec-prepared-r1",
+        "model_mount": "/home/jeff/models/dsv41-tf-stagec-model-stub"
+      },
+      "ablit_logged_r0": true,
+      "ablit_logged_r1": true,
+      "golden_v2_config_ok": true,
+      "passed": true
+    }
+  ],
+  "swap_drift_summary": {
+    "asus_start_mib": 51.027,
+    "asus_max_mib": 51.027,
+    "asus_growth_mib": 0.0,
+    "msi_start_mib": 62.395,
+    "msi_max_mib": 62.395,
+    "msi_growth_mib": 0.0,
+    "zero_progressive_swap_drift": true
+  },
+  "all_gates_passed": true
+}

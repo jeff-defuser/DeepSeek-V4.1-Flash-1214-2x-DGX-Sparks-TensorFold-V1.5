@@ -1,0 +1,18 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.9, pytest-9.2.0, pluggy-1.7.0 -- /home/jeff/Projects/agy/local-AI/.venv/bin/python
+cachedir: .pytest_cache
+hypothesis profile 'default'
+rootdir: /home/jeff/Projects/agy/local-AI
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.173.3
+collecting ... collected 7 items
+
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_zero_agpl_contamination PASSED [ 14%]
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_notice_complete_and_permissive PASSED [ 28%]
+dsv41-tensorfold-a/tests/test_license_firewall.py::test_upstream_patch_pin_integrity PASSED [ 42%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_tp2_partition_tile_equivalence PASSED [ 57%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_odirect_4096_alignment_symbolic_and_concrete PASSED [ 71%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_expert_15360_tier_bijection PASSED [ 85%]
+dsv41-tensorfold-a/tests/test_s0_z3_hybrid_layout.py::test_z3_per_rank_memory_budget_within_99_5_gib PASSED [100%]
+
+============================== 7 passed in 0.27s ===============================

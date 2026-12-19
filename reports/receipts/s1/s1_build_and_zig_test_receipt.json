@@ -1,0 +1,71 @@
+{
+  "schema_version": "tensorfold-surgical-s1-build-receipt-v1",
+  "generated_utc": "2026-12-17T03:20:00Z",
+  "host": "edgexpert-0b13",
+  "license": "Apache-2.0",
+  "upstream_base": {
+    "repo": "https://github.com/ashhart/TensorFold.git",
+    "tf_ref": "83b5b7f186570f74066f31454b43f499d54a8628",
+    "upstream_patches_count": 76,
+    "zig_version": "0.17.0",
+    "cuda_arch": "sm_121a",
+    "base_image": "vllm/vllm-openai:cu135-nightly-44d15cc43dd72c1ef9eca8e37ff08704897eb7b8"
+  },
+  "surgical_patches": [
+    {
+      "name": "0077-hybrid-surgical-plan-and-prepared.patch",
+      "sha256": "82de2e4dd7dd3fdf655d20a4aa561e2708881dbd810e5c40a3bbd46674af62d6",
+      "bytes": 60175
+    },
+    {
+      "name": "0078-lossless-mxfp8-bf16-spine-rms-l2pf.patch",
+      "sha256": "1fcac67e786de7dc4e25e70fa00cc6538d6ffae4d336fd4eb91200e2012eb9df",
+      "bytes": 19032
+    },
+    {
+      "name": "0079-mixed-tier-moe-decode-and-qmma-prefill.patch",
+      "sha256": "a05794eaecb2a7b1300bf9fdf9935171e51e0b5be64aaf4f4bcb45579b96adb2",
+      "bytes": 39208
+    },
+    {
+      "name": "0080-lossless-dspark-round-graph.patch",
+      "sha256": "4c50bac8a651c1b86a5d6875c4389ac9430d751e76369a101437fcd4651f52fe",
+      "bytes": 17797
+    }
+  ],
+  "zig_tests": {
+    "run_in_docker_build": true,
+    "command": "/opt/zig/zig build test-dsv41-surgical test-dsv41-shared test-dsv41-sm-host test-dsv41-token-map test-dsv41-state -Doptimize=ReleaseFast -j4",
+    "targets": [
+      "test-dsv41-surgical",
+      "test-dsv41-shared",
+      "test-dsv41-sm-host",
+      "test-dsv41-token-map",
+      "test-dsv41-state"
+    ],
+    "exit_code": 0,
+    "passed": true
+  },
+  "docker_image": {
+    "tag": "dsv41-tf-surgical:v2",
+    "id": "sha256:9391d1b0e5290b7b438c185dfedd3cb15935f9235b74b4b28a55d32adf240bf6",
+    "size_bytes": 29981046679,
+    "created": "2026-12-17T11:19:26.929392015+08:00",
+    "build_args": {
+      "TF_REF": "83b5b7f186570f74066f31454b43f499d54a8628",
+      "BUILD_JOBS": 4,
+      "RUN_ZIG_TESTS": 1,
+      "IMAGE_HASH": "v2"
+    },
+    "artifacts_verified": {
+      "/opt/tensorfold/bin/tensorfold-dsv41": 149802832,
+      "/opt/tensorfold/bin/tf-dsv41": 93574064,
+      "/opt/tensorfold/bin/tf-dsv41-assets": 7582736,
+      "/opt/tensorfold/bin/tf-dsv41-engram-pack": 5876400,
+      "/opt/tensorfold/bin/tf-dsv41-loop-check": 4891672,
+      "/opt/tensorfold/bin/tf-dsv41-token-map": 5793832,
+      "/opt/tensorfold/lib/libtfgrammar.so": 3092456,
+      "/opt/tensorfold/share/tp_mailbox.fatbin": 591416
+    }
+  }
+}

@@ -1,0 +1,1137 @@
+From 7e5bd1c31b3cbe8744c2d41bc2522a860c06a7c2 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Thu, 17 Dec 2026 21:24:45 +0800
+Subject: [PATCH] 0094: hybrid surgical plan, mixed-tier staging/forms, and
+ prepared-only rank cache
+
+---
+ zig/src/families/deepseek_v41/block.zig       |   5 +
+ zig/src/families/deepseek_v41/cuda_format.zig |   9 +-
+ .../families/deepseek_v41/cuda_weights.zig    |   4 +
+ zig/src/families/deepseek_v41/ex_stacks.zig   |  16 +-
+ zig/src/families/deepseek_v41/forms.zig       |  51 +++-
+ .../families/deepseek_v41/gate_forward.zig    |  31 +-
+ zig/src/families/deepseek_v41/named.zig       |  29 +-
+ zig/src/families/deepseek_v41/pack.zig        |  19 +-
+ zig/src/families/deepseek_v41/plan.zig        | 163 +++++++++--
+ .../families/deepseek_v41/plan_release.zig    |  39 ++-
+ .../families/deepseek_v41/prepare_rank.zig    | 264 ++++++++++++++++++
+ zig/src/families/deepseek_v41/prepared.zig    |  54 +++-
+ zig/src/families/deepseek_v41/stage.zig       |  16 +-
+ .../families/deepseek_v41/stage_release.zig   |  22 +-
+ zig/src/families/deepseek_v41/tool_main.zig   |  12 +
+ zig/src/platform/environment_deepseek.zig     |   1 +
+ 16 files changed, 675 insertions(+), 60 deletions(-)
+ create mode 100644 zig/src/families/deepseek_v41/prepare_rank.zig
+
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index f4360c4f..703ebf91 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -25,6 +25,11 @@ pub const Widths = struct {
+     gm: std.AutoHashMapUnmanaged(u32, [2]u32) = .empty,
+     /// a release checkpoint's dense projections by weight prefix: FP8 blocks or BF16 (release_dense.zig)
+     release: std.StringHashMapUnmanaged(@import("release_dense.zig").Form) = .empty,
++    /// hybrid backbone layers: count of Hot MXFP4 experts and Warm/Cold EXL3 MUL1 experts
++    hot_count: std.AutoHashMapUnmanaged(u32, u32) = .empty,
++    mul1_count: std.AutoHashMapUnmanaged(u32, u32) = .empty,
++    /// pure MXFP4 expert layers (e.g., DSpark L=40..42): local MXFP4 expert slot count
++    mxfp4_experts: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+ 
+     pub fn k2(w: *const Widths, name: []const u8) !u32 {
+         return w.dense.get(name) orelse error.NoWidth;
+diff --git a/zig/src/families/deepseek_v41/cuda_format.zig b/zig/src/families/deepseek_v41/cuda_format.zig
+index 2894da05..a1ee2106 100644
+--- a/zig/src/families/deepseek_v41/cuda_format.zig
++++ b/zig/src/families/deepseek_v41/cuda_format.zig
+@@ -31,7 +31,14 @@ pub fn admit(k: *dk.Kernels, ctx: *const cuda.Context, io: std.Io, c: *const Con
+         if (!quiet) std.log.err("{s}", .{text});
+         return error.UnsupportedCheckpoint;
+     }
+-    if (c.format == .release_fp8) try boot(k, ctx, io, c, rank, world);
++    if (c.format == .release_fp8) {
++        try boot(k, ctx, io, c, rank, world);
++    } else {
++        // Hybrid surgical checkpoints keep Config.format == .exl3 while using sm_121a FP8/BF16/MXFP4 kernels.
++        if (try ctx.capability() == 121) {
++            try k.loadRelease(ctx);
++        }
++    }
+ }
+ 
+ /// A release run's boot on this rank: GB10's block-scaled MMA images (else refused by name), its Engram shards on disk.
+diff --git a/zig/src/families/deepseek_v41/cuda_weights.zig b/zig/src/families/deepseek_v41/cuda_weights.zig
+index 6dc8e7a0..18aa5eb2 100644
+--- a/zig/src/families/deepseek_v41/cuda_weights.zig
++++ b/zig/src/families/deepseek_v41/cuda_weights.zig
+@@ -214,6 +214,10 @@ pub fn admitPlan(io: std.Io, cfg: *const @import("config.zig").Config, pack: *co
+                 try admitExpertWidths(part.group.k2(), part.group.k2());
+             },
+             .mxfp4 => {},
++            .hybrid => |h| for (h.exl3.prefixes, h.exl3.parts) |prefix, part| {
++                try admitWidth(try pack.codebook(io, prefix), part.group.k2());
++                try admitExpertWidths(part.group.k2(), part.group.k2());
++            },
+         };
+     }
+     if (plan.head) |group| try admitGroup(pack, io, group);
+diff --git a/zig/src/families/deepseek_v41/ex_stacks.zig b/zig/src/families/deepseek_v41/ex_stacks.zig
+index 90d28ec5..d5749d46 100644
+--- a/zig/src/families/deepseek_v41/ex_stacks.zig
++++ b/zig/src/families/deepseek_v41/ex_stacks.zig
+@@ -64,11 +64,17 @@ pub fn bind(r: anytype, weights: anytype, plan: *const buffers.Plan) !Bound {
+         if (r.addressOf(role) != null) continue;
+         const t = weights.get(wn) orelse continue;
+         const sn = sharedOf(&sb, wn) orelse continue;
+-        const s = weights.get(sn) orelse continue;
+-        if (s.ptr != t.ptr + t.len or size > t.len + s.len) continue;
+-        try r.external(role, t.ptr);
+-        out.roles += 1;
+-        out.bytes += t.len + s.len;
++        if (weights.get(sn)) |s| {
++            if (s.ptr != t.ptr + t.len or size > t.len + s.len) continue;
++            try r.external(role, t.ptr);
++            out.roles += 1;
++            out.bytes += t.len + s.len;
++        } else {
++            if (size > t.len) continue;
++            try r.external(role, t.ptr);
++            out.roles += 1;
++            out.bytes += t.len;
++        }
+     }
+     log.info("expert stacks (TF_DSV41_EX_STACKS): {d} stacks read in place, {d:.2} GiB not allocated", .{ out.roles, @as(f64, @floatFromInt(out.bytes)) / (1 << 30) });
+     return out;
+diff --git a/zig/src/families/deepseek_v41/forms.zig b/zig/src/families/deepseek_v41/forms.zig
+index c17bbd98..1dce24d0 100644
+--- a/zig/src/families/deepseek_v41/forms.zig
++++ b/zig/src/families/deepseek_v41/forms.zig
+@@ -34,7 +34,7 @@ const slot_prefix = "s.rel.slot_of";
+ fn slotTable(a: std.mem.Allocator, p: *const plan.Plan, count: u32) ![]const u8 {
+     const held = for (p.layers) |*l| switch (l.experts[0].form) {
+         .mxfp4 => |m| if (m.count == count) break m.ids,
+-        .exl3 => {},
++        .exl3, .hybrid => {},
+     } else return error.NoReleaseExperts;
+     const t = try a.alloc(i32, count);
+     for (t, 0..) |*v, id| v.* = if (id >= held.lo and id < held.lo + held.len) @intCast(id - held.lo) else -1;
+@@ -60,6 +60,26 @@ fn buildArena(a: std.mem.Allocator, s: *const Source, role: []const u8) !?[]cons
+         return out;
+     }
+     if (!std.mem.startsWith(u8, role, "s.L")) return null;
++    if (std.mem.endsWith(u8, role, ".rel.hot_slot")) {
++        const L = try std.fmt.parseInt(u32, role[3 .. role.len - ".rel.hot_slot".len], 10);
++        const lp = for (s.plan.layers) |*l| {
++            if (l.index == L) break l;
++        } else return error.LayerNotPlanned;
++        return switch (lp.experts[0].form) {
++            .hybrid => |h| std.mem.sliceAsBytes(h.hot_slot_of),
++            else => error.NoReleaseExperts,
++        };
++    }
++    if (std.mem.endsWith(u8, role, ".ex.mul1_slot")) {
++        const L = try std.fmt.parseInt(u32, role[3 .. role.len - ".ex.mul1_slot".len], 10);
++        const lp = for (s.plan.layers) |*l| {
++            if (l.index == L) break l;
++        } else return error.LayerNotPlanned;
++        return switch (lp.experts[0].form) {
++            .hybrid => |h| std.mem.sliceAsBytes(h.mul1_slot_of),
++            else => error.NoReleaseExperts,
++        };
++    }
+     const ex = std.mem.indexOf(u8, role, ".ex.") orelse return null;
+     const layer = role[2..ex];
+     const what = role[ex + 4 ..];
+@@ -71,36 +91,45 @@ fn buildArena(a: std.mem.Allocator, s: *const Source, role: []const u8) !?[]cons
+     };
+     const projs = [_][]const u8{ "w1", "w2", "w3" };
+     const w = projs[proj];
++    const shared = try std.fmt.allocPrint(a, "{s}.moe.shared.0.{s}", .{ layer, w });
++    const shared_exl3 = s.weights.get(try std.fmt.allocPrint(a, "{s}.trellis", .{shared})) != null;
+     if (std.mem.startsWith(u8, what, "suh") or std.mem.startsWith(u8, what, "svh")) {
+         const kind = what[0..3];
+         const routed = try s.download(a, try std.fmt.allocPrint(a, "{s}.moe.{s}.{s}", .{ layer, w, kind }));
+-        const shared = try s.download(a, try std.fmt.allocPrint(a, "{s}.moe.shared.0.{s}.{s}", .{ layer, w, kind }));
+-        return try std.mem.concat(a, u8, &.{ routed, shared });
++        if (!shared_exl3) return routed;
++        const sh_bytes = try s.download(a, try std.fmt.allocPrint(a, "{s}.moe.shared.0.{s}.{s}", .{ layer, w, kind }));
++        return try std.mem.concat(a, u8, &.{ routed, sh_bytes });
+     }
+     const L = try std.fmt.parseInt(u32, layer[1..], 10);
+     const lp = for (s.plan.layers) |*l| {
+         if (l.index == L) break l;
+     } else return error.LayerNotPlanned;
+-    const lay = &lp.experts[proj].form.exl3.layout;
++    const lay = switch (lp.experts[proj].form) {
++        .exl3 => |*x| &x.layout,
++        .hybrid => |*h| &h.exl3.layout,
++        .mxfp4 => return error.MissingWeight,
++    };
+     const E = lay.words.len;
+-    const shared = try std.fmt.allocPrint(a, "{s}.moe.shared.0.{s}", .{ layer, w });
++    const Et = if (shared_exl3) E + 1 else E;
+     if (std.mem.startsWith(u8, what, "k2")) {
+-        const out = try a.alloc(u8, 4 * (E + 1));
++        const out = try a.alloc(u8, 4 * Et);
+         for (lay.words, 0..) |words, i| std.mem.writeInt(i32, out[4 * i ..][0..4], @intCast(words / 8), .little);
+-        std.mem.writeInt(i32, out[4 * E ..][0..4], @intCast((try s.trellis(shared))[2] / 8), .little);
++        if (shared_exl3) std.mem.writeInt(i32, out[4 * E ..][0..4], @intCast((try s.trellis(shared))[2] / 8), .little);
+         return out;
+     }
+     if (std.mem.startsWith(u8, what, "tp")) {
+-        // trellis address = ragged base + offset, shared expert last; a uniform stack ("<w>.trellis"): same offsets
++        // trellis address = ragged base + offset, shared expert last when EXL3; uniform stack: same offsets
+         const data = s.weights.get(try std.fmt.allocPrint(a, "{s}.moe.{s}.data", .{ layer, w })) orelse uniform: {
+             const t = s.weights.get(try std.fmt.allocPrint(a, "{s}.moe.{s}.trellis", .{ layer, w })) orelse return error.MissingWeight;
+             if (t.len != lay.trellisBytes()) return error.ExpertStackSize;
+             break :uniform t;
+         };
+-        const sh = s.weights.get(try std.fmt.allocPrint(a, "{s}.trellis", .{shared})) orelse return error.MissingWeight;
+-        const out = try a.alloc(u8, 8 * (E + 1));
++        const out = try a.alloc(u8, 8 * Et);
+         for (0..E) |e| std.mem.writeInt(u64, out[8 * e ..][0..8], data.ptr + lay.byteOffset(e), .little);
+-        std.mem.writeInt(u64, out[8 * E ..][0..8], sh.ptr, .little);
++        if (shared_exl3) {
++            const sh = s.weights.get(try std.fmt.allocPrint(a, "{s}.trellis", .{shared})) orelse return error.MissingWeight;
++            std.mem.writeInt(u64, out[8 * E ..][0..8], sh.ptr, .little);
++        }
+         return out;
+     }
+     return null;
+diff --git a/zig/src/families/deepseek_v41/gate_forward.zig b/zig/src/families/deepseek_v41/gate_forward.zig
+index 20d0ebf2..244d1c55 100644
+--- a/zig/src/families/deepseek_v41/gate_forward.zig
++++ b/zig/src/families/deepseek_v41/gate_forward.zig
+@@ -40,7 +40,36 @@ pub fn widths(a: std.mem.Allocator, w: *const load.Weights, p: *const plan.Plan)
+         try out.dense.put(a, name[0 .. name.len - ".trellis".len], @intCast(e.value_ptr.shape[2] / 8));
+     }
+     for (p.layers) |*l| {
+-        if (l.experts[0].form != .exl3) continue; // MXFP4 experts: no EXL3 widths (release_moe.zig)
++        switch (l.experts[0].form) {
++            .mxfp4 => |m| {
++                try out.mxfp4_experts.put(a, l.index, m.ids.len);
++                continue;
++            },
++            .hybrid => |h| {
++                try out.hot_count.put(a, l.index, @intCast(h.hot_ids.len));
++                try out.mul1_count.put(a, l.index, @intCast(h.mul1_ids.len));
++                var r: [2][2]u32 = .{ .{ 99, 0 }, .{ 99, 0 } };
++                for ([_]usize{ 0, 2, 1 }, [_]usize{ 0, 0, 1 }) |proj, slot| {
++                    for (l.experts[proj].form.hybrid.exl3.layout.words) |words| {
++                        r[slot][0] = @min(r[slot][0], words / 8);
++                        r[slot][1] = @max(r[slot][1], words / 8);
++                    }
++                    const sh_name = try std.fmt.allocPrint(a, "L{d}.moe.shared.0.{s}", .{ l.index, ([_][]const u8{ "w1", "w2", "w3" })[proj] });
++                    if (out.dense.get(sh_name)) |sh| {
++                        r[slot][0] = @min(r[slot][0], sh);
++                        r[slot][1] = @max(r[slot][1], sh);
++                    }
++                }
++                try out.experts.put(a, l.index, r);
++                var gm: [2]u32 = .{ 0, 0 };
++                for (0..2) |proj| for (l.experts[proj].form.hybrid.exl3.layout.words) |words| {
++                    gm[proj] |= @as(u32, 1) << @intCast(words / 8);
++                };
++                try out.gm.put(a, l.index, gm);
++                continue;
++            },
++            .exl3 => {},
++        }
+         var r: [2][2]u32 = .{ .{ 99, 0 }, .{ 99, 0 } };
+         for ([_]usize{ 0, 2, 1 }, [_]usize{ 0, 0, 1 }) |proj, slot| {
+             for (l.experts[proj].form.exl3.layout.words) |words| {
+diff --git a/zig/src/families/deepseek_v41/named.zig b/zig/src/families/deepseek_v41/named.zig
+index 81054853..c97bf872 100644
+--- a/zig/src/families/deepseek_v41/named.zig
++++ b/zig/src/families/deepseek_v41/named.zig
+@@ -183,11 +183,25 @@ pub const Builder = struct {
+         try b.put(try std.fmt.bufPrint(&nb, "{s}.s", .{base}), .u8, &.{ f.ids.len, f.rows.len, f.cols.len / 32 }, try b.copy(img.s));
+     }
+ 
++    /// Hybrid hot MXFP4 experts (non-contiguous global ids): `<base>.w` and `<base>.s`.
++    fn releaseExpertsList(b: *Builder, base: []const u8, block: []const u8, proj: names.ExpertProj, f: plan.Mx4Experts, ids: []const u32) !void {
++        const sr = @import("stage_release.zig");
++        var img: sr.GroupImage = if (b.metadata_only) .{ .w = &.{}, .s = &.{} } else try sr.expertsList(b.gpa, b.io, b.pack, block, proj, f, ids);
++        defer if (!b.metadata_only) img.deinit(b.gpa);
++        var nb: [160]u8 = undefined;
++        try b.put(try std.fmt.bufPrint(&nb, "{s}.w", .{base}), .u8, &.{ ids.len, f.rows.len, f.cols.len / 2 }, try b.copy(img.w));
++        try b.put(try std.fmt.bufPrint(&nb, "{s}.s", .{base}), .u8, &.{ ids.len, f.rows.len, f.cols.len / 32 }, try b.copy(img.s));
++    }
++
+     /// A routed projection: `.trellis` [E, kt, nt, words] (stack) or `.data` (ragged), `.suh` [E, K], `.svh` [E, N].
+     fn experts(b: *Builder, base: []const u8, x: *const plan.ExpertsPlan) !void {
+-        var img: stage.ExpertsImage = if (b.metadata_only) .{ .trellis = &.{}, .suh = &.{}, .svh = &.{}, .k2 = &.{}, .offsets = &.{} } else try stage.experts(b.gpa, b.io, b.pack, x);
++        return b.expertsExl3(base, &x.form.exl3);
++    }
++
++    fn expertsExl3(b: *Builder, base: []const u8, ex: *const plan.Exl3Experts) !void {
++        var img: stage.ExpertsImage = if (b.metadata_only) .{ .trellis = &.{}, .suh = &.{}, .svh = &.{}, .k2 = &.{}, .offsets = &.{} } else try stage.expertsExl3(b.gpa, b.io, b.pack, ex);
+         defer img.deinit(b.gpa);
+-        const l = &x.form.exl3.layout;
++        const l = &ex.layout;
+         const e = l.count();
+         var nb: [160]u8 = undefined;
+         if (l.kind == .stack) {
+@@ -270,7 +284,16 @@ pub const Builder = struct {
+         if (pending != null) return error.EngramHalf;
+         for (&l.experts, [_][]const u8{ "w1", "w2", "w3" }) |*x, w| {
+             const base = try std.fmt.bufPrint(&nb, "L{d}.moe.{s}", .{ l.index, w });
+-            if (x.form == .mxfp4) try b.releaseExperts(base, l.prefix, x) else try b.experts(base, x);
++            switch (x.form) {
++                .mxfp4 => try b.releaseExperts(base, l.prefix, x),
++                .exl3 => try b.experts(base, x),
++                .hybrid => |*h| {
++                    var hb: [160]u8 = undefined;
++                    const hot_base = try std.fmt.bufPrint(&hb, "L{d}.moe.hot.{s}", .{ l.index, w });
++                    try b.releaseExpertsList(hot_base, l.prefix, x.proj, h.mxfp4, h.hot_ids);
++                    try b.expertsExl3(base, &h.exl3);
++                },
++            }
+         }
+     }
+ 
+diff --git a/zig/src/families/deepseek_v41/pack.zig b/zig/src/families/deepseek_v41/pack.zig
+index 9ea71172..f23b8473 100644
+--- a/zig/src/families/deepseek_v41/pack.zig
++++ b/zig/src/families/deepseek_v41/pack.zig
+@@ -36,6 +36,8 @@ pub const Pack = struct {
+     dir: []const u8 = "",
+     /// shards the index lists that the folder does not hold
+     missing: u32 = 0,
++    /// true when opened from header-only stub shards under TF_DSV41_PREPARED_ONLY=1 (no raw tensor payload)
++    header_only: bool = false,
+     io: ?Io = null,
+     files: std.ArrayList([]const u8) = .empty,
+     handles: std.ArrayList(Io.File) = .empty,
+@@ -93,7 +95,11 @@ pub const Pack = struct {
+             const hdr_len = try st.headerSize(std.mem.readInt(u64, buf[0..8], .little), buf.len);
+             try p.handles.ensureUnusedCapacity(a, 1);
+             try p.bound_indices.ensureUnusedCapacity(a, 1);
+-            try p.addHeader(name, buf[8..][0..hdr_len], buf.len - 8 - hdr_len);
++            const data_len: u64 = if (buf.len == 8 + hdr_len and (try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_ONLY", false))) blk: {
++                p.header_only = true;
++                break :blk std.math.maxInt(u64);
++            } else buf.len - 8 - hdr_len;
++            try p.addHeader(name, buf[8..][0..hdr_len], data_len);
+             p.bound_indices.appendAssumeCapacity(i);
+             p.handles.appendAssumeCapacity(file);
+             if (cache.bytes) |old| gpa.free(old);
+@@ -167,7 +173,11 @@ pub const Pack = struct {
+         const n = try st.headerSize(std.mem.readInt(u64, &head, .little), len);
+         const json = try a.alloc(u8, n);
+         if (try file.readPositionalAll(io, json, 8) != json.len) return error.BadSafetensors;
+-        try p.addHeader(name, json, len - 8 - n);
++        const data_len: u64 = if (len == 8 + n and (try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_ONLY", false))) blk: {
++            p.header_only = true;
++            break :blk std.math.maxInt(u64);
++        } else len - 8 - n;
++        try p.addHeader(name, json, data_len);
+     }
+ 
+     /// model.safetensors.index.json's weight map, before any header is added.
+@@ -281,6 +291,7 @@ pub const Pack = struct {
+ 
+     /// `span` of tensor `info`'s bytes into `out` (span.bytes() long), run by run.
+     pub fn read(p: *const Pack, io: Io, info: Info, span: exl3.Span, out: []u8) !void {
++        if (p.header_only) return error.PreparedCacheMiss;
+         const bytes = std.math.mul(u64, span.len, span.count) catch return error.BadSpan;
+         if (out.len != bytes) return error.BadSpan;
+         const last = std.math.mul(u64, span.count -| 1, span.stride) catch return error.BadSpan;
+@@ -348,6 +359,10 @@ pub const Pack = struct {
+             if (g.k2() % 2 != 0 and (marker_name == null or !std.mem.endsWith(u8, marker_name.?, ".mul1"))) return error.BadMarker;
+         }
+         const name = marker_name orelse return .inst3;
++        if (p.header_only) {
++            if (std.mem.endsWith(u8, name, ".mul1")) return .mul1;
++            return error.PreparedCacheMiss;
++        }
+         const info = p.get(name).?;
+         if (info.nbytes < 4) return error.BadMarker;
+         var v: [4]u8 = undefined;
+diff --git a/zig/src/families/deepseek_v41/plan.zig b/zig/src/families/deepseek_v41/plan.zig
+index 5d0dee10..1ca37568 100644
+--- a/zig/src/families/deepseek_v41/plan.zig
++++ b/zig/src/families/deepseek_v41/plan.zig
+@@ -81,8 +81,18 @@ pub const Mx4Experts = struct {
+     }
+ };
+ 
++/// Mixed-tier routed experts: Hot MXFP4 experts + Warm/Cold EXL3 MUL1 experts in the same layer.
++pub const HybridExperts = struct {
++    hot_ids: []u32,
++    mul1_ids: []u32,
++    hot_slot_of: []i32,
++    mul1_slot_of: []i32,
++    mxfp4: Mx4Experts,
++    exl3: Exl3Experts,
++};
++
+ /// How a routed projection's experts are stored.
+-pub const ExpertsForm = union(enum) { exl3: Exl3Experts, mxfp4: Mx4Experts };
++pub const ExpertsForm = union(enum) { exl3: Exl3Experts, mxfp4: Mx4Experts, hybrid: HybridExperts };
+ 
+ /// One routed projection of the rank.
+ pub const ExpertsPlan = struct {
+@@ -106,6 +116,7 @@ pub const LayerPlan = struct {
+         for (l.experts) |e| n += switch (e.form) {
+             .exl3 => |x| x.layout.trellisBytes(),
+             .mxfp4 => |x| x.bytes(),
++            .hybrid => |h| h.mxfp4.bytes() + h.exl3.layout.trellisBytes(),
+         };
+         for (l.groups) |*g| switch (g.proj) {
+             .shared_w1, .shared_w2, .shared_w3 => n += switch (g.form) {
+@@ -128,6 +139,10 @@ pub const LayerPlan = struct {
+                 for (x.parts) |p| n += p.suh.bytes() + p.svh.bytes();
+             },
+             .mxfp4 => |x| n += x.bytes(),
++            .hybrid => |h| {
++                n += h.mxfp4.bytes() + h.exl3.layout.trellisBytes();
++                for (h.exl3.parts) |p| n += p.suh.bytes() + p.svh.bytes();
++            },
+         };
+         return n;
+     }
+@@ -246,22 +261,82 @@ pub const Builder = struct {
+ 
+     fn experts(b: *Builder, block: []const u8, index: u32, proj: names.ExpertProj) !ExpertsPlan {
+         const count = b.c.expertsOf(index).count;
+-        const parts = try b.a.alloc(exl3.Part, count);
+-        const prefixes = try b.a.alloc([]const u8, count);
+         const kn = proj.kn(b.c);
+-        var codebook_marker: ?bool = null;
+-        for (parts, prefixes, 0..) |*p, *pre, e| {
++        var n_hot: usize = 0;
++        var n_mul1: usize = 0;
++        for (0..count) |e| {
+             var nb: [128]u8 = undefined;
+             const name = try names.expertName(block, @intCast(e), proj, &nb);
+-            const g = try b.group(.wq_a, name, proj.split(), kn[0], kn[1]);
+-            // the codebook is one a projection; here the marker's presence, its value at load
+-            const has = g.form.exl3.marker != null;
+-            if (codebook_marker) |m| if (m != has) return error.CodebooksDiffer;
+-            codebook_marker = has;
+-            p.* = g.form.exl3.part;
+-            pre.* = g.prefix;
++            if (b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.trellis", .{name}))) {
++                n_mul1 += 1;
++            } else if (b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.weight", .{name}))) {
++                n_hot += 1;
++            } else {
++                return error.MissingTensor;
++            }
+         }
+-        return .{ .proj = proj, .form = .{ .exl3 = .{ .parts = parts, .prefixes = prefixes, .layout = try exl3.Layout.of(b.a, parts) } } };
++        if (n_hot == count) {
++            const cut = try @import("release_shard.zig").Cuts.of(b.c, b.o.rank, b.o.world);
++            return release.experts(b, block, index, proj, cut.width);
++        }
++        if (n_mul1 == count) {
++            const parts = try b.a.alloc(exl3.Part, count);
++            const prefixes = try b.a.alloc([]const u8, count);
++            var codebook_marker: ?bool = null;
++            for (parts, prefixes, 0..) |*p, *pre, e| {
++                var nb: [128]u8 = undefined;
++                const name = try names.expertName(block, @intCast(e), proj, &nb);
++                const g = try b.group(.wq_a, name, proj.split(), kn[0], kn[1]);
++                // the codebook is one a projection; here the marker's presence, its value at load
++                const has = g.form.exl3.marker != null;
++                if (codebook_marker) |m| if (m != has) return error.CodebooksDiffer;
++                codebook_marker = has;
++                p.* = g.form.exl3.part;
++                pre.* = g.prefix;
++            }
++            return .{ .proj = proj, .form = .{ .exl3 = .{ .parts = parts, .prefixes = prefixes, .layout = try exl3.Layout.of(b.a, parts) } } };
++        }
++        // Mixed-tier layer: hot MXFP4 experts + warm/cold EXL3 MUL1 experts.
++        const cut = try @import("release_shard.zig").Cuts.of(b.c, b.o.rank, b.o.world);
++        const hot_ids = try b.a.alloc(u32, n_hot);
++        const mul1_ids = try b.a.alloc(u32, n_mul1);
++        const hot_slot_of = try b.a.alloc(i32, count);
++        const mul1_slot_of = try b.a.alloc(i32, count);
++        @memset(hot_slot_of, -1);
++        @memset(mul1_slot_of, -1);
++        const parts = try b.a.alloc(exl3.Part, n_mul1);
++        const prefixes = try b.a.alloc([]const u8, n_mul1);
++        var hi: usize = 0;
++        var mi: usize = 0;
++        var codebook_marker: ?bool = null;
++        for (0..count) |e| {
++            var nb: [128]u8 = undefined;
++            const name = try names.expertName(block, @intCast(e), proj, &nb);
++            if (b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.trellis", .{name}))) {
++                const g = try b.group(.wq_a, name, proj.split(), kn[0], kn[1]);
++                const has = g.form.exl3.marker != null;
++                if (codebook_marker) |m| if (m != has) return error.CodebooksDiffer;
++                codebook_marker = has;
++                mul1_ids[mi] = @intCast(e);
++                mul1_slot_of[e] = @intCast(mi);
++                parts[mi] = g.form.exl3.part;
++                prefixes[mi] = g.prefix;
++                mi += 1;
++            } else {
++                hot_ids[hi] = @intCast(e);
++                hot_slot_of[e] = @intCast(hi);
++                hi += 1;
++            }
++        }
++        const mxfp4 = try release.hybridHotExperts(b, block, index, proj, cut.width, hot_ids);
++        return .{ .proj = proj, .form = .{ .hybrid = .{
++            .hot_ids = hot_ids,
++            .mul1_ids = mul1_ids,
++            .hot_slot_of = hot_slot_of,
++            .mul1_slot_of = mul1_slot_of,
++            .mxfp4 = mxfp4,
++            .exl3 = .{ .parts = parts, .prefixes = prefixes, .layout = try exl3.Layout.of(b.a, parts) },
++        } } };
+     }
+ 
+     /// Whether the pack stores `prefix` as a float `.weight` alone: no trellis, and no rotation scales to apply.
+@@ -282,10 +357,13 @@ pub const Builder = struct {
+         if (b.c.format == .release_fp8) return release.layer(b, index);
+         var pb: [32]u8 = undefined;
+         const block = try b.dupe(try names.blockPrefix(b.c, index, &pb));
+-        const has_shared = b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.ffn.shared_experts.w1.trellis", .{block}));
++        const has_shared = b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.ffn.shared_experts.w1.trellis", .{block})) or
++            b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.ffn.shared_experts.w1.weight", .{block}));
+         const specs = try names.blockGroups(b.c, index, b.o.rank, b.o.world, has_shared);
+         var nspecs = try names.blockNativesWithBias(b.c, index, b.o.image_bias);
+         var kept: std.ArrayList(GroupPlan) = try .initCapacity(b.a, specs.len);
++        const woa_is_release = b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.attn.wo_a.weight", .{block}));
++        var rel_cut: ?@import("release_shard.zig").Cuts = null;
+         for (specs.items()) |s| {
+             var nb: [128]u8 = undefined;
+             const name = try names.groupName(s, block, &nb);
+@@ -293,9 +371,27 @@ pub const Builder = struct {
+                 try nspecs.push(spec);
+                 continue;
+             }
+-            var g = try b.group(s.proj, name, s.split, s.k, s.n);
+-            g.slice = s.slice;
+-            kept.appendAssumeCapacity(g);
++            const has_trellis = b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.trellis", .{name}));
++            if (!has_trellis) {
++                if (rel_cut == null) rel_cut = try @import("release_shard.zig").Cuts.of(b.c, b.o.rank, b.o.world);
++                const cut = rel_cut.?;
++                if (s.proj == .wo_a) {
++                    var wb: [128]u8 = undefined;
++                    const woa_pre = try std.fmt.bufPrint(&wb, "{s}.attn.wo_a", .{block});
++                    var gp = try release.group(b, .wo_a, woa_pre, .col, .{ .lo = s.slice * b.c.o_lora, .len = b.c.o_lora }, null, .{ b.c.o_groups * b.c.o_lora, s.k });
++                    gp.slice = s.slice;
++                    kept.appendAssumeCapacity(gp);
++                } else {
++                    const how = release.cutForProj(b.c, s.proj, s.n, s.k, cut);
++                    var gp = try release.group(b, s.proj, name, how.split, how.rows, how.cols, .{ s.n, s.k });
++                    gp.slice = s.slice;
++                    kept.appendAssumeCapacity(gp);
++                }
++                continue;
++            }
++            var gp = try b.group(s.proj, name, s.split, s.k, s.n);
++            gp.slice = s.slice;
++            kept.appendAssumeCapacity(gp);
+         }
+         const groups = kept.items;
+         const natives = try b.a.alloc(NativePlan, nspecs.len);
+@@ -304,16 +400,30 @@ pub const Builder = struct {
+             v.* = try b.native(try std.fmt.bufPrint(&nb, "{s}.{s}", .{ block, s.suffix }), s);
+         }
+         // the other ranks' wo_a groups are theirs to read: mark them so coverage holds on every rank
+-        var g: u32 = 0;
+-        while (g < b.c.o_groups) : (g += 1) {
+-            var nb: [128]u8 = undefined;
+-            const pre = try std.fmt.bufPrint(&nb, "{s}.attn.wo_a.slice.{d}", .{ block, g });
+-            inline for (.{ "trellis", "suh", "svh" }) |part| try b.mark(try std.fmt.bufPrint(&b.buf, "{s}." ++ part, .{pre}));
+-            if (try b.pack.marker(pre, &b.buf)) |m| try b.mark(m);
++        if (!woa_is_release) {
++            var g: u32 = 0;
++            while (g < b.c.o_groups) : (g += 1) {
++                var nb: [128]u8 = undefined;
++                const pre = try std.fmt.bufPrint(&nb, "{s}.attn.wo_a.slice.{d}", .{ block, g });
++                inline for (.{ "trellis", "suh", "svh" }) |part| try b.mark(try std.fmt.bufPrint(&b.buf, "{s}." ++ part, .{pre}));
++                if (try b.pack.marker(pre, &b.buf)) |m| try b.mark(m);
++            }
+         }
+         var out: LayerPlan = .{ .index = index, .prefix = block, .mode = b.c.mode(index), .groups = groups, .natives = natives, .experts = undefined, .gate_up_mismatch = 0 };
+         inline for (.{ .w1, .w2, .w3 }, 0..) |p, i| out.experts[i] = try b.experts(block, index, p);
+-        for (out.experts[0].form.exl3.layout.words, out.experts[2].form.exl3.layout.words) |w1, w3| out.gate_up_mismatch += @intFromBool(w1 != w3);
++        switch (out.experts[0].form) {
++            .exl3 => |e0| for (e0.layout.words, out.experts[2].form.exl3.layout.words) |w1, w3| {
++                out.gate_up_mismatch += @intFromBool(w1 != w3);
++            },
++            .hybrid => |h0| {
++                const h2 = out.experts[2].form.hybrid;
++                if (!std.mem.eql(u32, h0.hot_ids, h2.hot_ids) or !std.mem.eql(u32, h0.mul1_ids, h2.mul1_ids)) return error.UnexpectedTensor;
++                const h1 = out.experts[1].form.hybrid;
++                if (!std.mem.eql(u32, h0.hot_ids, h1.hot_ids) or !std.mem.eql(u32, h0.mul1_ids, h1.mul1_ids)) return error.UnexpectedTensor;
++                for (h0.exl3.layout.words, h2.exl3.layout.words) |w1, w3| out.gate_up_mismatch += @intFromBool(w1 != w3);
++            },
++            .mxfp4 => {},
++        }
+         return out;
+     }
+ 
+@@ -335,7 +445,8 @@ pub const Builder = struct {
+         if (b.c.mtp_layers == 0) return null;
+         var fb: [160]u8 = undefined;
+         const mp = (try b.findDspark(names.dspark_main_proj, &fb)) orelse return null;
+-        const main_proj = if (b.c.format == .release_fp8) try release.group(b, .wq_a, mp, .whole, null, null, .{ b.c.hidden, 3 * b.c.hidden }) else try b.group(.wq_a, mp, .whole, 3 * b.c.hidden, b.c.hidden);
++        const mp_has_trellis = b.pack.has(try std.fmt.bufPrint(&b.buf, "{s}.trellis", .{mp}));
++        const main_proj = if (b.c.format == .release_fp8 or !mp_has_trellis) try release.group(b, .wq_a, mp, .whole, null, null, .{ b.c.hidden, 3 * b.c.hidden }) else try b.group(.wq_a, mp, .whole, 3 * b.c.hidden, b.c.hidden);
+         const specs = try names.dsparkNatives(b.c);
+         const natives = try b.a.alloc(NativePlan, specs.len);
+         for (specs.items(), natives) |s, *v| {
+@@ -393,7 +504,7 @@ pub fn build(gpa: std.mem.Allocator, c: *const Config, pack: *const Pack, o: Opt
+         const tspecs = try names.topNatives(c);
+         top = try b.a.alloc(NativePlan, tspecs.len);
+         for (tspecs.items(), top) |s, *v| v.* = try b.native(s.suffix, s);
+-        head = if (c.format == .release_fp8) try release.head(&b) else try b.group(.wq_a, names.head.suffix, .col, c.hidden, c.vocab);
++        head = if (c.format == .release_fp8 or !pack.has("head.trellis")) try release.head(&b) else try b.group(.wq_a, names.head.suffix, .col, c.hidden, c.vocab);
+         if (full or o.dspark) ds = try b.dspark();
+     } else if (o.embed_only) {
+         const embed = names.embedding(c);
+diff --git a/zig/src/families/deepseek_v41/plan_release.zig b/zig/src/families/deepseek_v41/plan_release.zig
+index 0e058cf2..01513939 100644
+--- a/zig/src/families/deepseek_v41/plan_release.zig
++++ b/zig/src/families/deepseek_v41/plan_release.zig
+@@ -60,7 +60,7 @@ pub fn head(b: *Builder) !plan.GroupPlan {
+ }
+ 
+ /// One routed projection's experts: every expert MXFP4 at the same shape, the rank's rows (w1, w3) or columns (w2).
+-fn experts(b: *Builder, block: []const u8, index: u32, proj: names.ExpertProj, share: Share) !plan.ExpertsPlan {
++pub fn experts(b: *Builder, block: []const u8, index: u32, proj: names.ExpertProj, share: Share) !plan.ExpertsPlan {
+     const count = b.c.expertsOf(index).count;
+     const kn = proj.kn(b.c);
+     // expert degree 1: every rank holds every expert (an expert group would give each rank its own ids here)
+@@ -101,7 +101,42 @@ fn wantOf(b: *const Builder, s: names.ReleaseSpec) [2]u32 {
+     return .{ (b.c.hc_mult + 1) * b.c.hidden, (b.c.engram_max_ngram - 1) * b.c.engram_heads * b.c.engram_head_dim };
+ }
+ 
+-const Cut = struct { split: Split, rows: ?Share = null, cols: ?Share = null };
++pub const Cut = struct { split: Split, rows: ?Share = null, cols: ?Share = null };
++
++/// How a rank holds a release projection given its Proj tag, stored N and K, and the rank's cuts.
++pub fn cutForProj(c: *const @import("config.zig").Config, proj: names.Proj, n: u32, k: u32, cut: Cuts) Cut {
++    return switch (proj) {
++        .wq_b => .{ .split = .col, .rows = cut.byGroups(n, c.o_groups) },
++        .wo_b => .{ .split = .row, .cols = cut.byGroups(k, c.o_groups) },
++        .shared_w1, .shared_w3 => .{ .split = .col, .rows = cut.width },
++        .shared_w2 => .{ .split = .row, .cols = cut.width },
++        else => .{ .split = .whole },
++    };
++}
++
++/// Validate and mark a subset of routed experts stored as MXFP4 (hybrid hot tier).
++pub fn hybridHotExperts(b: *Builder, block: []const u8, index: u32, proj: names.ExpertProj, share: Share, hot_ids: []const u32) !plan.Mx4Experts {
++    const count = b.c.expertsOf(index).count;
++    const kn = proj.kn(b.c);
++    for (hot_ids) |e| {
++        var nb: [128]u8 = undefined;
++        const prefix = try names.expertName(block, e, proj, &nb);
++        switch (try projection.releaseOf(b.pack, prefix)) {
++            .mxfp4 => |f| if (f.k != kn[0] or f.n != kn[1]) return error.UnexpectedShape,
++            else => return error.UnexpectedTensor,
++        }
++        try markAs(b, prefix, ".weight");
++        try markAs(b, prefix, ".scale");
++    }
++    return .{
++        .count = count,
++        .ids = .{ .lo = 0, .len = @intCast(hot_ids.len) },
++        .n = kn[1],
++        .k = kn[0],
++        .rows = if (proj == .w2) whole(kn[1]) else share,
++        .cols = if (proj == .w2) share else whole(kn[0]),
++    };
++}
+ 
+ /// How a rank holds a release projection: main's TP layout on the stored [N][K] (wo_a is planned a group at a time).
+ fn cutOf(b: *const Builder, s: names.ReleaseSpec, cut: Cuts) Cut {
+diff --git a/zig/src/families/deepseek_v41/prepare_rank.zig b/zig/src/families/deepseek_v41/prepare_rank.zig
+new file mode 100644
+index 00000000..645b811c
+--- /dev/null
++++ b/zig/src/families/deepseek_v41/prepare_rank.zig
+@@ -0,0 +1,264 @@
++//! Offline rank preparation (`tf-dsv41 prepare-rank`) and `TF_DSV41_PREPARED_ONLY=1` verification.
++const std = @import("std");
++const Config = @import("config.zig").Config;
++const Pack = @import("pack.zig").Pack;
++const plan = @import("plan.zig");
++const named = @import("named.zig");
++const load = @import("cuda_weights.zig");
++const prepared = @import("prepared.zig");
++const dspark_emit = @import("dspark_emit.zig");
++const Io = std.Io;
++
++const stub_meta_files = [_][]const u8{
++    "config.json",
++    "model.safetensors.index.json",
++    "surgical_tiers.json",
++    "tokenizer.json",
++    "tokenizer_config.json",
++    "chat_template.jinja",
++    "special_tokens_map.json",
++    "generation_config.json",
++};
++
++fn copyFileIfPresent(gpa: std.mem.Allocator, io: Io, src_dir: []const u8, dst_dir: []const u8, rel: []const u8) !bool {
++    const cwd = Io.Dir.cwd();
++    const src_path = try std.fs.path.join(gpa, &.{ src_dir, rel });
++    defer gpa.free(src_path);
++    const data = cwd.readFileAlloc(io, src_path, gpa, .limited(256 << 20)) catch |e| switch (e) {
++        error.FileNotFound => return false,
++        else => return e,
++    };
++    defer gpa.free(data);
++    const dst_path = try std.fs.path.join(gpa, &.{ dst_dir, rel });
++    defer gpa.free(dst_path);
++    try cwd.writeFile(io, .{ .sub_path = dst_path, .data = data });
++    return true;
++}
++
++fn copyDirRecursiveIfPresent(gpa: std.mem.Allocator, io: Io, src_dir: []const u8, dst_dir: []const u8, sub: []const u8) !void {
++    const cwd = Io.Dir.cwd();
++    const src_sub = try std.fs.path.join(gpa, &.{ src_dir, sub });
++    defer gpa.free(src_sub);
++    var dir = cwd.openDir(io, src_sub, .{ .iterate = true }) catch |e| switch (e) {
++        error.FileNotFound => return,
++        else => return e,
++    };
++    defer dir.close(io);
++    const dst_sub = try std.fs.path.join(gpa, &.{ dst_dir, sub });
++    defer gpa.free(dst_sub);
++    try cwd.createDirPath(io, dst_sub);
++    var it = dir.iterate();
++    while (try it.next(io)) |entry| {
++        const child_src = try std.fs.path.join(gpa, &.{ src_sub, entry.name });
++        defer gpa.free(child_src);
++        const child_dst = try std.fs.path.join(gpa, &.{ dst_sub, entry.name });
++        defer gpa.free(child_dst);
++        if (entry.kind == .directory) {
++            try copyDirRecursiveIfPresent(gpa, io, src_sub, dst_sub, entry.name);
++        } else if (entry.kind == .file) {
++            const data = try cwd.readFileAlloc(io, child_src, gpa, .limited(256 << 20));
++            defer gpa.free(data);
++            try cwd.writeFile(io, .{ .sub_path = child_dst, .data = data });
++        }
++    }
++}
++
++/// Emit a header-only stub directory (< 100 MiB) containing every shard's 8B length + JSON header and pack metadata.
++pub fn writeHeaderStub(gpa: std.mem.Allocator, io: Io, pack: *const Pack, stub_dir: []const u8) !u64 {
++    const cwd = Io.Dir.cwd();
++    try cwd.createDirPath(io, stub_dir);
++    var total_bytes: u64 = 0;
++    for (pack.files.items) |name| {
++        const src_path = try std.fs.path.join(gpa, &.{ pack.dir, name });
++        defer gpa.free(src_path);
++        const dst_path = try std.fs.path.join(gpa, &.{ stub_dir, name });
++        defer gpa.free(dst_path);
++        const src = try cwd.openFile(io, src_path, .{});
++        defer src.close(io);
++        defer @import("core").checkpoint.cache.drop(src);
++        var len_buf: [8]u8 = undefined;
++        if (try src.readPositionalAll(io, &len_buf, 0) != 8) return error.BadSafetensors;
++        const hdr_len = std.mem.readInt(u64, &len_buf, .little);
++        if (hdr_len > 128 << 20) return error.BadSafetensors;
++        const buf = try gpa.alloc(u8, 8 + @as(usize, @intCast(hdr_len)));
++        defer gpa.free(buf);
++        @memcpy(buf[0..8], &len_buf);
++        if (try src.readPositionalAll(io, buf[8..], 8) != @as(usize, @intCast(hdr_len))) return error.BadSafetensors;
++        const dst = try cwd.createFile(io, dst_path, .{ .truncate = true });
++        defer dst.close(io);
++        try dst.writePositionalAll(io, buf, 0);
++        @import("core").checkpoint.cache.drop(dst);
++        total_bytes += buf.len;
++    }
++    for (stub_meta_files) |rel| _ = try copyFileIfPresent(gpa, io, pack.dir, stub_dir, rel);
++    try copyDirRecursiveIfPresent(gpa, io, pack.dir, stub_dir, "encoding");
++    return total_bytes;
++}
++
++fn allBlocks(a: std.mem.Allocator, cfg: *const Config, drafts: bool) ![]u32 {
++    const backbone = try a.alloc(u32, cfg.layers);
++    for (backbone, 0..) |*l, i| l.* = @intCast(i);
++    if (!drafts) return backbone;
++    var ds: [8]u32 = undefined;
++    return std.mem.concat(a, u32, &.{ backbone, dspark_emit.blocks(cfg, &ds) });
++}
++
++pub fn runPrepare(gpa: std.mem.Allocator, io: Io, args: []const []const u8) !u8 {
++    if (args.len < 4) {
++        std.debug.print("usage: tf-dsv41 prepare-rank <pack_dir> <prepared_dir> --rank <r> --world <w> [--header-stub <stub_dir>] [--no-drafts]\n", .{});
++        return 2;
++    }
++    const pack_dir = args[2];
++    const prepared_dir = args[3];
++    var rank: ?u32 = null;
++    var world: ?u32 = null;
++    var stub_dir: ?[]const u8 = null;
++    var drafts = true;
++    var image_bias = (try @import("image_opts.zig").fromEnv()).bias;
++    var i: usize = 4;
++    while (i < args.len) : (i += 1) {
++        if (std.mem.eql(u8, args[i], "--rank") and i + 1 < args.len) {
++            i += 1;
++            rank = try std.fmt.parseInt(u32, args[i], 10);
++        } else if (std.mem.eql(u8, args[i], "--world") and i + 1 < args.len) {
++            i += 1;
++            world = try std.fmt.parseInt(u32, args[i], 10);
++        } else if (std.mem.eql(u8, args[i], "--header-stub") and i + 1 < args.len) {
++            i += 1;
++            stub_dir = args[i];
++        } else if (std.mem.eql(u8, args[i], "--no-drafts")) {
++            drafts = false;
++        } else if (std.mem.eql(u8, args[i], "--image-bias")) {
++            image_bias = true;
++        } else {
++            std.debug.print("unknown argument: {s}\n", .{args[i]});
++            return 2;
++        }
++    }
++    const r = rank orelse return error.MissingRank;
++    const w = world orelse return error.MissingWorld;
++    var arena = std.heap.ArenaAllocator.init(gpa);
++    defer arena.deinit();
++    const a = arena.allocator();
++
++    const t0 = Io.Clock.awake.now(io).toNanoseconds();
++    const cfg = try Config.read(gpa, io, pack_dir);
++    var pack = try Pack.open(gpa, io, pack_dir);
++    defer pack.deinit();
++    const blocks = try allBlocks(a, &cfg, drafts);
++    var pl = try plan.build(gpa, &cfg, &pack, .{ .rank = r, .world = w, .blocks = blocks, .top = true, .dspark = drafts, .image_bias = image_bias });
++    defer pl.deinit();
++    try load.admitPlan(io, &cfg, &pack, &pl);
++
++    const digest = try prepared.packDigest(io, &pack);
++    const key = try prepared.keyFor(&cfg, r, w, blocks, drafts, image_bias);
++    var cache = try prepared.Cache.open(gpa, io, prepared_dir, digest, key, true, false);
++    defer cache.deinit();
++
++    const hex = std.fmt.bytesToHex(digest, .lower);
++    std.debug.print("prepare-rank: rank {d}/{d} ({d} layers, drafts={}), pack_digest={s}, root={s}\n", .{ r, w, pl.layers.len, drafts, &hex, cache.root });
++
++    var total_bytes: u64 = 0;
++    for (pl.layers, 0..) |*l, li| {
++        var b: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack };
++        defer b.deinit();
++        var tag_buf: [16]u8 = undefined;
++        const tag = try std.fmt.bufPrint(&tag_buf, "L{d}", .{li});
++        try b.layer(l, cfg.o_groups, r, w);
++        for (b.out.items) |n| total_bytes += n.bytes.len;
++        try cache.put(&b, tag);
++        @import("core").checkpoint.cache.files(io, pack.dir, pack.files.items);
++        if (li % 8 == 0 or li + 1 == pl.layers.len) {
++            std.debug.print("  wrote {s} ({d}/{d}, {d:.2} GiB cumulative)\n", .{ tag, li + 1, pl.layers.len, @as(f64, @floatFromInt(total_bytes)) / (1 << 30) });
++        }
++    }
++    {
++        var b: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack };
++        defer b.deinit();
++        try b.top(&pl);
++        try b.dspark(&pl);
++        for (b.out.items) |n| total_bytes += n.bytes.len;
++        try cache.put(&b, "top");
++        @import("core").checkpoint.cache.files(io, pack.dir, pack.files.items);
++        std.debug.print("  wrote top ({d:.2} GiB total)\n", .{@as(f64, @floatFromInt(total_bytes)) / (1 << 30)});
++    }
++    if (stub_dir) |sd| {
++        const sb = try writeHeaderStub(gpa, io, &pack, sd);
++        std.debug.print("  wrote header stub {s}: {d:.2} MiB ({d} shards)\n", .{ sd, @as(f64, @floatFromInt(sb)) / (1 << 20), pack.files.items.len });
++    }
++    const elapsed_s = @as(f64, @floatFromInt(Io.Clock.awake.now(io).toNanoseconds() - t0)) / 1e9;
++    std.debug.print("PASS prepare-rank: rank {d}/{d}, {d} files written ({d:.2} GiB) in {d:.1} s\n", .{ r, w, cache.stats.written, @as(f64, @floatFromInt(total_bytes)) / (1 << 30), elapsed_s });
++    return 0;
++}
++
++pub fn runVerify(gpa: std.mem.Allocator, io: Io, args: []const []const u8) !u8 {
++    if (args.len < 4) {
++        std.debug.print("usage: tf-dsv41 verify-prepared <pack_or_stub_dir> <prepared_dir> --rank <r> --world <w> [--no-drafts]\n", .{});
++        return 2;
++    }
++    const pack_dir = args[2];
++    const prepared_dir = args[3];
++    var rank: ?u32 = null;
++    var world: ?u32 = null;
++    var drafts = true;
++    var image_bias = (try @import("image_opts.zig").fromEnv()).bias;
++    var i: usize = 4;
++    while (i < args.len) : (i += 1) {
++        if (std.mem.eql(u8, args[i], "--rank") and i + 1 < args.len) {
++            i += 1;
++            rank = try std.fmt.parseInt(u32, args[i], 10);
++        } else if (std.mem.eql(u8, args[i], "--world") and i + 1 < args.len) {
++            i += 1;
++            world = try std.fmt.parseInt(u32, args[i], 10);
++        } else if (std.mem.eql(u8, args[i], "--no-drafts")) {
++            drafts = false;
++        } else if (std.mem.eql(u8, args[i], "--image-bias")) {
++            image_bias = true;
++        } else {
++            return 2;
++        }
++    }
++    const r = rank orelse return error.MissingRank;
++    const w = world orelse return error.MissingWorld;
++    var arena = std.heap.ArenaAllocator.init(gpa);
++    defer arena.deinit();
++    const a = arena.allocator();
++
++    const t0 = Io.Clock.awake.now(io).toNanoseconds();
++    const cfg = try Config.read(gpa, io, pack_dir);
++    var pack = try Pack.open(gpa, io, pack_dir);
++    defer pack.deinit();
++    const blocks = try allBlocks(a, &cfg, drafts);
++    var pl = try plan.build(gpa, &cfg, &pack, .{ .rank = r, .world = w, .blocks = blocks, .top = true, .dspark = drafts, .image_bias = image_bias });
++    defer pl.deinit();
++    try load.admitPlan(io, &cfg, &pack, &pl);
++
++    const digest = try prepared.readPackDigestHex(io, prepared_dir);
++    const key = try prepared.keyFor(&cfg, r, w, blocks, drafts, image_bias);
++    var cache = try prepared.Cache.open(gpa, io, prepared_dir, digest, key, false, true);
++    defer cache.deinit();
++    cache.prepared_only = true;
++
++    for (pl.layers, 0..) |*l, li| {
++        var schema: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack, .metadata_only = true };
++        defer schema.deinit();
++        try schema.layer(l, cfg.o_groups, r, w);
++        var b: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack };
++        defer b.deinit();
++        var tag_buf: [16]u8 = undefined;
++        const tag = try std.fmt.bufPrint(&tag_buf, "L{d}", .{li});
++        if (!try cache.get(&b, tag, schema.out.items)) return error.PreparedCacheMiss;
++    }
++    {
++        var schema: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack, .metadata_only = true };
++        defer schema.deinit();
++        try schema.top(&pl);
++        try schema.dspark(&pl);
++        var b: named.Builder = .{ .gpa = gpa, .io = io, .pack = &pack };
++        defer b.deinit();
++        if (!try cache.get(&b, "top", schema.out.items)) return error.PreparedCacheMiss;
++    }
++    const elapsed_s = @as(f64, @floatFromInt(Io.Clock.awake.now(io).toNanoseconds() - t0)) / 1e9;
++    std.debug.print("PASS verify-prepared: rank {d}/{d}, header_only={}, hits={d}, misses={d}, read={d:.2} GiB in {d:.1} s\n", .{ r, w, pack.header_only, cache.stats.hits, cache.stats.misses, @as(f64, @floatFromInt(cache.stats.read_bytes)) / (1 << 30), elapsed_s });
++    return 0;
++}
+diff --git a/zig/src/families/deepseek_v41/prepared.zig b/zig/src/families/deepseek_v41/prepared.zig
+index d60616ad..e934739e 100644
+--- a/zig/src/families/deepseek_v41/prepared.zig
++++ b/zig/src/families/deepseek_v41/prepared.zig
+@@ -47,6 +47,43 @@ const sources = [_][]const u8{ @embedFile("named.zig"), @embedFile("plan.zig"),
+ 
+ pub const Stats = struct { hits: u32 = 0, misses: u32 = 0, written: u32 = 0, read_bytes: u64 = 0, read_ns: u64 = 0, write_ns: u64 = 0 };
+ 
++pub const pack_digest_file = "pack_digest.hex";
++
++/// Read the 64-hex-character pack digest written by `TF_DSV41_PREPARED_WRITE=1` / `tf-dsv41 prepare-rank`.
++pub fn readPackDigestHex(io: Io, dir: []const u8) ![32]u8 {
++    var pbuf: [std.fs.max_path_bytes]u8 = undefined;
++    const fpath = try std.fmt.bufPrint(&pbuf, "{s}/{s}", .{ dir, pack_digest_file });
++    const file = Io.Dir.cwd().openFile(io, fpath, .{}) catch return error.PreparedCacheMiss;
++    defer file.close(io);
++    var raw: [128]u8 = undefined;
++    const n = try file.readPositionalAll(io, &raw, 0);
++    const trimmed = std.mem.trim(u8, raw[0..n], " \r\n\t");
++    if (trimmed.len != 64) return error.PreparedCacheMiss;
++    var out: [32]u8 = undefined;
++    _ = std.fmt.hexToBytes(&out, trimmed) catch return error.PreparedCacheMiss;
++    return out;
++}
++
++/// Atomically write `<dir>/pack_digest.hex`.
++pub fn writePackDigestHex(io: Io, dir: []const u8, digest: [32]u8) !void {
++    const cwd = Io.Dir.cwd();
++    try cwd.createDirPath(io, dir);
++    var pbuf: [std.fs.max_path_bytes]u8 = undefined;
++    var tbuf: [std.fs.max_path_bytes]u8 = undefined;
++    const final_path = try std.fmt.bufPrint(&pbuf, "{s}/{s}", .{ dir, pack_digest_file });
++    const tmp_path = try std.fmt.bufPrint(&tbuf, "{s}/{s}.tmp", .{ dir, pack_digest_file });
++    var line: [65]u8 = undefined;
++    const hex = std.fmt.bytesToHex(digest, .lower);
++    @memcpy(line[0..64], &hex);
++    line[64] = '\n';
++    {
++        const file = try cwd.createFile(io, tmp_path, .{ .truncate = true });
++        defer file.close(io);
++        try file.writePositionalAll(io, &line, 0);
++    }
++    try cwd.rename(tmp_path, cwd, final_path, io);
++}
++
+ pub const Cache = struct {
+     gpa: Allocator,
+     io: Io,
+@@ -54,6 +91,7 @@ pub const Cache = struct {
+     root: []u8,
+     write: bool,
+     verify: bool,
++    prepared_only: bool = false,
+     /// The pack's content identity the key holds, for the other owners that need it (``packDigest`` reads every byte)
+     pack_digest: [32]u8,
+     stats: Stats = .{},
+@@ -61,7 +99,13 @@ pub const Cache = struct {
+     /// The cache TF_DSV41_PREPARED names, or null when unset.
+     pub fn fromEnv(gpa: Allocator, io: Io, p: *const pack_mod.Pack, key: Key) !?Cache {
+         const dir = (try @import("sys").environment.path("TF_DSV41_PREPARED", @import("sys").environment.Process.get(.{}, "TF_DSV41_PREPARED"))) orelse return null;
+-        return try open(gpa, io, dir, try packDigest(io, p), key, try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_WRITE", false), try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_VERIFY", false));
++        const prepared_only = try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_ONLY", false);
++        const write = if (prepared_only) false else try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_WRITE", false);
++        const verify = try @import("sys").environment.read(bool, "TF_DSV41_PREPARED_VERIFY", false);
++        const digest = if (prepared_only) try readPackDigestHex(io, dir) else try packDigest(io, p);
++        var c = try open(gpa, io, dir, digest, key, write, verify);
++        c.prepared_only = prepared_only;
++        return c;
+     }
+ 
+     pub fn open(gpa: Allocator, io: Io, dir: []const u8, pack_digest: [32]u8, key: Key, write: bool, verify: bool) !Cache {
+@@ -85,7 +129,10 @@ pub const Cache = struct {
+         const hex = std.fmt.bytesToHex(d, .lower);
+         const root = try std.fmt.allocPrint(gpa, "{s}/{s}/rank{d}", .{ dir, &hex, key.rank });
+         errdefer gpa.free(root);
+-        if (write) try Io.Dir.cwd().createDirPath(io, root);
++        if (write) {
++            try Io.Dir.cwd().createDirPath(io, root);
++            try writePackDigestHex(io, dir, pack_digest);
++        }
+         return .{ .gpa = gpa, .io = io, .root = root, .write = write, .verify = verify, .pack_digest = pack_digest };
+     }
+ 
+@@ -116,6 +163,7 @@ pub const Cache = struct {
+         const t0 = Io.Clock.awake.now(c.io).toNanoseconds();
+         const file = Io.Dir.cwd().openFile(c.io, try c.path(&pbuf, tag, ""), .{}) catch {
+             c.stats.misses += 1;
++            if (c.prepared_only) return error.PreparedCacheMiss;
+             return false;
+         };
+         defer file.close(c.io);
+@@ -123,6 +171,7 @@ pub const Cache = struct {
+         const got = readInto(b.gpa, c.io, file, b, c.verify, expected) catch |e| {
+             if (!quiet) std.log.warn("dsv41 prepared: {s} unusable ({t}); building it from the pack", .{ pbuf[0 .. c.root.len + tag.len + 5], e });
+             c.stats.misses += 1;
++            if (c.prepared_only) return error.PreparedCacheMiss;
+             return false;
+         };
+         c.stats.hits += 1;
+@@ -144,6 +193,7 @@ pub const Cache = struct {
+             const file = try dir.createFile(c.io, tmp_path, .{ .truncate = true });
+             defer file.close(c.io);
+             try writeOut(c.gpa, c.io, file, b);
++            @import("core").checkpoint.cache.drop(file);
+         }
+         try dir.rename(tmp_path, dir, final_path, c.io);
+         c.stats.written += 1;
+diff --git a/zig/src/families/deepseek_v41/stage.zig b/zig/src/families/deepseek_v41/stage.zig
+index 7981f6e9..e9540036 100644
+--- a/zig/src/families/deepseek_v41/stage.zig
++++ b/zig/src/families/deepseek_v41/stage.zig
+@@ -54,19 +54,23 @@ pub const ExpertsImage = struct {
+ };
+ 
+ pub fn experts(gpa: std.mem.Allocator, io: Io, pack: *const Pack, x: *const plan.ExpertsPlan) !ExpertsImage {
+-    const n = x.form.exl3.layout.count();
+-    const kpart = 2 * @as(u64, x.form.exl3.layout.k_tiles) * 16;
+-    const npart = 2 * @as(u64, x.form.exl3.layout.n_tiles) * 16;
++    return expertsExl3(gpa, io, pack, &x.form.exl3);
++}
++
++pub fn expertsExl3(gpa: std.mem.Allocator, io: Io, pack: *const Pack, ex: *const plan.Exl3Experts) !ExpertsImage {
++    const n = ex.layout.count();
++    const kpart = 2 * @as(u64, ex.layout.k_tiles) * 16;
++    const npart = 2 * @as(u64, ex.layout.n_tiles) * 16;
+     var out: ExpertsImage = .{ .trellis = &.{}, .suh = &.{}, .svh = &.{}, .k2 = &.{}, .offsets = &.{} };
+     errdefer out.deinit(gpa);
+-    out.trellis = try gpa.alignedAlloc(u8, .@"16", @intCast(x.form.exl3.layout.trellisBytes()));
++    out.trellis = try gpa.alignedAlloc(u8, .@"16", @intCast(ex.layout.trellisBytes()));
+     out.suh = try gpa.alloc(u8, @intCast(n * kpart));
+     out.svh = try gpa.alloc(u8, @intCast(n * npart));
+     out.k2 = try gpa.alloc(i32, n);
+     out.offsets = try gpa.alloc(u64, n);
+     var buf: [256]u8 = undefined;
+-    for (x.form.exl3.parts, x.form.exl3.prefixes, 0..) |p, pre, e| {
+-        const at = x.form.exl3.layout.byteOffset(e);
++    for (ex.parts, ex.prefixes, 0..) |p, pre, e| {
++        const at = ex.layout.byteOffset(e);
+         out.offsets[e] = at;
+         out.k2[e] = @intCast(p.group.k2());
+         const t = out.trellis[@intCast(at)..][0..@intCast(p.trellis.bytes())];
+diff --git a/zig/src/families/deepseek_v41/stage_release.zig b/zig/src/families/deepseek_v41/stage_release.zig
+index 7c06512f..f510b9b3 100644
+--- a/zig/src/families/deepseek_v41/stage_release.zig
++++ b/zig/src/families/deepseek_v41/stage_release.zig
+@@ -65,7 +65,7 @@ pub fn group(gpa: std.mem.Allocator, io: Io, pack: *const Pack, form: plan.Form)
+ pub fn experts(gpa: std.mem.Allocator, io: Io, pack: *const Pack, block: []const u8, x: *const plan.ExpertsPlan) !GroupImage {
+     const f = switch (x.form) {
+         .mxfp4 => |m| m,
+-        .exl3 => return error.UnexpectedTensor,
++        .exl3, .hybrid => return error.UnexpectedTensor,
+     };
+     const wb = @as(usize, f.rows.len) * f.cols.len / 2;
+     const sb = @as(usize, f.rows.len) * f.cols.len / 32;
+@@ -86,6 +86,26 @@ pub fn experts(gpa: std.mem.Allocator, io: Io, pack: *const Pack, block: []const
+     return .{ .w = w, .s = s };
+ }
+ 
++/// Non-contiguous MXFP4 experts (hybrid hot tier): `w` [ids.len][rows][cols/2], `s` [ids.len][rows][cols/32].
++pub fn expertsList(gpa: std.mem.Allocator, io: Io, pack: *const Pack, block: []const u8, proj: names.ExpertProj, f: plan.Mx4Experts, ids: []const u32) !GroupImage {
++    const wb = @as(usize, f.rows.len) * f.cols.len / 2;
++    const sb = @as(usize, f.rows.len) * f.cols.len / 32;
++    const w = try gpa.alignedAlloc(u8, .@"16", ids.len * wb);
++    errdefer gpa.free(w);
++    const s = try gpa.alignedAlloc(u8, .@"16", ids.len * sb);
++    errdefer gpa.free(s);
++    for (ids, 0..) |e, slot| {
++        var nb: [160]u8 = undefined;
++        var tb: [176]u8 = undefined;
++        const prefix = try names.expertName(block, e, proj, &nb);
++        const wi = try pack.need(try std.fmt.bufPrint(&tb, "{s}.weight", .{prefix}));
++        try cut(io, pack, gpa, wi, f.k / 2, f.rows, div(f.cols, 2), w[slot * wb ..][0..wb]);
++        const si = try pack.need(try std.fmt.bufPrint(&tb, "{s}.scale", .{prefix}));
++        try cut(io, pack, gpa, si, f.k / 32, f.rows, div(f.cols, 32), s[slot * sb ..][0..sb]);
++    }
++    return .{ .w = w, .s = s };
++}
++
+ test "a cut of a row-major tensor takes the asked rows and byte columns, whole rows in one read" {
+     const a = std.testing.allocator;
+     const io = std.testing.io;
+diff --git a/zig/src/families/deepseek_v41/tool_main.zig b/zig/src/families/deepseek_v41/tool_main.zig
+index e926f37a..1430ff59 100644
+--- a/zig/src/families/deepseek_v41/tool_main.zig
++++ b/zig/src/families/deepseek_v41/tool_main.zig
+@@ -54,6 +54,18 @@ const usage =
+ 
+ pub fn main(init: std.process.Init) !u8 {
+     const args = try init.minimal.args.toSlice(init.arena.allocator());
++    if (args.len >= 2 and std.mem.eql(u8, args[1], "prepare-rank")) {
++        return @import("prepare_rank.zig").runPrepare(init.gpa, init.io, args) catch |e| {
++            std.debug.print("FAIL tf-dsv41 prepare-rank: {t}\n", .{e});
++            return 1;
++        };
++    }
++    if (args.len >= 2 and std.mem.eql(u8, args[1], "verify-prepared")) {
++        return @import("prepare_rank.zig").runVerify(init.gpa, init.io, args) catch |e| {
++            std.debug.print("FAIL tf-dsv41 verify-prepared: {t}\n", .{e});
++            return 1;
++        };
++    }
+     if (args.len == 5 and std.mem.eql(u8, args[1], "decode-tp")) {
+         return @import("gate_decode_tp.zig").main(init.gpa, init.io, args[2], args[3], args[4]) catch |e| {
+             std.debug.print("FAIL tf-dsv41 decode-tp: {t}\n", .{e});
+diff --git a/zig/src/platform/environment_deepseek.zig b/zig/src/platform/environment_deepseek.zig
+index 39d8151f..a5ae783a 100644
+--- a/zig/src/platform/environment_deepseek.zig
++++ b/zig/src/platform/environment_deepseek.zig
+@@ -65,6 +65,7 @@ fn Rules(comptime Rule: type) type {
+             .{ .name = "TF_DSV41_PHASES", .scope = .dsv41, .kind = .word, .words = &.{ "0", "1", "sync" }, .fold = false, .forms = "0 (off), 1 (wall phases), or sync (synchronized phases); unset or blank: off" },
+             .{ .name = "TF_DSV41_PREPARED_WRITE", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+             .{ .name = "TF_DSV41_PREPARED_VERIFY", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
++            .{ .name = "TF_DSV41_PREPARED_ONLY", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+             .{ .name = "TF_DSV41_ROUND_GRAPH", .scope = .dsv41, .kind = .word_set, .words = &.{ "split", "gate" }, .set_switch = true, .split = ", ", .trim = " \t", .forms = "0, 1 or split and gate separated by comma or space" },
+             .{ .name = "TF_DSV41_ROUND_GRAPH_HEAD", .scope = .dsv41, .kind = .u32, .min = 1, .trim = " \t", .forms = "a whole count 1..4294967295 (default existing head)" },
+             .{ .name = "TF_DSV41_SAMP_STATS", .scope = .dsv41, .kind = .word, .words = &.{ "split", "row" }, .fold = false, .forms = "split (statistics over every SM) or row (one CTA a row); unset or blank: split" },
+-- 
+2.56.1
+

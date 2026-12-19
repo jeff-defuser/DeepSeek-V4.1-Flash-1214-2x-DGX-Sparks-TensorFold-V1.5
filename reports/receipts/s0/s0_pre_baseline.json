@@ -1,0 +1,60 @@
+{
+  "timestamp_utc": "2026-12-16T13:35:08Z",
+  "asus": {
+    "hostname": "gx10-3896",
+    "docker_ps": [
+      "dsv41-surgical-v3\tdsv41-surgical-v3:golden\tUp 2 hours"
+    ],
+    "mem_total_kib": 127533096,
+    "mem_available_kib": 2094520,
+    "swap_total_kib": 16777212,
+    "swap_free_kib": 16701812,
+    "swap_used_kib": 75400,
+    "disk_total_bytes": 982819848192,
+    "disk_used_bytes": 517612834816,
+    "disk_free_bytes": 415206977536
+  },
+  "asus_18401_models_http_code": 200,
+  "asus_18401_models_body_preview": "{\"object\":\"list\",\"data\":[{\"id\":\"dsv41-surgical-v3\",\"object\":\"model\",\"created\":1797428108,\"owned_by\":\"vllm-frontend-rs\",\"root\":\"/model\",\"parent\":null,\"max_model_len\":131072},{\"id\":\"DeepSeek-V4.1-Flash-1214\",\"object\":\"model\",\"created\":1797428108,\"owned_by\":\"vllm-frontend-rs\",\"root\":\"/model\",\"parent\":null,\"max_model_len\":131072}]}",
+  "msi": {
+    "hostname": "edgexpert-0b13",
+    "docker_ps": [
+      "dsv41-surgical-v3\tdsv41-surgical-v3:golden\tUp 2 hours"
+    ],
+    "mem_total_kib": 127531732,
+    "mem_available_kib": 3174452,
+    "swap_total_kib": 16777212,
+    "swap_free_kib": 16707616,
+    "swap_used_kib": 69596,
+    "disk_total_bytes": 3936289308672,
+    "disk_used_bytes": 1834580144128,
+    "disk_free_bytes": 1901680029696
+  },
+  "post_plan_b_idle_baseline": {
+    "timestamp_utc": "2026-12-16T22:46:22Z",
+    "asus": {
+      "hostname": "gx10-3896",
+      "docker_ps": [],
+      "mem_total_kib": 127533096,
+      "mem_available_kib": 123291556,
+      "swap_total_kib": 16777212,
+      "swap_free_kib": 16702484,
+      "swap_used_kib": 74728,
+      "disk_total_bytes": 982819848192,
+      "disk_used_bytes": 519135768576,
+      "disk_free_bytes": 413684043776
+    },
+    "msi": {
+      "hostname": "edgexpert-0b13",
+      "docker_ps": [],
+      "mem_total_kib": 127531732,
+      "mem_available_kib": 123166536,
+      "swap_total_kib": 16777212,
+      "swap_free_kib": 16718356,
+      "swap_used_kib": 58856,
+      "disk_total_bytes": 3936289308672,
+      "disk_used_bytes": 1837536718848,
+      "disk_free_bytes": 1898723454976
+    }
+  }
+}

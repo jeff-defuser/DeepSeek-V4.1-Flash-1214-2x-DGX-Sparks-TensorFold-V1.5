@@ -1,0 +1,108 @@
+{
+  "task": "S2-3",
+  "timestamp_utc": "2026-12-17T05:13:52.034815+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "launcher": "scripts/launch_tf_tp2.sh",
+  "containers": {
+    "asus_head": "dsv41-tf",
+    "msi_worker": "dsv41-tf",
+    "msi_vision_sidecar": "dsv41-tf-vision"
+  },
+  "initial_cold_boot_with_calib_s": 85.0,
+  "warm_calib_boot_wall_s": 46.0,
+  "engine_reported_load_s": 46.3,
+  "draft_costs_summary": null,
+  "cgroup_zero_swap_enforced": true,
+  "models_api_200_ok": true,
+  "served_model_id": "DeepSeek-V4.1-Flash-1214",
+  "context_length": 1048576,
+  "capabilities": {
+    "vision": true,
+    "prediction": true,
+    "prompt_cache": true,
+    "reasoning": true,
+    "tools": true
+  },
+  "rank0_asus": {
+    "prepared_hits": 44,
+    "prepared_built": 0,
+    "prepared_written": 0,
+    "prepared_detail": "96.0 GiB in 25625 ms",
+    "weight_load_ms": 42030,
+    "roce_up_summary": "roce, NCCL 23203, fail-fast on, roce fast on: 1 poller(s",
+    "roce_fast_active": true,
+    "roce_hcas": [
+      {
+        "hca": "rocep1s0f1",
+        "gid": 3,
+        "ip": "10.1.1.10",
+        "mtu_enum": 5
+      },
+      {
+        "hca": "roceP2p1s0f1",
+        "gid": 3,
+        "ip": "10.1.2.10",
+        "mtu_enum": 5
+      }
+    ],
+    "triton_aot_misses": 0,
+    "silent_fallbacks": 0,
+    "row_graphs_captured": 0,
+    "draft_graphs_captured": 0,
+    "io_uring_engram_on": false,
+    "l2pf_active": true,
+    "fp8_markov_w2_active": true,
+    "mem_avail_gib": 9.415,
+    "swap_used_mib": 62.47
+  },
+  "rank1_msi": {
+    "prepared_hits": 44,
+    "prepared_built": 0,
+    "prepared_written": 0,
+    "prepared_detail": "96.0 GiB in 26019 ms",
+    "weight_load_ms": 42786,
+    "roce_up_summary": "roce, NCCL 23203, fail-fast on, roce fast on: 1 poller(s",
+    "roce_fast_active": true,
+    "roce_hcas": [
+      {
+        "hca": "rocep1s0f1",
+        "gid": 3,
+        "ip": "10.1.1.11",
+        "mtu_enum": 5
+      },
+      {
+        "hca": "roceP2p1s0f1",
+        "gid": 3,
+        "ip": "10.1.2.11",
+        "mtu_enum": 5
+      }
+    ],
+    "triton_aot_misses": 0,
+    "silent_fallbacks": 0,
+    "row_graphs_captured": 0,
+    "draft_graphs_captured": 0,
+    "io_uring_engram_on": false,
+    "l2pf_active": true,
+    "fp8_markov_w2_active": false,
+    "mem_avail_gib": 9.324,
+    "swap_used_mib": 55.07
+  },
+  "vision_sidecar_msi": {
+    "addr": "10.1.1.11:18950",
+    "model_mount": "/home/jeff/models/dsv41-tf-vision-only",
+    "preload": 0,
+    "idle_unload_s": 30,
+    "memory_limit": "6g",
+    "memory_swap_limit": "6g",
+    "listening": true
+  },
+  "boot_gates": {
+    "prepared_44_of_44_both_ranks": true,
+    "zero_triton_aot_misses": true,
+    "zero_silent_fallbacks": true,
+    "roce_fast_active_both_ranks": true,
+    "dual_hca_gid3_both_ranks": true,
+    "post_boot_mem_avail_ge_4gib_both": true
+  },
+  "all_boot_gates_passed": true
+}

@@ -1,0 +1,55 @@
+{
+  "task": "S3-4-dsml-audit",
+  "updated_utc": "2026-12-18T15:13:45Z",
+  "total_tool_call_turns": 557,
+  "total_tool_valid_turns": 527,
+  "global_tool_valid_pct": 94.614,
+  "non_truncated_tool_call_turns": 528,
+  "non_truncated_tool_valid_turns": 527,
+  "non_truncated_tool_valid_pct": 99.811,
+  "truncated_length_tool_turns": 29,
+  "server_kept_tool_calls_malformed_delta": 1,
+  "per_worker": [
+    {
+      "worker_id": 0,
+      "track": "A_typing",
+      "tool_call_turns_total": 137,
+      "tool_call_valid_total": 136,
+      "non_truncated_tool_turns": 137,
+      "non_truncated_tool_valid": 136,
+      "truncated_length_tool_turns": 0,
+      "non_truncated_valid_pct": 99.27
+    },
+    {
+      "worker_id": 1,
+      "track": "B_etl",
+      "tool_call_turns_total": 34,
+      "tool_call_valid_total": 14,
+      "non_truncated_tool_turns": 14,
+      "non_truncated_tool_valid": 14,
+      "truncated_length_tool_turns": 20,
+      "non_truncated_valid_pct": 100.0
+    },
+    {
+      "worker_id": 2,
+      "track": "C_doc_pdf",
+      "tool_call_turns_total": 169,
+      "tool_call_valid_total": 160,
+      "non_truncated_tool_turns": 160,
+      "non_truncated_tool_valid": 160,
+      "truncated_length_tool_turns": 9,
+      "non_truncated_valid_pct": 100.0
+    },
+    {
+      "worker_id": 3,
+      "track": "D_ops_forensics",
+      "tool_call_turns_total": 217,
+      "tool_call_valid_total": 217,
+      "non_truncated_tool_turns": 217,
+      "non_truncated_tool_valid": 217,
+      "truncated_length_tool_turns": 0,
+      "non_truncated_valid_pct": 100.0
+    }
+  ],
+  "gate_100pct_non_truncated_passed": false
+}

@@ -1,0 +1,165 @@
+{
+  "task": "S4-4",
+  "timestamp_utc": "2026-12-17T10:15:39.646086+00:00",
+  "switcher_script": "scripts/switch_cluster_mode.sh",
+  "final_live_mode": "dsv41-tf",
+  "baseline_before_transitions": {
+    "asus": {
+      "containers": [],
+      "mem_avail_gib": 117.227,
+      "swap_used_mib": 60.793
+    },
+    "msi": {
+      "containers": [],
+      "mem_avail_gib": 117.361,
+      "swap_used_mib": 67.062
+    }
+  },
+  "transitions": [
+    {
+      "step": 1,
+      "transition": "idle -> dsv41-v3",
+      "target_mode": "dsv41-v3",
+      "elapsed_s": 99.93,
+      "health_http": 200,
+      "asus": {
+        "containers": [
+          "dsv41-surgical-v3"
+        ],
+        "mem_avail_gib": 2.961,
+        "swap_used_mib": 60.789
+      },
+      "msi": {
+        "containers": [
+          "dsv41-surgical-v3"
+        ],
+        "mem_avail_gib": 4.113,
+        "swap_used_mib": 67.035
+      },
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "dsv41-surgical-v3",
+        "finish_reason": "stop",
+        "completion_tokens": 10,
+        "e2e_ms": 1536.5,
+        "preview": "OK"
+      },
+      "passed": true
+    },
+    {
+      "step": 2,
+      "transition": "dsv41-v3 -> dsv41-tf",
+      "target_mode": "dsv41-tf",
+      "elapsed_s": 85.26,
+      "health_http": 200,
+      "models_http": 200,
+      "asus": {
+        "containers": [
+          "dsv41-tf"
+        ],
+        "mem_avail_gib": 9.341,
+        "swap_used_mib": 60.781
+      },
+      "msi": {
+        "containers": [
+          "dsv41-tf",
+          "dsv41-tf-vision"
+        ],
+        "mem_avail_gib": 9.281,
+        "swap_used_mib": 66.883
+      },
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "DeepSeek-V4.1-Flash-1214",
+        "finish_reason": "stop",
+        "completion_tokens": 10,
+        "e2e_ms": 923.0,
+        "preview": "OK"
+      },
+      "passed": true
+    },
+    {
+      "step": 3,
+      "transition": "dsv41-tf -> qwen4",
+      "target_mode": "qwen4",
+      "elapsed_s": 61.84,
+      "health_http": 200,
+      "asus": {
+        "containers": [
+          "qwen4-35b-fp8"
+        ],
+        "mem_avail_gib": 23.413,
+        "swap_used_mib": 60.773
+      },
+      "msi": {
+        "containers": [],
+        "mem_avail_gib": 117.347,
+        "swap_used_mib": 66.742
+      },
+      "msi_zero_containers": true,
+      "msi_mem_ge_114_gib": true,
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "aj-local",
+        "finish_reason": "stop",
+        "completion_tokens": 16,
+        "e2e_ms": 8620.8,
+        "preview": "OK"
+      },
+      "passed": true
+    },
+    {
+      "step": 4,
+      "transition": "qwen4 -> dsv41-tf",
+      "target_mode": "dsv41-tf",
+      "elapsed_s": 69.14,
+      "health_http": 200,
+      "models_http": 200,
+      "asus": {
+        "containers": [
+          "dsv41-tf"
+        ],
+        "mem_avail_gib": 8.816,
+        "swap_used_mib": 60.77
+      },
+      "msi": {
+        "containers": [
+          "dsv41-tf",
+          "dsv41-tf-vision"
+        ],
+        "mem_avail_gib": 8.897,
+        "swap_used_mib": 66.555
+      },
+      "chat_smoke": {
+        "ok": true,
+        "model_returned": "DeepSeek-V4.1-Flash-1214",
+        "finish_reason": "stop",
+        "completion_tokens": 10,
+        "e2e_ms": 917.1,
+        "preview": "OK"
+      },
+      "parallel_dsml_smoke": {
+        "ok": true,
+        "tool_call_count": 2,
+        "valid_json_all": true,
+        "cities": [
+          "Tokyo",
+          "Zurich"
+        ],
+        "finish_reason": "tool_calls",
+        "e2e_ms": 1924.3
+      },
+      "passed": true
+    }
+  ],
+  "swap_drift_summary": {
+    "asus_start_mib": 60.793,
+    "asus_max_mib": 60.793,
+    "asus_growth_mib": 0.0,
+    "msi_start_mib": 67.062,
+    "msi_max_mib": 67.062,
+    "msi_growth_mib": 0.0,
+    "zero_progressive_swap_drift": true
+  },
+  "all_gates_passed": true
+}

@@ -1,0 +1,341 @@
+From 3f1ff9fe8537145e2cf54cbc3f4f0abf241476c2 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Fri, 18 Dec 2026 08:02:04 +0800
+Subject: [PATCH] surgical 0103: Experiment E accept-log features, 4-weight
+ FeatHead, and greedy margin cal (V3-3)
+
+---
+ .../families/deepseek_v41/draft/acclog.zig    |  10 +-
+ zig/src/families/deepseek_v41/draft/depth.zig | 115 +++++++++++++++---
+ .../families/deepseek_v41/draft/policy.zig    |  11 +-
+ .../families/deepseek_v41/surgical_test.zig   |  27 ++++
+ zig/src/platform/environment_dsv41_rules.zig  |   2 +
+ 5 files changed, 142 insertions(+), 23 deletions(-)
+
+diff --git a/zig/src/families/deepseek_v41/draft/acclog.zig b/zig/src/families/deepseek_v41/draft/acclog.zig
+index 8b31ffaf..73559f3d 100644
+--- a/zig/src/families/deepseek_v41/draft/acclog.zig
++++ b/zig/src/families/deepseek_v41/draft/acclog.zig
+@@ -33,7 +33,7 @@ fn put(s: []const u8) void {
+     }
+ }
+ 
+-pub const Ask = struct { slot: u32, start: u64, most: usize, k: usize, conf: []const f64, q: []const f64 };
++pub const Ask = struct { slot: u32, start: u64, most: usize, k: usize, conf: []const f64, q: []const f64, margin: []const f64 = &.{}, p1: []const f64 = &.{} };
+ 
+ pub fn choose(windows: usize, rows: u64, others: u64, asks: []const Ask) void {
+     if (!on()) return;
+@@ -45,6 +45,14 @@ pub fn choose(windows: usize, rows: u64, others: u64, asks: []const Ask) void {
+         for (a.conf, 0..) |v, j| w.print("{s}{d:.5}", .{ if (j > 0) "," else "", v }) catch return;
+         w.writeAll("],\"q\":[") catch return;
+         for (a.q, 0..) |v, j| w.print("{s}{d:.5}", .{ if (j > 0) "," else "", v }) catch return;
++        if (a.margin.len > 0) {
++            w.writeAll("],\"margin\":[") catch return;
++            for (a.margin, 0..) |v, j| w.print("{s}{d:.5}", .{ if (j > 0) "," else "", v }) catch return;
++        }
++        if (a.p1.len > 0) {
++            w.writeAll("],\"p1\":[") catch return;
++            for (a.p1, 0..) |v, j| w.print("{s}{d:.5}", .{ if (j > 0) "," else "", v }) catch return;
++        }
+         w.writeAll("]}") catch return;
+     }
+     w.writeAll("]}\n") catch return;
+diff --git a/zig/src/families/deepseek_v41/draft/depth.zig b/zig/src/families/deepseek_v41/draft/depth.zig
+index 31b518f4..b7788cf9 100644
+--- a/zig/src/families/deepseek_v41/draft/depth.zig
++++ b/zig/src/families/deepseek_v41/draft/depth.zig
+@@ -132,12 +132,71 @@ pub const Slot = struct {
+ 
+ const Acc = struct { slot: u32, tokens: f64, rows: u64, drafted: bool, draft_wide: bool = false, draft_width: u32 = 0, sampled: bool = false };
+ 
++/// Experiment E (V3-3): 4-weight fitted logistic draft-depth head per position:
++/// p_i = sigmoid(w0 + w1*logit(c_i) + w2*margin_i + w3*logit(p1_i)).
++pub const FeatHead = struct {
++    w: [5][4]f64 = @splat(@splat(0.0)),
++    rows: usize = 0,
++
++    pub fn parseText(text: []const u8) !FeatHead {
++        var fh: FeatHead = .{};
++        var lines = std.mem.splitScalar(u8, text, '\n');
++        while (lines.next()) |raw| {
++            const line = std.mem.trim(u8, raw, " \t\r");
++            if (line.len == 0 or line[0] == '#') continue;
++            if (fh.rows >= fh.w.len) break;
++            var it = std.mem.tokenizeAny(u8, line, " \t,");
++            for (0..4) |c| {
++                const tok = it.next() orelse return error.InvalidFeatHead;
++                const val = std.fmt.parseFloat(f64, tok) catch return error.InvalidFeatHead;
++                if (!std.math.isFinite(val)) return error.InvalidFeatHead;
++                fh.w[fh.rows][c] = val;
++            }
++            fh.rows += 1;
++        }
++        if (fh.rows == 0) return error.InvalidFeatHead;
++        return fh;
++    }
++
++    pub fn loadFromEnv() !?FeatHead {
++        const path = @import("sys").environment.Process.get(.{}, "TF_DSV41_CONF_FEAT") orelse return null;
++        if (path.len == 0) return null;
++        const fd = std.c.open(path.ptr, .{ .ACCMODE = .RDONLY }, @as(std.c.mode_t, 0));
++        if (fd < 0) return error.FeatHeadNotFound;
++        defer _ = std.c.close(fd);
++        var buf: [4096]u8 = undefined;
++        var total: usize = 0;
++        while (total < buf.len) {
++            const n = std.c.read(fd, buf[total..].ptr, buf.len - total);
++            if (n <= 0) break;
++            total += @intCast(n);
++        }
++        const fh = try parseText(buf[0..total]);
++        std.log.scoped(.dsv41).info("dsv41 conf_feat: loaded {d}-position 4-weight depth head from {s}", .{ fh.rows, path });
++        return fh;
++    }
++
++    pub fn prob(fh: FeatHead, j: usize, c: f64, margin: f64, p1: f64) f64 {
++        const eps: f64 = 1e-6;
++        const cc = @min(@max(c, eps), 1.0 - eps);
++        const pp = @min(@max(p1, eps), 1.0 - eps);
++        const row = fh.w[@min(j, fh.rows - 1)];
++        const zc = @log(cc) - @log(1.0 - cc);
++        const zp1 = @log(pp) - @log(1.0 - pp);
++        const u = row[0] + row[1] * zc + row[2] * margin + row[3] * zp1;
++        const q = 1.0 / (1.0 + @exp(-u));
++        return @min(@max(q, 0.0), calib.q_max);
++    }
++};
++
+ pub const Depth = struct {
+     gpa: Allocator,
+     set: Settings,
+     costs: Costs,
+     cal: calib.Calibration,
+     sampled_cal: ?calib.Calibration = null, // active when set.sampled_cal is true (T>0 streams)
++    feat_head: ?FeatHead = null, // TF_DSV41_CONF_FEAT: optional 4-weight fitted greedy depth model (Experiment E)
++    greedy_margin_cal: bool = false, // TF_DSV41_GREEDY_MARGIN_CAL: apply 4-bin margin calibration on greedy T=0
+     stats: calib.Stats,
+     slots: std.ArrayList(?Slot) = .empty,
+     acc: std.ArrayList(Acc) = .empty, // the open round's commits, in commit order
+@@ -170,7 +229,23 @@ pub const Depth = struct {
+         errdefer cal.deinit(gpa);
+         var sampled_cal: ?calib.Calibration = if (set.sampled_cal) try calib.Calibration.init(gpa, block) else null;
+         errdefer if (sampled_cal) |*sc| sc.deinit(gpa);
+-        return .{ .gpa = gpa, .set = set, .costs = try costs.clone(gpa), .cal = cal, .sampled_cal = sampled_cal, .stats = .{ .positions = block } };
++        const feat_head = try FeatHead.loadFromEnv();
++        const greedy_margin_cal = @import("sys").environment.read(bool, "TF_DSV41_GREEDY_MARGIN_CAL", false) catch false;
++        return .{ .gpa = gpa, .set = set, .costs = try costs.clone(gpa), .cal = cal, .sampled_cal = sampled_cal, .feat_head = feat_head, .greedy_margin_cal = greedy_margin_cal, .stats = .{ .positions = block } };
++    }
++
++    pub fn predQ(d: *const Depth, j: usize, p: f64, margin: f64, p1: f64, is_sampled: bool) f64 {
++        if (!is_sampled) {
++            if (d.feat_head) |fh| {
++                if (std.math.isFinite(margin) and margin >= 0.0 and std.math.isFinite(p1) and p1 > 0.0) {
++                    return fh.prob(j, p, margin, p1);
++                }
++            }
++            const cal = d.calForConst(false);
++            const m: f64 = if (d.greedy_margin_cal) margin else -1.0;
++            return cal.qWithMargin(j, p, m);
++        }
++        return d.calForConst(true).qWithMargin(j, p, margin);
+     }
+ 
+     pub fn deinit(d: *Depth) void {
+@@ -232,6 +307,10 @@ pub const Depth = struct {
+     }
+ 
+     pub fn chooseForTokens(d: *Depth, slot: u32, conf: []const f64, margins: []const f64, tokens: []const u32, most: usize, alone: bool, first: ?u32, is_sampled: bool) !usize {
++        return d.chooseForTokensFeatures(slot, conf, margins, &.{}, tokens, most, alone, first, is_sampled);
++    }
++
++    pub fn chooseForTokensFeatures(d: *Depth, slot: u32, conf: []const f64, margins: []const f64, p1s: []const f64, tokens: []const u32, most: usize, alone: bool, first: ?u32, is_sampled: bool) !usize {
+         const top = @min(@min(most, conf.len), d.set.cap);
+         const st = try d.state(slot);
+         st.first = null;
+@@ -244,12 +323,13 @@ pub const Depth = struct {
+             return 0;
+         }
+         var k = top;
++        const use_m = is_sampled or d.greedy_margin_cal;
+         if (d.set.mode == .cost) {
+-            const cal = d.calForConst(is_sampled);
+             var qs: [slot_rows]f64 = undefined;
+             for (conf[0..top], qs[0..top], 0..) |p, *q, j| {
+-                const m: f64 = if (is_sampled and j < margins.len) margins[j] else -1.0;
+-                q.* = cal.qWithMargin(j, p, m);
++                const m: f64 = if (j < margins.len) margins[j] else -1.0;
++                const p1: f64 = if (j < p1s.len) p1s[j] else 0.0;
++                q.* = d.predQ(j, p, m, p1, is_sampled);
+             }
+             st.noteQs(qs[0..top]);
+             const lo = d.least(alone, first);
+@@ -267,11 +347,11 @@ pub const Depth = struct {
+             if (k < top) {
+                 const next_tok: ?u32 = if (k < tokens.len) tokens[k] else if (k == 0) first else null;
+                 if (next_tok) |tok| {
+-                    st.first = .{ .pos = k, .token = tok, .p = conf[k], .m = if (is_sampled and k < margins.len) margins[k] else -1.0 };
++                    st.first = .{ .pos = k, .token = tok, .p = conf[k], .m = if (use_m and k < margins.len) margins[k] else -1.0 };
+                 }
+             }
+         }
+-        st.useWithMargin(conf[0..k], if (is_sampled) margins else &.{});
++        st.useWithMargin(conf[0..k], if (use_m) margins else &.{});
+         st.drafted = true;
+         st.draft_width = if (d.last_round_width > 0) d.last_round_width else @intCast(@min(conf.len, 5));
+         st.draft_wide = (d.set.narrow_width == 0 or st.draft_width > d.set.narrow_width);
+@@ -563,7 +643,7 @@ pub const Depth = struct {
+         return st.rounds.sums().tokens / @as(f64, @floatFromInt(st.rounds.len));
+     }
+ 
+-    pub const Ask = struct { slot: u32, conf: []const f64, margin: []const f64 = &.{}, tokens: []const u32 = &.{}, most: usize, first: ?u32 = null, position: u64 = std.math.maxInt(u64), sampled: bool = false };
++    pub const Ask = struct { slot: u32, conf: []const f64, margin: []const f64 = &.{}, p1: []const f64 = &.{}, tokens: []const u32 = &.{}, most: usize, first: ?u32 = null, position: u64 = std.math.maxInt(u64), sampled: bool = false };
+ 
+     fn eligible(d: *Depth, a: Ask) !bool {
+         const st = try d.state(a.slot);
+@@ -612,10 +692,10 @@ pub const Depth = struct {
+             const top_available = @min(@min(@min(a.most, a.conf.len), d.set.cap), slot_rows - 1);
+             const active = try d.expandable(a, k);
+             const top = if (active) top_available else k;
+-            const cal = d.calForConst(a.sampled);
+             for (a.conf[0..top], q[0..top], 0..) |p, *out, j| {
+-                const m: f64 = if (a.sampled and j < a.margin.len) a.margin[j] else -1.0;
+-                out.* = cal.qWithMargin(j, p, m);
++                const m: f64 = if (j < a.margin.len) a.margin[j] else -1.0;
++                const p1: f64 = if (j < a.p1.len) a.p1[j] else 0.0;
++                out.* = d.predQ(j, p, m, p1, a.sampled);
+             }
+             s.* = .{ .qs = q[0..top], .least = k, .top = top };
+         }
+@@ -627,7 +707,7 @@ pub const Depth = struct {
+         if (added == 0) return;
+         d.expanded_rounds += 1;
+         d.expanded_rows += added;
+-        for (asks, ks) |a, k| (try d.state(a.slot)).useWithMargin(a.conf[0..k], if (a.sampled) a.margin else &.{});
++        for (asks, ks) |a, k| (try d.state(a.slot)).useWithMargin(a.conf[0..k], if (a.sampled or d.greedy_margin_cal) a.margin else &.{});
+     }
+ 
+     /// Every DSpark slot's k of one round, together; `others`: rows of the round's other windows. Writes `ks`.
+@@ -635,7 +715,7 @@ pub const Depth = struct {
+         d.close();
+         const alone = (alone_in orelse (asks.len == 1 and other_windows == 0)) and asks.len == 1 and other_windows == 0;
+         if (d.set.joint == 0 or d.set.mode == .static or alone or asks.len + other_windows <= 1) {
+-            for (asks, ks) |a, *k| k.* = try d.chooseForTokens(a.slot, a.conf, a.margin, a.tokens, a.most, alone, a.first, a.sampled);
++            for (asks, ks) |a, *k| k.* = try d.chooseForTokensFeatures(a.slot, a.conf, a.margin, a.p1, a.tokens, a.most, alone, a.first, a.sampled);
+             // Exact-row single windows have no paid padding to spend.
+             return;
+         }
+@@ -655,10 +735,10 @@ pub const Depth = struct {
+             st.ms = null;
+             st.sampled = a.sampled;
+             any_sampled = any_sampled or a.sampled;
+-            const cal = d.calForConst(a.sampled);
+             for (a.conf[0..t.*], qb[0..t.*], 0..) |p, *q, j| {
+-                const m: f64 = if (a.sampled and j < a.margin.len) a.margin[j] else -1.0;
+-                q.* = cal.qWithMargin(j, p, m);
++                const m: f64 = if (j < a.margin.len) a.margin[j] else -1.0;
++                const p1: f64 = if (j < a.p1.len) a.p1[j] else 0.0;
++                q.* = d.predQ(j, p, m, p1, a.sampled);
+             }
+             st.noteQs(qb[0..t.*]);
+             st.q1 = if (t.* > 0) qb[0] else null;
+@@ -681,14 +761,15 @@ pub const Depth = struct {
+         var zero: u64 = 0;
+         for (asks, ks, tops) |a, k, t| {
+             const st = try d.state(a.slot);
+-            st.useWithMargin(a.conf[0..k], if (a.sampled) a.margin else &.{});
++            const use_m = a.sampled or d.greedy_margin_cal;
++            st.useWithMargin(a.conf[0..k], if (use_m) a.margin else &.{});
+             st.drafted = t > 0;
+             st.draft_width = if (d.last_round_width > 0) d.last_round_width else @intCast(@min(a.conf.len, 5));
+             st.draft_wide = (d.set.narrow_width == 0 or st.draft_width > d.set.narrow_width);
+             if (k < t) {
+                 const next_tok: ?u32 = if (k < a.tokens.len) a.tokens[k] else if (k == 0) a.first else null;
+                 if (next_tok) |tok| {
+-                    st.first = .{ .pos = k, .token = tok, .p = a.conf[k], .m = if (a.sampled and k < a.margin.len) a.margin[k] else -1.0 };
++                    st.first = .{ .pos = k, .token = tok, .p = a.conf[k], .m = if (use_m and k < a.margin.len) a.margin[k] else -1.0 };
+                 }
+             }
+             if (k == 0 and t > 0) {
+diff --git a/zig/src/families/deepseek_v41/draft/policy.zig b/zig/src/families/deepseek_v41/draft/policy.zig
+index 5e4f3ab2..4c1b81ec 100644
+--- a/zig/src/families/deepseek_v41/draft/policy.zig
++++ b/zig/src/families/deepseek_v41/draft/policy.zig
+@@ -66,12 +66,12 @@ pub const Policy = struct {
+             const main = @min(s.n, w.rows - 1);
+             const q = try arena.alloc(f64, main);
+             const is_sampled = streamSampled(w.stream.sampling);
+-            const cal = p.depth.calForConst(is_sampled);
+             for (s.conf[0..main], q, 0..) |c, *v, j| {
+-                const m: f64 = if (is_sampled and j < s.margin.len) s.margin[j] else -1.0;
+-                v.* = cal.qWithMargin(j, c, m);
++                const m: f64 = if (j < s.margin.len) s.margin[j] else -1.0;
++                const p1: f64 = if (j < s.p1.len) s.p1[j] else 0.0;
++                v.* = p.depth.predQ(j, c, m, p1, is_sampled);
+             }
+-            try la.append(arena, .{ .slot = s.slot, .start = s.start, .most = main, .k = k, .conf = s.conf[0..main], .q = q });
++            try la.append(arena, .{ .slot = s.slot, .start = s.start, .most = main, .k = k, .conf = s.conf[0..main], .q = q, .margin = s.margin[0..main], .p1 = s.p1[0..main] });
+         }
+         acclog.choose(windows.len, total, others, la.items);
+     }
+@@ -93,8 +93,9 @@ pub const Policy = struct {
+             const main = @min(st.?.n, w.rows - 1);
+             const conf = try arena.dupe(f64, st.?.conf[0..main]);
+             const margin = try arena.dupe(f64, st.?.margin[0..main]);
++            const p1 = try arena.dupe(f64, st.?.p1[0..main]);
+             const toks = try arena.dupe(u32, st.?.held[0..main]);
+-            try asks.append(arena, .{ .slot = st.?.slot, .conf = conf, .margin = margin, .tokens = toks, .most = main, .first = st.?.held[0], .position = st.?.start, .sampled = streamSampled(w.stream.sampling) });
++            try asks.append(arena, .{ .slot = st.?.slot, .conf = conf, .margin = margin, .p1 = p1, .tokens = toks, .most = main, .first = st.?.held[0], .position = st.?.start, .sampled = streamSampled(w.stream.sampling) });
+             try at.append(arena, i);
+         }
+         if ((p.depth.set.plain_streams > 0 and windows.len >= p.depth.set.plain_streams) or p.depth.shouldBypass(windows.len)) {
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 430ce58b..6731cd92 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -409,3 +409,30 @@ test "surgical 0101: ds_int4_head emits tf_dsv41_rel_v1.ds_int4_head and skips h
+         try testing.expect(!saw_head_pf);
+     }
+ }
++
++test "surgical 0103: Experiment E FeatHead parses 5x4 weights and matches logistic formula" {
++    const depth = @import("draft/depth.zig");
++    const costs = @import("draft/costs.zig");
++    const txt =
++        \\# pos0..pos4: w0 w1 w2 w3
++        \\0.10 0.80 0.25 0.30
++        \\-0.20 0.70 0.20 0.25
++        \\-0.40 0.65 0.15 0.20
++    ;
++    const fh = try depth.FeatHead.parseText(txt);
++    try testing.expectEqual(@as(usize, 3), fh.rows);
++    const got = fh.prob(0, 0.75, 1.5, 0.60);
++    const zc = @log(0.75) - @log(0.25);
++    const zp1 = @log(0.60) - @log(0.40);
++    const want = 1.0 / (1.0 + @exp(-(0.10 + 0.80 * zc + 0.25 * 1.5 + 0.30 * zp1)));
++    try testing.expectApproxEqAbs(want, got, 1e-12);
++
++    var c = try costs.defaults(testing.allocator, 16);
++    defer c.deinit(testing.allocator);
++    var d = try depth.Depth.init(testing.allocator, c, 5, .{});
++    defer d.deinit();
++    d.feat_head = fh;
++    try testing.expectApproxEqAbs(want, d.predQ(0, 0.75, 1.5, 0.60, false), 1e-12);
++    // Missing features fall back cleanly to calibrated conf head
++    try testing.expectApproxEqAbs(d.calForConst(false).q(0, 0.75), d.predQ(0, 0.75, -1.0, 0.0, false), 1e-12);
++}
+diff --git a/zig/src/platform/environment_dsv41_rules.zig b/zig/src/platform/environment_dsv41_rules.zig
+index ae483cc7..dc3bab27 100644
+--- a/zig/src/platform/environment_dsv41_rules.zig
++++ b/zig/src/platform/environment_dsv41_rules.zig
+@@ -55,6 +55,8 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_DSV41_DRAFT_ATTN_SPLIT_ROWS", .scope = .dsv41, .kind = .u32, .min = 1, .max = 16, .forms = "a whole row count from 1 to 16" },
+     .{ .name = "TF_DSV41_DRAFT_CHAIN_CUDA", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+     .{ .name = "TF_DSV41_MARGIN_CAL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
++    .{ .name = "TF_DSV41_GREEDY_MARGIN_CAL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (apply 4-bin margin calibration on greedy T=0; default 0)" },
++    .{ .name = "TF_DSV41_CONF_FEAT", .scope = .dsv41, .kind = .path, .forms = "path to 5x4 fitted logistic draft-depth weights (Experiment E)" },
+     .{ .name = "TF_DSV41_ADAPT_BYPASS", .scope = .dsv41, .kind = .u32, .min = 0, .max = 16, .forms = "0 (off) or min active streams (2..16) for adaptive pre-draft bypass" },
+     .{ .name = "TF_DSV41_DIAG", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+     .{ .name = "TF_DSV41_OWN_PREFILL", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+-- 
+2.56.1
+

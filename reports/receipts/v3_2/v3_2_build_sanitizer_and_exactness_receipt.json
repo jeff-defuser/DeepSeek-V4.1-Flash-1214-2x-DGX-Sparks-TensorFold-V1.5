@@ -1,0 +1,193 @@
+{
+  "milestone": "V3-2",
+  "generated_at": "2026-12-18T00:54:39+0800",
+  "image": {
+    "tag": "dsv41-tf-surgical:v3-2",
+    "sha256_msi": "sha256:2b0c9793c12b5b80ac711eb0173b7fadb477625d79c46eb2b794c2042ca26dec",
+    "sha256_asus": "sha256:2b0c9793c12b5b80ac711eb0173b7fadb477625d79c46eb2b794c2042ca26dec",
+    "cx7_sync_verified": true,
+    "rollback_tags_preserved": {
+      "dsv41-tf-surgical:golden": "1d1da3463a67",
+      "dsv41-tf-surgical:v3-1": "662bafa54bc4"
+    },
+    "zig_unit_tests_passed": [
+      "test-dsv41-surgical (including 0099, 0100, 0101)",
+      "test-dsv41-shared",
+      "test-dsv41-sm-host",
+      "test-dsv41-token-map",
+      "test-dsv41-state"
+    ],
+    "prepared_cache_reuse": {
+      "asus_rank0": "44 read (96.0 GiB in 25503 ms), 0 built, 0 written",
+      "msi_rank1": "44 read (96.0 GiB in 26135 ms), 0 built, 0 written"
+    }
+  },
+  "patches": [
+    "patches-surgical/0099-dspark-svd-drafter-head.patch (evaluated; retired by acceptance kill-gate, disabled by default)",
+    "patches-surgical/0100-cert-int8-target-lm-head.patch (V3-2C CertHead, enabled via TF_DSV41_CERT_HEAD=1)",
+    "patches-surgical/0101-dspark-int4-drafter-head.patch (V3-2A-INT4 Group-32 INT4 drafter head, enabled via TF_DSV41_DSPARK_INT4_HEAD=1)"
+  ],
+  "ptxas_sm_121a_zero_spill": {
+    "v3_2a_svd_kernels_5": {
+      "stack_bytes": 0,
+      "spill_stores": 0,
+      "spill_loads": 0
+    },
+    "v3_2a_int4_kernels": {
+      "tf_dsv41_rel_ds_int4_build": {
+        "regs": 48,
+        "stack_bytes": 0,
+        "spill_stores": 0,
+        "spill_loads": 0
+      },
+      "tf_dsv41_rel_ds_int4_head": {
+        "regs": 56,
+        "smem_bytes": 34816,
+        "stack_bytes": 0,
+        "spill_stores": 0,
+        "spill_loads": 0
+      }
+    },
+    "v3_2c_cert_kernels_7": {
+      "tf_dsv41_rel_cert_screen": {
+        "regs": 70,
+        "smem_bytes": 49152,
+        "stack_bytes": 0,
+        "spill_stores": 0,
+        "spill_loads": 0
+      },
+      "all_7_kernels_zero_stack_and_spill": true
+    }
+  },
+  "compute_sanitizer": {
+    "v3_2a_svd": {
+      "memcheck_errors": 0,
+      "racecheck_hazards": 0,
+      "synccheck_errors": 0
+    },
+    "v3_2a_int4": {
+      "memcheck_errors": 0,
+      "racecheck_hazards": 0,
+      "synccheck_errors": 0
+    },
+    "v3_2c_cert": {
+      "memcheck_errors": 0,
+      "racecheck_hazards": 0,
+      "synccheck_errors": 0
+    }
+  },
+  "standalone_sm121a_verification": {
+    "v3_2a_svd_rank256": {
+      "head_frob_energy_retained_pct": {
+        "rank0": 17.4,
+        "rank1": 18.73
+      },
+      "microbench_ms": {
+        "M3_bf16": 2.969,
+        "M3_svd": 0.241,
+        "M5_bf16": 2.925,
+        "M5_svd": 0.287
+      },
+      "verdict": "FAIL_ACCEPTANCE_KILL_GATE"
+    },
+    "v3_2a_int4_group32": {
+      "boot_build_ms": 6.95,
+      "extra_memory_mib_per_rank": 177.54,
+      "head_frob_energy_retained_pct": 99.045,
+      "accuracy_real_head_w": {
+        "spiked_16": {
+          "top1_pct": 100.0,
+          "top5_pct": 100.0,
+          "cos": 0.99815
+        },
+        "near_tie_16": {
+          "top1_pct": 100.0,
+          "top5_pct": 100.0,
+          "cos": 0.99752
+        },
+        "isotropic_16": {
+          "top1_pct": 56.2,
+          "top5_pct": 100.0,
+          "cos": 0.99527
+        }
+      },
+      "microbench_ms": {
+        "M1": {
+          "bf16": 2.972,
+          "int4": 0.893,
+          "saved": 2.079,
+          "pct": -70.0
+        },
+        "M3": {
+          "bf16": 2.997,
+          "int4": 0.9,
+          "saved": 2.097,
+          "pct": -70.0
+        },
+        "M5": {
+          "bf16": 2.991,
+          "int4": 0.903,
+          "saved": 2.089,
+          "pct": -69.8
+        },
+        "M6": {
+          "bf16": 2.987,
+          "int4": 0.897,
+          "saved": 2.09,
+          "pct": -70.0
+        },
+        "M16": {
+          "bf16": 3.042,
+          "int4": 0.929,
+          "saved": 2.113,
+          "pct": -69.5
+        }
+      },
+      "verdict": "PASS"
+    },
+    "v3_2c_cert_head": {
+      "boot_build_ms": 20.17,
+      "extra_memory_mib_per_rank": 320.59,
+      "exactness_10296_positions": {
+        "argmax_diffs": 0,
+        "bit_exact_ulp_diffs": 0,
+        "fallbacks": 0,
+        "surv_union": {
+          "mean": 25.2,
+          "p50": 16,
+          "p95": 137,
+          "p99": 281,
+          "max": 326
+        }
+      },
+      "nan_fail_closed_n_surv": 64640,
+      "microbench_ms": {
+        "M1": {
+          "bf16": 2.922,
+          "cert": 1.569,
+          "saved": 1.353,
+          "pct": -46.3
+        },
+        "M4": {
+          "bf16": 2.933,
+          "cert": 1.575,
+          "saved": 1.358,
+          "pct": -46.3
+        },
+        "M6": {
+          "bf16": 2.941,
+          "cert": 1.589,
+          "saved": 1.352,
+          "pct": -46.0
+        },
+        "M16": {
+          "bf16": 2.964,
+          "cert": 1.647,
+          "saved": 1.317,
+          "pct": -44.4
+        }
+      },
+      "verdict": "PASS"
+    }
+  }
+}

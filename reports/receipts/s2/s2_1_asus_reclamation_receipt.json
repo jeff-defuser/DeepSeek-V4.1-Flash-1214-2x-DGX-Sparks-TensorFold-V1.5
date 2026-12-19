@@ -1,0 +1,816 @@
+{
+  "task": "S2-1",
+  "timestamp_utc": "2026-12-17T04:41:54.945662+00:00",
+  "host": "asus (gx10-3896)",
+  "nas_backup_verified_on_msi": {
+    "path": "/mnt/llamas/DeepSeek-V4.1-Flash-1214/packs/stage-a-rank0",
+    "bytes": 213773000914
+  },
+  "removed_targets": [
+    "/home/jeff/models/dsv41-stage-a-rank0",
+    "dsv41-surgical-v3:m5",
+    "dsv41-surgical-v3:m6"
+  ],
+  "pre_df_avail_bytes": 413687746560,
+  "pre_df_avail_gib": 385.28,
+  "post_df_avail_bytes": 520438779904,
+  "post_df_avail_gib": 484.7,
+  "reclaimed_bytes": 106751033344,
+  "reclaimed_gib": 99.42,
+  "golden_images_verified": {
+    "dsv41-surgical-v3:golden": "sha256:145bf6f5bcb4e3b652e0109f66af4aca84086686d23d7bea6a41142327b675c3",
+    "qwen4-surgical-v2.31:golden": "sha256:6bb96cfe6be0c244e2b6b5c93a8ee8388994d1c38fd9b3bd767ecfa3837b595e"
+  },
+  "stage_b_integrity": {
+    "file_count": 60,
+    "total_bytes": 205479647428,
+    "exact_path_size_inode_match": true,
+    "nlink_transitions_from_hardlinked_shared_files": 12,
+    "nlink_sample": [
+      {
+        "rel": "engram/engram_layer14_rank0.scales.bin",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "engram/engram_layer14_rank0.weights.bin",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "engram/engram_layer1_rank0.scales.bin",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "engram/engram_layer1_rank0.weights.bin",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "engram/engram_tp2_manifest.json",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "engram_proj.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00001-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00002-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00043-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00044-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00045-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      },
+      {
+        "rel": "model-00046-of-00046.safetensors",
+        "pre_nlink": 2,
+        "post_nlink": 1
+      }
+    ]
+  },
+  "pre_stage_b_manifest": [
+    {
+      "rel": "LICENSE",
+      "size": 1084,
+      "ino": 11044074,
+      "nlink": 1
+    },
+    {
+      "rel": "config.json",
+      "size": 175222,
+      "ino": 11044042,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/README.md",
+      "size": 12901,
+      "ino": 11411309,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/encoding.py",
+      "size": 43858,
+      "ino": 11411308,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/test_encoding.py",
+      "size": 24139,
+      "ino": 11411307,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_layer14_rank0.scales.bin",
+      "size": 1536057344,
+      "ino": 11296060,
+      "nlink": 2
+    },
+    {
+      "rel": "engram/engram_layer14_rank0.weights.bin",
+      "size": 49153798144,
+      "ino": 11296057,
+      "nlink": 2
+    },
+    {
+      "rel": "engram/engram_layer1_rank0.scales.bin",
+      "size": 1536016384,
+      "ino": 11296059,
+      "nlink": 2
+    },
+    {
+      "rel": "engram/engram_layer1_rank0.weights.bin",
+      "size": 49152446464,
+      "ino": 11296061,
+      "nlink": 2
+    },
+    {
+      "rel": "engram/engram_tp2_manifest.json",
+      "size": 4642,
+      "ino": 11296058,
+      "nlink": 2
+    },
+    {
+      "rel": "engram_proj.safetensors",
+      "size": 157609984,
+      "ino": 11296071,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00001-of-00046.safetensors",
+      "size": 74637312,
+      "ino": 11296035,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00002-of-00046.safetensors",
+      "size": 661954560,
+      "ino": 11296063,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00003-of-00046.safetensors",
+      "size": 2512216064,
+      "ino": 11044061,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00004-of-00046.safetensors",
+      "size": 2503221248,
+      "ino": 11044050,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00005-of-00046.safetensors",
+      "size": 2502725632,
+      "ino": 11044073,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00006-of-00046.safetensors",
+      "size": 2454474752,
+      "ino": 11044038,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00007-of-00046.safetensors",
+      "size": 2462179328,
+      "ino": 11044075,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00008-of-00046.safetensors",
+      "size": 2463260672,
+      "ino": 11044046,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00009-of-00046.safetensors",
+      "size": 2426580992,
+      "ino": 11044070,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00010-of-00046.safetensors",
+      "size": 2409340928,
+      "ino": 11044083,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00011-of-00046.safetensors",
+      "size": 2459398144,
+      "ino": 11044040,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00012-of-00046.safetensors",
+      "size": 2407964672,
+      "ino": 11044071,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00013-of-00046.safetensors",
+      "size": 2453024768,
+      "ino": 11044069,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00014-of-00046.safetensors",
+      "size": 2458750976,
+      "ino": 11044082,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00015-of-00046.safetensors",
+      "size": 2478817280,
+      "ino": 11044051,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00016-of-00046.safetensors",
+      "size": 2532896768,
+      "ino": 11044043,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00017-of-00046.safetensors",
+      "size": 2472681472,
+      "ino": 11044064,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00018-of-00046.safetensors",
+      "size": 2510004224,
+      "ino": 11044062,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00019-of-00046.safetensors",
+      "size": 2497052672,
+      "ino": 11044060,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00020-of-00046.safetensors",
+      "size": 2467598336,
+      "ino": 11044059,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00021-of-00046.safetensors",
+      "size": 2501783552,
+      "ino": 11044054,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00022-of-00046.safetensors",
+      "size": 2551955456,
+      "ino": 11044063,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00023-of-00046.safetensors",
+      "size": 2483830784,
+      "ino": 11044078,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00024-of-00046.safetensors",
+      "size": 2456539136,
+      "ino": 11044080,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00025-of-00046.safetensors",
+      "size": 2436792320,
+      "ino": 11044065,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00026-of-00046.safetensors",
+      "size": 2480021504,
+      "ino": 11044079,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00027-of-00046.safetensors",
+      "size": 2454278144,
+      "ino": 11044066,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00028-of-00046.safetensors",
+      "size": 2434199552,
+      "ino": 11044048,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00029-of-00046.safetensors",
+      "size": 2433130496,
+      "ino": 11044058,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00030-of-00046.safetensors",
+      "size": 2470879232,
+      "ino": 11044068,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00031-of-00046.safetensors",
+      "size": 2423459840,
+      "ino": 11044047,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00032-of-00046.safetensors",
+      "size": 2411319296,
+      "ino": 11044055,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00033-of-00046.safetensors",
+      "size": 2444484608,
+      "ino": 11044044,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00034-of-00046.safetensors",
+      "size": 2419171328,
+      "ino": 11044072,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00035-of-00046.safetensors",
+      "size": 2408374272,
+      "ino": 11044037,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00036-of-00046.safetensors",
+      "size": 2433613824,
+      "ino": 11044052,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00037-of-00046.safetensors",
+      "size": 2429337600,
+      "ino": 11044056,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00038-of-00046.safetensors",
+      "size": 2425147392,
+      "ino": 11044053,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00039-of-00046.safetensors",
+      "size": 2463596544,
+      "ino": 11044057,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00040-of-00046.safetensors",
+      "size": 2448175104,
+      "ino": 11044077,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00041-of-00046.safetensors",
+      "size": 2483343360,
+      "ino": 11044067,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00042-of-00046.safetensors",
+      "size": 2478919680,
+      "ino": 11044045,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00043-of-00046.safetensors",
+      "size": 661929984,
+      "ino": 11296070,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00044-of-00046.safetensors",
+      "size": 1372962816,
+      "ino": 11296082,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00045-of-00046.safetensors",
+      "size": 1294229504,
+      "ino": 11296074,
+      "nlink": 2
+    },
+    {
+      "rel": "model-00046-of-00046.safetensors",
+      "size": 1426636800,
+      "ino": 11296051,
+      "nlink": 2
+    },
+    {
+      "rel": "model.safetensors.index.json",
+      "size": 196276,
+      "ino": 11044049,
+      "nlink": 1
+    },
+    {
+      "rel": "tokenizer.json",
+      "size": 6367257,
+      "ino": 11044076,
+      "nlink": 1
+    },
+    {
+      "rel": "tokenizer_config.json",
+      "size": 801,
+      "ino": 11044081,
+      "nlink": 1
+    }
+  ],
+  "post_stage_b_manifest": [
+    {
+      "rel": "LICENSE",
+      "size": 1084,
+      "ino": 11044074,
+      "nlink": 1
+    },
+    {
+      "rel": "config.json",
+      "size": 175222,
+      "ino": 11044042,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/README.md",
+      "size": 12901,
+      "ino": 11411309,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/encoding.py",
+      "size": 43858,
+      "ino": 11411308,
+      "nlink": 1
+    },
+    {
+      "rel": "encoding/test_encoding.py",
+      "size": 24139,
+      "ino": 11411307,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_layer14_rank0.scales.bin",
+      "size": 1536057344,
+      "ino": 11296060,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_layer14_rank0.weights.bin",
+      "size": 49153798144,
+      "ino": 11296057,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_layer1_rank0.scales.bin",
+      "size": 1536016384,
+      "ino": 11296059,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_layer1_rank0.weights.bin",
+      "size": 49152446464,
+      "ino": 11296061,
+      "nlink": 1
+    },
+    {
+      "rel": "engram/engram_tp2_manifest.json",
+      "size": 4642,
+      "ino": 11296058,
+      "nlink": 1
+    },
+    {
+      "rel": "engram_proj.safetensors",
+      "size": 157609984,
+      "ino": 11296071,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00001-of-00046.safetensors",
+      "size": 74637312,
+      "ino": 11296035,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00002-of-00046.safetensors",
+      "size": 661954560,
+      "ino": 11296063,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00003-of-00046.safetensors",
+      "size": 2512216064,
+      "ino": 11044061,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00004-of-00046.safetensors",
+      "size": 2503221248,
+      "ino": 11044050,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00005-of-00046.safetensors",
+      "size": 2502725632,
+      "ino": 11044073,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00006-of-00046.safetensors",
+      "size": 2454474752,
+      "ino": 11044038,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00007-of-00046.safetensors",
+      "size": 2462179328,
+      "ino": 11044075,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00008-of-00046.safetensors",
+      "size": 2463260672,
+      "ino": 11044046,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00009-of-00046.safetensors",
+      "size": 2426580992,
+      "ino": 11044070,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00010-of-00046.safetensors",
+      "size": 2409340928,
+      "ino": 11044083,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00011-of-00046.safetensors",
+      "size": 2459398144,
+      "ino": 11044040,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00012-of-00046.safetensors",
+      "size": 2407964672,
+      "ino": 11044071,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00013-of-00046.safetensors",
+      "size": 2453024768,
+      "ino": 11044069,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00014-of-00046.safetensors",
+      "size": 2458750976,
+      "ino": 11044082,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00015-of-00046.safetensors",
+      "size": 2478817280,
+      "ino": 11044051,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00016-of-00046.safetensors",
+      "size": 2532896768,
+      "ino": 11044043,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00017-of-00046.safetensors",
+      "size": 2472681472,
+      "ino": 11044064,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00018-of-00046.safetensors",
+      "size": 2510004224,
+      "ino": 11044062,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00019-of-00046.safetensors",
+      "size": 2497052672,
+      "ino": 11044060,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00020-of-00046.safetensors",
+      "size": 2467598336,
+      "ino": 11044059,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00021-of-00046.safetensors",
+      "size": 2501783552,
+      "ino": 11044054,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00022-of-00046.safetensors",
+      "size": 2551955456,
+      "ino": 11044063,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00023-of-00046.safetensors",
+      "size": 2483830784,
+      "ino": 11044078,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00024-of-00046.safetensors",
+      "size": 2456539136,
+      "ino": 11044080,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00025-of-00046.safetensors",
+      "size": 2436792320,
+      "ino": 11044065,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00026-of-00046.safetensors",
+      "size": 2480021504,
+      "ino": 11044079,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00027-of-00046.safetensors",
+      "size": 2454278144,
+      "ino": 11044066,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00028-of-00046.safetensors",
+      "size": 2434199552,
+      "ino": 11044048,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00029-of-00046.safetensors",
+      "size": 2433130496,
+      "ino": 11044058,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00030-of-00046.safetensors",
+      "size": 2470879232,
+      "ino": 11044068,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00031-of-00046.safetensors",
+      "size": 2423459840,
+      "ino": 11044047,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00032-of-00046.safetensors",
+      "size": 2411319296,
+      "ino": 11044055,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00033-of-00046.safetensors",
+      "size": 2444484608,
+      "ino": 11044044,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00034-of-00046.safetensors",
+      "size": 2419171328,
+      "ino": 11044072,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00035-of-00046.safetensors",
+      "size": 2408374272,
+      "ino": 11044037,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00036-of-00046.safetensors",
+      "size": 2433613824,
+      "ino": 11044052,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00037-of-00046.safetensors",
+      "size": 2429337600,
+      "ino": 11044056,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00038-of-00046.safetensors",
+      "size": 2425147392,
+      "ino": 11044053,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00039-of-00046.safetensors",
+      "size": 2463596544,
+      "ino": 11044057,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00040-of-00046.safetensors",
+      "size": 2448175104,
+      "ino": 11044077,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00041-of-00046.safetensors",
+      "size": 2483343360,
+      "ino": 11044067,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00042-of-00046.safetensors",
+      "size": 2478919680,
+      "ino": 11044045,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00043-of-00046.safetensors",
+      "size": 661929984,
+      "ino": 11296070,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00044-of-00046.safetensors",
+      "size": 1372962816,
+      "ino": 11296082,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00045-of-00046.safetensors",
+      "size": 1294229504,
+      "ino": 11296074,
+      "nlink": 1
+    },
+    {
+      "rel": "model-00046-of-00046.safetensors",
+      "size": 1426636800,
+      "ino": 11296051,
+      "nlink": 1
+    },
+    {
+      "rel": "model.safetensors.index.json",
+      "size": 196276,
+      "ino": 11044049,
+      "nlink": 1
+    },
+    {
+      "rel": "tokenizer.json",
+      "size": 6367257,
+      "ino": 11044076,
+      "nlink": 1
+    },
+    {
+      "rel": "tokenizer_config.json",
+      "size": 801,
+      "ino": 11044081,
+      "nlink": 1
+    }
+  ]
+}

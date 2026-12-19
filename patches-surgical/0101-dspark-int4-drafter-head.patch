@@ -1,0 +1,560 @@
+From 7f5a87f0ef3df4543102e7ece6d6e86ad776b5d0 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Fri, 18 Dec 2026 00:10:16 +0800
+Subject: [PATCH] surgical 0101: Group-32 symmetric INT4 DSpark drafter head
+ (V3-2A-INT4)
+
+---
+ .../deepseek_v41/release_ds_int4_head.cuh     | 197 ++++++++++++++++++
+ zig/kernels/cuda/deepseek_v41/release_proj.cu |   1 +
+ zig/src/families/deepseek_v41/block.zig       |   2 +
+ zig/src/families/deepseek_v41/cuda_model.zig  |   6 +-
+ .../families/deepseek_v41/ds_int4_head.zig    |  98 +++++++++
+ zig/src/families/deepseek_v41/dspark_emit.zig |  13 +-
+ .../families/deepseek_v41/kernels_release.zig |  44 +++-
+ .../deepseek_v41/kernels_replay_release.zig   |  19 ++
+ .../families/deepseek_v41/surgical_test.zig   |  31 +++
+ zig/src/platform/environment_dsv41_rules.zig  |   1 +
+ 10 files changed, 408 insertions(+), 4 deletions(-)
+ create mode 100644 zig/kernels/cuda/deepseek_v41/release_ds_int4_head.cuh
+ create mode 100644 zig/src/families/deepseek_v41/ds_int4_head.zig
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_ds_int4_head.cuh b/zig/kernels/cuda/deepseek_v41/release_ds_int4_head.cuh
+new file mode 100644
+index 00000000..62d0ea67
+--- /dev/null
++++ b/zig/kernels/cuda/deepseek_v41/release_ds_int4_head.cuh
+@@ -0,0 +1,197 @@
++// DeepSeek-V4.1 Group-32 Symmetric INT4 DSpark Drafter LM Head (V3-2A-INT4), sm_121a, 0-spill.
++// Copyright 2026 Jeff (@jeff-defuser) and Contributors.
++// Licensed under the Apache License, Version 2.0 (see NOTICE).
++#pragma once
++
++#include <cuda_bf16.h>
++#include <cstdint>
++
++#include "release_tile.cuh"
++
++struct RelDsInt4Head {
++    const __nv_bfloat16* x;       // [m, k] BF16, row stride x_ld elements
++    long long x_ld;
++    const __nv_bfloat16* head_w;  // [v_local, k] BF16 (canonical head weights, used at build only)
++    uint8_t* w_int4;              // [v_local, k / 2] packed 2x4-bit unsigned (q + 8), q in [-7, +7]
++    __nv_bfloat16* s_int4;        // [v_local, k / 32] BF16 group-32 scale
++    float* y;                     // [m, v_local] FP32 output logits, row stride y_ld elements
++    long long y_ld;
++    int m;                        // rows (1..64+)
++    int v_local;                  // 64640
++    int k;                        // 5120 (multiple of 256)
++    int pad;
++};
++
++namespace rel_ds_int4 {
++
++static constexpr int BM = 16;
++static constexpr int BN = 64;     // 2 warps x 32 cols
++static constexpr int KS = 256;    // 256 elements = 8 groups of 32 = 16 MMA steps of k=16
++static constexpr int ST = 2;      // 2 cp.async stages -> 34,816 B smem (<= 48 KiB default, 2 CTAs/SM)
++static constexpr int A_BYTES = BM * KS * 2;          // 8192 B (4 halves of 128B per row)
++static constexpr int W_BYTES = BN * (KS / 2);        // 8192 B (128B per row, chunk_at<128>)
++static constexpr int S_BYTES = BN * (KS / 32) * 2;   // 1024 B (16B per row)
++static constexpr int STAGE_BYTES = A_BYTES + W_BYTES + S_BYTES;  // 17408 B
++static constexpr int SMEM_BYTES = ST * STAGE_BYTES;              // 34816 B
++
++__device__ __forceinline__ uint32_t u8_to_bf16x2_scaled(uint8_t packed, float sc) {
++    const float q0 = static_cast<float>(static_cast<int>(packed & 0x0Fu) - 8) * sc;
++    const float q1 = static_cast<float>(static_cast<int>(packed >> 4) - 8) * sc;
++    const __nv_bfloat162 v = __floats2bfloat162_rn(q0, q1);
++    return *reinterpret_cast<const uint32_t*>(&v);
++}
++
++}  // namespace rel_ds_int4
++
++// Boot-time Group-32 symmetric INT4 builder from canonical BF16 head_w.
++// grid=(v_local), block=(160) — 1 thread per group of 32 elements (k=5120 -> 160 groups).
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_ds_int4_build(RelDsInt4Head p) {
++    const int v = blockIdx.x;
++    if (v >= p.v_local) return;
++    const int n_groups = p.k >> 5;
++    const __nv_bfloat16* row = p.head_w + (size_t)v * p.k;
++    uint8_t* w_dst = p.w_int4 + (size_t)v * (p.k >> 1);
++    __nv_bfloat16* s_dst = p.s_int4 + (size_t)v * n_groups;
++
++    for (int g = threadIdx.x; g < n_groups; g += blockDim.x) {
++        const int base = g << 5;
++        float vals[32];
++        float amax = 0.0f;
++#pragma unroll
++        for (int i = 0; i < 32; ++i) {
++            const float val = __bfloat162float(row[base + i]);
++            vals[i] = val;
++            amax = fmaxf(amax, fabsf(val));
++        }
++        const __nv_bfloat16 sc_bf = __float2bfloat16_rn((amax > 0.0f) ? (amax / 7.0f) : 0.0f);
++        const float sc = __bfloat162float(sc_bf);
++        const float inv_sc = (sc > 0.0f) ? (1.0f / sc) : 0.0f;
++        s_dst[g] = sc_bf;
++
++        uint8_t* out_b = w_dst + (g << 4);
++#pragma unroll
++        for (int i = 0; i < 16; ++i) {
++            int q0 = __float2int_rn(fminf(7.0f, fmaxf(-7.0f, vals[2 * i] * inv_sc)));
++            int q1 = __float2int_rn(fminf(7.0f, fmaxf(-7.0f, vals[2 * i + 1] * inv_sc)));
++            out_b[i] = static_cast<uint8_t>((q0 + 8) | ((q1 + 8) << 4));
++        }
++    }
++}
++
++// Forward GEMM: y[m, v_local] (FP32) = x[m, k] (BF16) @ dequant(w_int4, s_int4)^T.
++// grid=((v_local + 63) / 64, (m + 15) / 16), block=(64), smem=34816 B.
++extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_ds_int4_head(RelDsInt4Head p) {
++    extern __shared__ __align__(16) uint8_t smem[];
++    const int tid = threadIdx.x;
++    const int lane = tid & 31;
++    const int warp = tid >> 5;  // 0 or 1
++    const rel::Lane l = rel::lane_of(lane);
++
++    const int col0 = blockIdx.x * rel_ds_int4::BN;
++    const int row0 = blockIdx.y * rel_ds_int4::BM;
++    if (col0 >= p.v_local || row0 >= p.m) return;
++    const int cvalid = min(rel_ds_int4::BN, p.v_local - col0);
++    const int rvalid = min(rel_ds_int4::BM, p.m - row0);
++    const int wcol = warp * 32;
++
++    const long long lda = p.x_ld * 2;
++    const long long ldw = static_cast<long long>(p.k >> 1);
++    const long long lds = static_cast<long long>(p.k >> 5) * 2;
++    const uint8_t* A = reinterpret_cast<const uint8_t*>(p.x + (size_t)row0 * p.x_ld);
++    const uint8_t* W = p.w_int4 + (size_t)col0 * ldw;
++    const uint8_t* S = reinterpret_cast<const uint8_t*>(p.s_int4 + (size_t)col0 * (p.k >> 5));
++
++    const uint32_t base = static_cast<uint32_t>(__cvta_generic_to_shared(smem));
++    const int stages = p.k / rel_ds_int4::KS;
++
++    float acc[4][4] = {};
++
++    auto load_stage = [&](int st) {
++        const int slot = st & 1;  // ST == 2
++        const uint32_t sA0 = base + slot * rel_ds_int4::STAGE_BYTES;
++        const uint32_t sA1 = sA0 + 2048;
++        const uint32_t sA2 = sA0 + 4096;
++        const uint32_t sA3 = sA0 + 6144;
++        const uint32_t sW = sA0 + rel_ds_int4::A_BYTES;
++        const uint32_t sS = sW + rel_ds_int4::W_BYTES;
++
++        // 4 x 128B halves of A (256 BF16 elements = 512 B per row)
++        rel::stage_rows<128>(sA0, A + st * 512,       lda, rel_ds_int4::BM, rvalid, 128, tid, 64);
++        rel::stage_rows<128>(sA1, A + st * 512 + 128, lda, rel_ds_int4::BM, rvalid, 128, tid, 64);
++        rel::stage_rows<128>(sA2, A + st * 512 + 256, lda, rel_ds_int4::BM, rvalid, 128, tid, 64);
++        rel::stage_rows<128>(sA3, A + st * 512 + 384, lda, rel_ds_int4::BM, rvalid, 128, tid, 64);
++        // W4 [64 rows x 128 B] with chunk_at<128> swizzle (zero bank conflicts)
++        rel::stage_rows<128>(sW, W + st * 128, ldw, rel_ds_int4::BN, cvalid, 128, tid, 64);
++        // S [64 rows x 16 B]: 64 threads x 1 16B cp.async load each
++        if (tid < cvalid) {
++            const uint32_t dst_s = sS + static_cast<uint32_t>(tid) * 16u;
++            const void* src_s = S + static_cast<size_t>(tid) * lds + st * 16;
++            asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" :: "r"(dst_s), "l"(src_s));
++        } else {
++            *reinterpret_cast<uint4*>(smem + slot * rel_ds_int4::STAGE_BYTES +
++                                      rel_ds_int4::A_BYTES + rel_ds_int4::W_BYTES + tid * 16) =
++                make_uint4(0, 0, 0, 0);
++        }
++    };
++
++    if (stages > 0) load_stage(0);
++    rel::cp_commit();
++
++    for (int st = 0; st < stages; ++st) {
++        if (st + 1 < stages) load_stage(st + 1);
++        rel::cp_commit();
++        rel::cp_wait<1>();
++        __syncthreads();
++
++        const int slot = st & 1;
++        const uint32_t sA0 = base + slot * rel_ds_int4::STAGE_BYTES;
++        const uint32_t sA[4] = {sA0, sA0 + 2048, sA0 + 4096, sA0 + 6144};
++        const uint8_t* sW = smem + slot * rel_ds_int4::STAGE_BYTES + rel_ds_int4::A_BYTES;
++        const __nv_bfloat16* sS = reinterpret_cast<const __nv_bfloat16*>(
++            smem + slot * rel_ds_int4::STAGE_BYTES + rel_ds_int4::A_BYTES + rel_ds_int4::W_BYTES);
++
++#pragma unroll
++        for (int g = 0; g < 8; ++g) {
++            const uint32_t sA_half = sA[g >> 1];
++            const int ks_base = (g & 1) << 1;
++            uint32_t a0[4], a1[4];
++            rel::frag_rows_shared<128>(sA_half, 0, ks_base, lane, a0);
++            rel::frag_rows_shared<128>(sA_half, 0, ks_base + 1, lane, a1);
++
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                const int r = wcol + 8 * j + l.g;
++                const float sc = __bfloat162float(sS[r * 8 + g]);
++                const uint8_t* chunk = sW + rel::chunk_at<128>(r, g);
++                uint32_t b0[2], b1[2];
++                b0[0] = rel_ds_int4::u8_to_bf16x2_scaled(chunk[l.t], sc);
++                b0[1] = rel_ds_int4::u8_to_bf16x2_scaled(chunk[l.t + 4], sc);
++                rel::mma_bf16(acc[j], a0, b0);
++
++                b1[0] = rel_ds_int4::u8_to_bf16x2_scaled(chunk[l.t + 8], sc);
++                b1[1] = rel_ds_int4::u8_to_bf16x2_scaled(chunk[l.t + 12], sc);
++                rel::mma_bf16(acc[j], a1, b1);
++            }
++        }
++        __syncthreads();
++    }
++    rel::cp_wait<0>();
++
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        const int c0 = col0 + wcol + 8 * j + l.t * 2;
++        const int c1 = c0 + 1;
++        const int r0 = row0 + l.g;
++        const int r1 = r0 + 8;
++        if (r0 < p.m) {
++            float* out0 = p.y + (size_t)r0 * p.y_ld;
++            if (c0 < p.v_local) out0[c0] = acc[j][0];
++            if (c1 < p.v_local) out0[c1] = acc[j][1];
++        }
++        if (r1 < p.m) {
++            float* out1 = p.y + (size_t)r1 * p.y_ld;
++            if (c0 < p.v_local) out1[c0] = acc[j][2];
++            if (c1 < p.v_local) out1[c1] = acc[j][3];
++        }
++    }
++}
+diff --git a/zig/kernels/cuda/deepseek_v41/release_proj.cu b/zig/kernels/cuda/deepseek_v41/release_proj.cu
+index b59a6fbb..bf452bc4 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_proj.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_proj.cu
+@@ -78,3 +78,4 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_sum(RelSum p) {
+ 
+ #include "release_svd_head.cuh"
+ #include "release_cert_head.cuh"
++#include "release_ds_int4_head.cuh"
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index 4ff84418..da42a906 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -104,6 +104,8 @@ pub const Options = struct {
+     /// TF_DSV41_DSPARK_SVD_HEAD / _TOPK (V3-2A, DSpark-only): rank-256 Int8 SVD screen + exact BF16 shortlist rescore
+     ds_svd_head: bool = false,
+     ds_svd_topk: u32 = 512,
++    /// TF_DSV41_DSPARK_INT4_HEAD (V3-2A-INT4, DSpark-only): Group-32 symmetric INT4 drafter head (99.05% energy, -2.1 ms)
++    ds_int4_head: bool = false,
+     /// TF_DSV41_CERT_HEAD (V3-2C, target decode <= 16 rows): defer head out of backbone graph for 0-ULP CertHead greedy
+     defer_head: bool = false,
+     /// after each block, its streams with the last post applied out of place, to glue step "trace" (never served)
+diff --git a/zig/src/families/deepseek_v41/cuda_model.zig b/zig/src/families/deepseek_v41/cuda_model.zig
+index 109e8725..3a10bd19 100644
+--- a/zig/src/families/deepseek_v41/cuda_model.zig
++++ b/zig/src/families/deepseek_v41/cuda_model.zig
+@@ -373,8 +373,12 @@ pub const Model = struct {
+             tr.step("kv pool", cuda.usage(false));
+         }
+         try cuda_stage.validateRuntime(o, m.slots, m.f.opts.limit, m.f.kv != null);
+-        // V3-2A: optional DSpark-only Rank-256 Int8 SVD drafter head (binds external persistent roles before plan/bind)
++        // V3-2A-INT4: optional Group-32 symmetric INT4 DSpark drafter head (built on GPU from head.w in ~7 ms)
+         if (o.drafts and !o.front_stage) {
++            _ = try @import("ds_int4_head.zig").DsInt4Head.maybeInit(gpa, &m.f);
++        }
++        // V3-2A: optional DSpark-only Rank-256 Int8 SVD drafter head (binds external persistent roles before plan/bind)
++        if (o.drafts and !o.front_stage and !m.f.opts.ds_int4_head) {
+             _ = try @import("svd_head.zig").SvdHead.maybeInit(gpa, io, &m.f);
+         }
+         // V3-2C: optional per-row INT8 certified 0-ULP exact target LM head (built on GPU from head.w in ~20 ms)
+diff --git a/zig/src/families/deepseek_v41/ds_int4_head.zig b/zig/src/families/deepseek_v41/ds_int4_head.zig
+new file mode 100644
+index 00000000..ac3097ae
+--- /dev/null
++++ b/zig/src/families/deepseek_v41/ds_int4_head.zig
+@@ -0,0 +1,98 @@
++//! Group-32 Symmetric INT4 DSpark Drafter LM Head (V3-2A-INT4, proposal-only).
++//! Copyright 2026 Jeff (@jeff-defuser) and Contributors. Licensed under Apache-2.0.
++const std = @import("std");
++const cuda = @import("cuda");
++const fwd = @import("forward.zig");
++const partition = @import("partition.zig");
++
++pub const role_w = "s.ds.int4.w";
++pub const role_s = "s.ds.int4.s";
++
++pub const DsInt4Head = struct {
++    gpa: std.mem.Allocator,
++    w_int4: cuda.DeviceBuffer,
++    s_int4: cuda.DeviceBuffer,
++    v_local: u32,
++    k_dim: u32,
++
++    pub fn deinit(x: *DsInt4Head) void {
++        x.s_int4.free();
++        x.w_int4.free();
++        x.gpa.destroy(x);
++    }
++
++    pub fn enabledFromEnv() !bool {
++        return @import("sys").environment.read(bool, "TF_DSV41_DSPARK_INT4_HEAD", false);
++    }
++
++    /// Quantizes canonical BF16 `head.w` to Group-32 symmetric INT4 on GPU at boot (~7 ms,
++    /// ~177.5 MiB/rank), binds persistent external roles for DSpark graphs, and enables `f.opts.ds_int4_head`.
++    pub fn maybeInit(gpa: std.mem.Allocator, f: *fwd.Forward) !?*DsInt4Head {
++        if (!(try enabledFromEnv())) return null;
++        const r = f.runner;
++        if (r.kernels.rel == null) {
++            std.log.scoped(.dsv41).err("ds int4 head: release kernels not loaded", .{});
++            return error.BadDsInt4Head;
++        }
++        const head_w = r.weights.get("head.w") orelse {
++            std.log.scoped(.dsv41).err("ds int4 head: head.w weight not loaded (requires release BF16 head)", .{});
++            return error.BadDsInt4Head;
++        };
++        const world: u32 = @intCast(f.comm.world());
++        const rank: u32 = @intCast(f.comm.rank());
++        const vshare = try partition.share(f.cfg.vocab, rank, world);
++        const V: u32 = vshare.len;
++        const D: u32 = f.cfg.hidden;
++        if (D % 256 != 0 or head_w.len < @as(u64, V) * @as(u64, D) * 2) {
++            std.log.scoped(.dsv41).err("ds int4 head: incompatible shape V={d} D={d} head_bytes={d}", .{ V, D, head_w.len });
++            return error.BadDsInt4Head;
++        }
++
++        const w4_bytes: usize = @as(usize, V) * @as(usize, D / 2);
++        const s4_bytes: usize = @as(usize, V) * @as(usize, D / 32) * 2;
++
++        var w_int4 = try cuda.DeviceBuffer.alloc(r.d, w4_bytes);
++        errdefer w_int4.free();
++        var s_int4 = try cuda.DeviceBuffer.alloc(r.d, s4_bytes);
++        errdefer s_int4.free();
++
++        const ops = r.kernels.releaseOps(r.stream);
++        try ops.dsInt4Build(.{
++            .head_w = head_w.ptr,
++            .w_int4 = w_int4.ptr,
++            .s_int4 = s_int4.ptr,
++            .v_local = @intCast(V),
++            .k = @intCast(D),
++        });
++        try r.stream.synchronize();
++
++        const x = try gpa.create(DsInt4Head);
++        errdefer gpa.destroy(x);
++        x.* = .{
++            .gpa = gpa,
++            .w_int4 = w_int4,
++            .s_int4 = s_int4,
++            .v_local = V,
++            .k_dim = D,
++        };
++        const Drop = struct {
++            fn run(ptr: *anyopaque) void {
++                const owner: *DsInt4Head = @ptrCast(@alignCast(ptr));
++                owner.deinit();
++            }
++        };
++        try @import("construction.zig").attach(f, x, Drop.run);
++        errdefer @import("construction.zig").failed(f, x);
++
++        try r.externals(&.{
++            .{ .role = role_w, .addr = x.w_int4.ptr },
++            .{ .role = role_s, .addr = x.s_int4.ptr },
++        });
++        f.opts.ds_int4_head = true;
++        std.log.scoped(.dsv41).info(
++            "ds int4 head: rank {d} built Group-32 INT4 DSpark drafter head on GPU (V={d} K={d}, {d:.2} MiB)",
++            .{ rank, V, D, @as(f64, @floatFromInt(w4_bytes + s4_bytes)) / (1024.0 * 1024.0) },
++        );
++        return x;
++    }
++};
+diff --git a/zig/src/families/deepseek_v41/dspark_emit.zig b/zig/src/families/deepseek_v41/dspark_emit.zig
+index 8be9c5b9..e5665bf1 100644
+--- a/zig/src/families/deepseek_v41/dspark_emit.zig
++++ b/zig/src/families/deepseek_v41/dspark_emit.zig
+@@ -430,7 +430,7 @@ const Ds = struct {
+             try moe.moe(e, L);
+             if (!last) {
+                 try block_prefetch.dsPrefetchX(e, blks[i + 1]);
+-            } else if (!e.o.ds_svd_head) {
++            } else if (!e.o.ds_int4_head and !e.o.ds_svd_head) {
+                 try block_prefetch.dsPrefetchHead(e);
+             }
+             if (e.o.r1 and e.o.format != .release_fp8)
+@@ -442,7 +442,16 @@ const Ds = struct {
+         const tail_n = e.n;
+         const V: i64 = (try @import("partition.zig").share(d.cfg().vocab, e.o.rank, e.o.world)).len;
+         const logits = try e.buf("w.ds.logits", .{}, .f32, &.{ tail_n, V });
+-        if (e.o.ds_svd_head and tail_n <= 16 and (e.o.format == .release_fp8 or e.w.release.contains("head"))) {
++        if (e.o.ds_int4_head and (e.o.format == .release_fp8 or e.w.release.contains("head"))) {
++            const ds4 = @import("ds_int4_head.zig");
++            const rd = @import("release_dense.zig");
++            try e.ext(rd.ext ++ ".ds_int4_head", &.{
++                try e.buf("w.out", .{}, .bf16, &.{ tail_n, D }),
++                try e.buf(ds4.role_w, .{}, .u8, &.{ V, @divExact(D, 2) }),
++                try e.buf(ds4.role_s, .{}, .bf16, &.{ V, @divExact(D, 32) }),
++                logits,
++            });
++        } else if (e.o.ds_svd_head and tail_n <= 16 and (e.o.format == .release_fp8 or e.w.release.contains("head"))) {
+             const svd = @import("svd_head.zig");
+             const rd = @import("release_dense.zig");
+             try e.ext(rd.ext ++ ".ds_svd_head", &.{
+diff --git a/zig/src/families/deepseek_v41/kernels_release.zig b/zig/src/families/deepseek_v41/kernels_release.zig
+index d386075d..0fc1aa6c 100644
+--- a/zig/src/families/deepseek_v41/kernels_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_release.zig
+@@ -106,8 +106,25 @@ pub const CertHead = extern struct {
+ 
+ pub const cert_screen_smem: u32 = 49152;
+ 
++/// Mirrors RelDsInt4Head (release_ds_int4_head.cuh): Group-32 symmetric INT4 DSpark drafter head.
++pub const DsInt4Head = extern struct {
++    x: u64 = 0,
++    x_ld: i64 = 0,
++    head_w: u64 = 0,
++    w_int4: u64 = 0,
++    s_int4: u64 = 0,
++    y: u64 = 0,
++    y_ld: i64 = 0,
++    m: c_int = 1,
++    v_local: c_int = 0,
++    k: c_int = 0,
++    pad: c_int = 0,
++};
++
++pub const ds_int4_smem: u32 = 34816;
++
+ comptime {
+-    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112);
++    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(DsInt4Head) == 72);
+ }
+ 
+ /// A staged tile's geometry (release_proj.cu's Cfg): rows and columns a CTA, threads, stages, dynamic shared bytes.
+@@ -161,6 +178,9 @@ pub const Functions = struct {
+     cert_filter: ?cuda.Function = null,
+     cert_rescore_part: ?cuda.Function = null,
+     cert_rescore_merge: ?cuda.Function = null,
++    /// V3-2A-INT4 Group-32 symmetric INT4 DSpark drafter head kernels
++    ds_int4_build: ?cuda.Function = null,
++    ds_int4_head: ?cuda.Function = null,
+ 
+     /// `proj`: the dsv41_rel image, `glue`: dsv41_rel_glue.
+     pub fn resolve(proj: cuda.Module, glue: cuda.Module) !Functions {
+@@ -185,6 +205,8 @@ pub const Functions = struct {
+             .cert_filter = proj.function("tf_dsv41_rel_cert_filter") catch null,
+             .cert_rescore_part = proj.function("tf_dsv41_rel_cert_rescore_part") catch null,
+             .cert_rescore_merge = proj.function("tf_dsv41_rel_cert_rescore_merge") catch null,
++            .ds_int4_build = proj.function("tf_dsv41_rel_ds_int4_build") catch null,
++            .ds_int4_head = proj.function("tf_dsv41_rel_ds_int4_head") catch null,
+         };
+         for ([_]Form{ .fp8, .bf16 }, &f.staged) |form, *row| for (row, [_]Size{ .decode, .mid, .prompt }) |fun, size| {
+             const t = tile(form, size);
+@@ -350,6 +372,26 @@ pub const Ops = struct {
+         try cuda.launch.launch(f_part, .{ .grid = .{ .x = @intCast(a.part_ctas) }, .block = .{ .x = 128 } }, o.s, &args);
+         try cuda.launch.launch(f_merge, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 64 } }, o.s, &args);
+     }
++
++    pub fn dsInt4Build(o: Ops, a: DsInt4Head) !void {
++        if (a.v_local <= 0 or a.k <= 0 or @rem(a.k, 256) != 0) return error.Shape;
++        if (a.head_w == 0 or a.w_int4 == 0 or a.s_int4 == 0) return error.Shape;
++        const f_build = o.f.ds_int4_build orelse return error.Unsupported;
++        var args: cuda.Args = .{};
++        args.add(a);
++        try cuda.launch.launch(f_build, .{ .grid = .{ .x = @intCast(a.v_local) }, .block = .{ .x = 160 } }, o.s, &args);
++    }
++
++    pub fn dsInt4Head(o: Ops, a: DsInt4Head) !void {
++        if (a.m <= 0 or a.v_local <= 0 or a.k <= 0 or @rem(a.k, 256) != 0 or a.x_ld < a.k or a.y_ld < a.v_local) return error.Shape;
++        if (a.x == 0 or a.w_int4 == 0 or a.s_int4 == 0 or a.y == 0) return error.Shape;
++        const f_head = o.f.ds_int4_head orelse return error.Unsupported;
++        var args: cuda.Args = .{};
++        args.add(a);
++        const gx: u32 = (@as(u32, @intCast(a.v_local)) + 63) / 64;
++        const gy: u32 = (@as(u32, @intCast(a.m)) + 15) / 16;
++        try cuda.launch.launch(f_head, .{ .grid = .{ .x = gx, .y = gy }, .block = .{ .x = 64 }, .shared = ds_int4_smem }, o.s, &args);
++    }
+ };
+ 
+ test "release launches refuse ragged groups, narrow views, odd splits and missing scratch" {
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index 76bdfd11..7bfe78f6 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -266,6 +266,25 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         });
+         return true;
+     }
++    if (is(func, "ds_int4_head")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "w_int4", "s_int4", "y" } };
++        const x = try c.tensor(0);
++        const w = try c.tensor(1);
++        const y = try c.tensor(3);
++        if (x.dtype != .bf16 or y.dtype != .f32) return error.WrongArgument;
++        try o.dsInt4Head(.{
++            .x = x.ptr,
++            .x_ld = x.stride[0],
++            .w_int4 = w.ptr,
++            .s_int4 = try c.ptr(2),
++            .y = y.ptr,
++            .y_ld = y.stride[0],
++            .m = try rows(x),
++            .v_local = try rows(w),
++            .k = try cols(x),
++        });
++        return true;
++    }
+     if (is(func, "ds_svd_head")) {
+         const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "v_mat", "u_int8", "u_scale", "head_w", "scratch", "logits", "topk" } };
+         const x = try c.tensor(0);
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 5bbfc83c..430ce58b 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -378,3 +378,34 @@ test "surgical 0100: defer_head emits glue.defer_head and skips head BF16 + L2PF
+     try testing.expect(!saw_defer24);
+     try testing.expect(saw_head_bf16_24);
+ }
++
++test "surgical 0101: ds_int4_head emits tf_dsv41_rel_v1.ds_int4_head and skips head BF16 + L2PF across n=3,5,20" {
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try makeHybridWidths(a, &cfg);
++    const o: block.Options = .{
++        .format = .exl3,
++        .world = 2,
++        .rank = 0,
++        .r1 = true,
++        .l2pf_budget_head = 16 << 20,
++        .ds_int4_head = true,
++    };
++
++    for ([_]struct { width: i64, slots: i64 }{ .{ .width = 3, .slots = 1 }, .{ .width = 5, .slots = 1 }, .{ .width = 5, .slots = 4 } }) |tc| {
++        const cs = try dspark_emit.emitPassSlots(a, &cfg, &w, o, tc.width, tc.slots, tc.slots);
++        var saw_int4_head = false;
++        var saw_bf16_head = false;
++        var saw_head_pf = false;
++        for (cs) |c| {
++            if (std.mem.eql(u8, c.name, release_dense.ext ++ ".ds_int4_head")) saw_int4_head = true;
++            if (std.mem.eql(u8, c.name, release_dense.ext ++ ".bf16")) saw_bf16_head = true;
++            if (std.mem.eql(u8, c.name, "tf_dsv41_l2pace_v1.paced") and std.mem.eql(u8, c.args[0].arg.opaque_table.role.buf, "s.head.pf")) saw_head_pf = true;
++        }
++        try testing.expect(saw_int4_head);
++        try testing.expect(!saw_bf16_head);
++        try testing.expect(!saw_head_pf);
++    }
++}
+diff --git a/zig/src/platform/environment_dsv41_rules.zig b/zig/src/platform/environment_dsv41_rules.zig
+index 296c78a2..ae483cc7 100644
+--- a/zig/src/platform/environment_dsv41_rules.zig
++++ b/zig/src/platform/environment_dsv41_rules.zig
+@@ -47,6 +47,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_DSV41_DSPARK_W1", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (include W=1 FULL1 challenger in S>=3 DSpark width portfolio; default 0)" },
+     .{ .name = "TF_DSV41_DSPARK_FORCE_W", .scope = .dsv41, .kind = .u32, .min = 0, .max = 5, .forms = "0 (auto) or forced DSpark width 1..5 for controlled ablations" },
+     .{ .name = "TF_DSV41_DSPARK_EMIT_J", .scope = .dsv41, .kind = .u32, .min = 0, .max = 5, .forms = "0 (J==W) or decoupled FULL Markov emission depth 1..W" },
++    .{ .name = "TF_DSV41_DSPARK_INT4_HEAD", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables Group-32 symmetric INT4 DSpark drafter LM head; default 0)" },
+     .{ .name = "TF_DSV41_DSPARK_SVD_HEAD", .scope = .dsv41, .kind = .path, .forms = "directory or file path to rank-256 Int8 SVD drafter head (svd-head-r<rank>.bin)" },
+     .{ .name = "TF_DSV41_DSPARK_SVD_TOPK", .scope = .dsv41, .kind = .u32, .min = 64, .max = 2048, .forms = "64..2048 shortlist rows rescored in exact BF16 by DSpark SVD head (default 512)" },
+     .{ .name = "TF_DSV41_CERT_HEAD", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables per-row INT8 certified 0-ULP exact target LM head on greedy decode windows; default 0)" },
+-- 
+2.56.1
+

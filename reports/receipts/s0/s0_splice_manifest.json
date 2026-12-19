@@ -1,0 +1,762 @@
+{
+  "schema_version": "tensorfold-surgical-s0-splice-v1",
+  "generated_utc": "2026-12-17T00:03:19Z",
+  "elapsed_s": 1605.35,
+  "hf_download_bytes": 0,
+  "align_bytes": 4096,
+  "viterbi_state_bits": 10,
+  "viterbi_warmup_steps": 8,
+  "num_shards": 46,
+  "all_shards_4096_aligned": true,
+  "total_pack_bytes": 205739921408,
+  "total_pack_gib": 191.6102,
+  "tensor_counts": {
+    "non_routed": 3921,
+    "routed_mxfp4_hot_tensors": 7698,
+    "routed_mul1_3b_warm_tensors": 101088,
+    "routed_mul1_2b_cold_tensors": 67836,
+    "total_tensors": 180543
+  },
+  "expert_tier_counts": {
+    "mxfp4_hot": 1283,
+    "mul1_3b_warm": 8424,
+    "mul1_2b_cold": 5653,
+    "total_experts": 15360
+  },
+  "tp2_resident_bytes_per_rank": {
+    "by_category_bytes": {
+      "vision_or_ignored": 0,
+      "embed_norm_head": 1323837440,
+      "dspark": 4093681032,
+      "backbone_spine": 4139433408,
+      "routed_mul1_3b_warm": 55897620480,
+      "routed_hadamard_scales": 529745664,
+      "routed_meta": 0,
+      "routed_mxfp4_hot": 12060610560,
+      "routed_mul1_2b_cold": 25007063040
+    },
+    "by_category_gib": {
+      "vision_or_ignored": 0.0,
+      "embed_norm_head": 1.2329,
+      "dspark": 3.8125,
+      "backbone_spine": 3.8551,
+      "routed_mul1_3b_warm": 52.0587,
+      "routed_hadamard_scales": 0.4934,
+      "routed_meta": 0.0,
+      "routed_mxfp4_hot": 11.2323,
+      "routed_mul1_2b_cold": 23.2896
+    },
+    "total_resident_bytes": 103051991624,
+    "total_resident_gib": 95.9746
+  },
+  "layer0_viterbi_parity": {
+    "verified": true,
+    "layer": 0,
+    "checked_cold_experts": 8,
+    "checked_matrices": 24,
+    "checked_bytes": 70778880,
+    "mismatches": 0
+  },
+  "shards": [
+    {
+      "file": "model-00001-of-00046.safetensors",
+      "file_size_bytes": 148041728,
+      "header_total_bytes": 4096,
+      "num_tensors": 7,
+      "aligned_4096": true,
+      "sha256": "aab2dedd30cbbd32ffff4730495bbb4f71cae7dc6bc1a1e108377de719c1c947",
+      "elapsed_s": 0.15,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00002-of-00046.safetensors",
+      "file_size_bytes": 1323868160,
+      "header_total_bytes": 4096,
+      "num_tensors": 4,
+      "aligned_4096": true,
+      "sha256": "297ec618d76cc4d9f4c06209ad22f54094fb8cc522fd776806122078c88add46",
+      "elapsed_s": 1.27,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00043-of-00046.safetensors",
+      "file_size_bytes": 1323843584,
+      "header_total_bytes": 4096,
+      "num_tensors": 2,
+      "aligned_4096": true,
+      "sha256": "22ca34c77bef6eb8858ec062a27a24dc11e7f837992a95b3e2776b430eeed11b",
+      "elapsed_s": 1.26,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00044-of-00046.safetensors",
+      "file_size_bytes": 2652778496,
+      "header_total_bytes": 90112,
+      "num_tensors": 801,
+      "aligned_4096": true,
+      "sha256": "fdf95e10f4b97c177fc35764a26e6697ed0aa7c29b95962846969c4f42fc4dea",
+      "elapsed_s": 2.87,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00045-of-00046.safetensors",
+      "file_size_bytes": 2574041088,
+      "header_total_bytes": 86016,
+      "num_tensors": 798,
+      "aligned_4096": true,
+      "sha256": "17c139b25600b4d49a4a960da16f3ba5c7189d4f99e4f8e9799677c12b908a98",
+      "elapsed_s": 2.79,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00046-of-00046.safetensors",
+      "file_size_bytes": 2706452480,
+      "header_total_bytes": 90112,
+      "num_tensors": 802,
+      "aligned_4096": true,
+      "sha256": "67f05950bc836e642516877243a48d52968e0d3098b9ef0ee4df451b6aace39d",
+      "elapsed_s": 2.94,
+      "kind": "lossless_1214_static"
+    },
+    {
+      "file": "model-00003-of-00046.safetensors",
+      "file_size_bytes": 4981669888,
+      "header_total_bytes": 475136,
+      "num_tensors": 4508,
+      "aligned_4096": true,
+      "sha256": "f0d2c0b115d0e55e5f81e95423d71d55aec35668eca24c48dfd375d00e6e619e",
+      "elapsed_s": 29.31,
+      "kind": "backbone_hybrid_layer",
+      "layer": 0,
+      "tier_counts": {
+        "mxfp4_hot": 23,
+        "mul1_3b_warm": 256,
+        "mul1_2b_cold": 105
+      }
+    },
+    {
+      "file": "model-00004-of-00046.safetensors",
+      "file_size_bytes": 5116780544,
+      "header_total_bytes": 475136,
+      "num_tensors": 4488,
+      "aligned_4096": true,
+      "sha256": "8c0f8402e410de0db30ee950ca26cea3723a2c545d3ef6ae882d402c4e5424de",
+      "elapsed_s": 31.31,
+      "kind": "backbone_hybrid_layer",
+      "layer": 1,
+      "tier_counts": {
+        "mxfp4_hot": 27,
+        "mul1_3b_warm": 242,
+        "mul1_2b_cold": 115
+      }
+    },
+    {
+      "file": "model-00005-of-00046.safetensors",
+      "file_size_bytes": 4938743808,
+      "header_total_bytes": 475136,
+      "num_tensors": 4474,
+      "aligned_4096": true,
+      "sha256": "b2ac6c6cdb3459b5dcfac46a204fefaee4acb4c8d9ba057f47e1045766d0a1fa",
+      "elapsed_s": 35.04,
+      "kind": "backbone_hybrid_layer",
+      "layer": 2,
+      "tier_counts": {
+        "mxfp4_hot": 30,
+        "mul1_3b_warm": 227,
+        "mul1_2b_cold": 127
+      }
+    },
+    {
+      "file": "model-00006-of-00046.safetensors",
+      "file_size_bytes": 4859576320,
+      "header_total_bytes": 475136,
+      "num_tensors": 4472,
+      "aligned_4096": true,
+      "sha256": "aa609c2c66b0ee25d3af1277007f0e3c2a828bab29f7480f126e68c41b80daad",
+      "elapsed_s": 37.99,
+      "kind": "backbone_hybrid_layer",
+      "layer": 3,
+      "tier_counts": {
+        "mxfp4_hot": 29,
+        "mul1_3b_warm": 215,
+        "mul1_2b_cold": 140
+      }
+    },
+    {
+      "file": "model-00007-of-00046.safetensors",
+      "file_size_bytes": 4873875456,
+      "header_total_bytes": 471040,
+      "num_tensors": 4466,
+      "aligned_4096": true,
+      "sha256": "c569e1aea42a00299b29cbcd1eee84a88e15d73afe7ecb05b1fe347069ad5968",
+      "elapsed_s": 37.51,
+      "kind": "backbone_hybrid_layer",
+      "layer": 4,
+      "tier_counts": {
+        "mxfp4_hot": 30,
+        "mul1_3b_warm": 216,
+        "mul1_2b_cold": 138
+      }
+    },
+    {
+      "file": "model-00008-of-00046.safetensors",
+      "file_size_bytes": 4874907648,
+      "header_total_bytes": 471040,
+      "num_tensors": 4460,
+      "aligned_4096": true,
+      "sha256": "eb7f3eec407d49a51226c5e05abb459bf9fa9a1031ab339216a0b4dc100ad5f7",
+      "elapsed_s": 37.85,
+      "kind": "backbone_hybrid_layer",
+      "layer": 5,
+      "tier_counts": {
+        "mxfp4_hot": 31,
+        "mul1_3b_warm": 214,
+        "mul1_2b_cold": 139
+      }
+    },
+    {
+      "file": "model-00009-of-00046.safetensors",
+      "file_size_bytes": 4796018688,
+      "header_total_bytes": 471040,
+      "num_tensors": 4430,
+      "aligned_4096": true,
+      "sha256": "373d3ff9d9a14a95744952bd71328bd79e548662ab826b1d23db1bdbc1d2d1c6",
+      "elapsed_s": 43.44,
+      "kind": "backbone_hybrid_layer",
+      "layer": 6,
+      "tier_counts": {
+        "mxfp4_hot": 36,
+        "mul1_3b_warm": 185,
+        "mul1_2b_cold": 163
+      }
+    },
+    {
+      "file": "model-00010-of-00046.safetensors",
+      "file_size_bytes": 4774789120,
+      "header_total_bytes": 475136,
+      "num_tensors": 4502,
+      "aligned_4096": true,
+      "sha256": "8680333ab482dedb9c669686b051bce12f7b1df04d13378c2ab5c75d42923270",
+      "elapsed_s": 40.97,
+      "kind": "backbone_hybrid_layer",
+      "layer": 7,
+      "tier_counts": {
+        "mxfp4_hot": 24,
+        "mul1_3b_warm": 207,
+        "mul1_2b_cold": 153
+      }
+    },
+    {
+      "file": "model-00011-of-00046.safetensors",
+      "file_size_bytes": 4846579712,
+      "header_total_bytes": 471040,
+      "num_tensors": 4444,
+      "aligned_4096": true,
+      "sha256": "df73d2c2f38771c079818305f7aa21cbb506b0c631764e3eff2e7dd6d06b635e",
+      "elapsed_s": 42.84,
+      "kind": "backbone_hybrid_layer",
+      "layer": 8,
+      "tier_counts": {
+        "mxfp4_hot": 35,
+        "mul1_3b_warm": 195,
+        "mul1_2b_cold": 154
+      }
+    },
+    {
+      "file": "model-00012-of-00046.safetensors",
+      "file_size_bytes": 4764315648,
+      "header_total_bytes": 471040,
+      "num_tensors": 4460,
+      "aligned_4096": true,
+      "sha256": "c8b2111ab1f7f6a6addf29359a4af2b02ff4efc0cfe976400e25a3a331499192",
+      "elapsed_s": 45.33,
+      "kind": "backbone_hybrid_layer",
+      "layer": 9,
+      "tier_counts": {
+        "mxfp4_hot": 31,
+        "mul1_3b_warm": 189,
+        "mul1_2b_cold": 164
+      }
+    },
+    {
+      "file": "model-00013-of-00046.safetensors",
+      "file_size_bytes": 4846743552,
+      "header_total_bytes": 471040,
+      "num_tensors": 4418,
+      "aligned_4096": true,
+      "sha256": "b5548f9d4f7ef04a5354389ce716e9a735b69abf0d56d91e620bf645cb3d9093",
+      "elapsed_s": 43.16,
+      "kind": "backbone_hybrid_layer",
+      "layer": 10,
+      "tier_counts": {
+        "mxfp4_hot": 38,
+        "mul1_3b_warm": 192,
+        "mul1_2b_cold": 154
+      }
+    },
+    {
+      "file": "model-00014-of-00046.safetensors",
+      "file_size_bytes": 4863705088,
+      "header_total_bytes": 475136,
+      "num_tensors": 4448,
+      "aligned_4096": true,
+      "sha256": "328bafd030ebda30d169550df2575a3ea65d2b2830923c58d36a4570c9595838",
+      "elapsed_s": 40.81,
+      "kind": "backbone_hybrid_layer",
+      "layer": 11,
+      "tier_counts": {
+        "mxfp4_hot": 33,
+        "mul1_3b_warm": 207,
+        "mul1_2b_cold": 144
+      }
+    },
+    {
+      "file": "model-00015-of-00046.safetensors",
+      "file_size_bytes": 4908240896,
+      "header_total_bytes": 479232,
+      "num_tensors": 4472,
+      "aligned_4096": true,
+      "sha256": "96648a184dce433a166cb68158d20b452f47dce6c8ac941471603a3c8cef555a",
+      "elapsed_s": 37.39,
+      "kind": "backbone_hybrid_layer",
+      "layer": 12,
+      "tier_counts": {
+        "mxfp4_hot": 29,
+        "mul1_3b_warm": 226,
+        "mul1_2b_cold": 129
+      }
+    },
+    {
+      "file": "model-00016-of-00046.safetensors",
+      "file_size_bytes": 5013078016,
+      "header_total_bytes": 475136,
+      "num_tensors": 4454,
+      "aligned_4096": true,
+      "sha256": "9c8056bfed44c6e79df5a7d4eab3f158b9f6c9d8eb660ec1ec811e8f756c133c",
+      "elapsed_s": 32.92,
+      "kind": "backbone_hybrid_layer",
+      "layer": 13,
+      "tier_counts": {
+        "mxfp4_hot": 32,
+        "mul1_3b_warm": 243,
+        "mul1_2b_cold": 109
+      }
+    },
+    {
+      "file": "model-00017-of-00046.safetensors",
+      "file_size_bytes": 5030649856,
+      "header_total_bytes": 475136,
+      "num_tensors": 4448,
+      "aligned_4096": true,
+      "sha256": "c7442299d2403514e3668ed7a547197660932ed2a89711e1bd2a0455489a3b14",
+      "elapsed_s": 41.99,
+      "kind": "backbone_hybrid_layer",
+      "layer": 14,
+      "tier_counts": {
+        "mxfp4_hot": 35,
+        "mul1_3b_warm": 201,
+        "mul1_2b_cold": 148
+      }
+    },
+    {
+      "file": "model-00018-of-00046.safetensors",
+      "file_size_bytes": 4977254400,
+      "header_total_bytes": 483328,
+      "num_tensors": 4508,
+      "aligned_4096": true,
+      "sha256": "894fd990c116a27786e2e049c8e6bd45a1813edc548afc99b98597e4f21a34cd",
+      "elapsed_s": 32.12,
+      "kind": "backbone_hybrid_layer",
+      "layer": 15,
+      "tier_counts": {
+        "mxfp4_hot": 23,
+        "mul1_3b_warm": 255,
+        "mul1_2b_cold": 106
+      }
+    },
+    {
+      "file": "model-00019-of-00046.safetensors",
+      "file_size_bytes": 4928135168,
+      "header_total_bytes": 466944,
+      "num_tensors": 4382,
+      "aligned_4096": true,
+      "sha256": "0fed2b2c5c479fc4c8311ad1f1a16627dd222335f98bb1583c252053d81394d0",
+      "elapsed_s": 40.69,
+      "kind": "backbone_hybrid_layer",
+      "layer": 16,
+      "tier_counts": {
+        "mxfp4_hot": 44,
+        "mul1_3b_warm": 197,
+        "mul1_2b_cold": 143
+      }
+    },
+    {
+      "file": "model-00020-of-00046.safetensors",
+      "file_size_bytes": 4881399808,
+      "header_total_bytes": 475136,
+      "num_tensors": 4448,
+      "aligned_4096": true,
+      "sha256": "1c62307e8d61ed4e9805418923d299afa1533b5cd2ed4e0e2f627b403a75a5a9",
+      "elapsed_s": 39.95,
+      "kind": "backbone_hybrid_layer",
+      "layer": 17,
+      "tier_counts": {
+        "mxfp4_hot": 33,
+        "mul1_3b_warm": 211,
+        "mul1_2b_cold": 140
+      }
+    },
+    {
+      "file": "model-00021-of-00046.safetensors",
+      "file_size_bytes": 4946427904,
+      "header_total_bytes": 475136,
+      "num_tensors": 4430,
+      "aligned_4096": true,
+      "sha256": "1237a22a0fe6a5f329f643b41e5ecc62388a2e4f246110caafe0954bbfb15d9a",
+      "elapsed_s": 37.49,
+      "kind": "backbone_hybrid_layer",
+      "layer": 18,
+      "tier_counts": {
+        "mxfp4_hot": 36,
+        "mul1_3b_warm": 219,
+        "mul1_2b_cold": 129
+      }
+    },
+    {
+      "file": "model-00022-of-00046.safetensors",
+      "file_size_bytes": 5058940928,
+      "header_total_bytes": 479232,
+      "num_tensors": 4496,
+      "aligned_4096": true,
+      "sha256": "327f3c9f94e1859e2c69a7510d8bd43e877422a108aba311549b1458910923bd",
+      "elapsed_s": 28.49,
+      "kind": "backbone_hybrid_layer",
+      "layer": 19,
+      "tier_counts": {
+        "mxfp4_hot": 25,
+        "mul1_3b_warm": 269,
+        "mul1_2b_cold": 90
+      }
+    },
+    {
+      "file": "model-00023-of-00046.safetensors",
+      "file_size_bytes": 4895158272,
+      "header_total_bytes": 471040,
+      "num_tensors": 4413,
+      "aligned_4096": true,
+      "sha256": "1dcf959b42ce3094f6fa5dd9b368c5c9adfa985008db37117b73140195829c09",
+      "elapsed_s": 41.86,
+      "kind": "backbone_hybrid_layer",
+      "layer": 20,
+      "tier_counts": {
+        "mxfp4_hot": 40,
+        "mul1_3b_warm": 196,
+        "mul1_2b_cold": 148
+      }
+    },
+    {
+      "file": "model-00024-of-00046.safetensors",
+      "file_size_bytes": 4859281408,
+      "header_total_bytes": 475136,
+      "num_tensors": 4448,
+      "aligned_4096": true,
+      "sha256": "711b95117c5afdfa1e1e99c65bc3bc0051d82cb7ed5308da2b0ef9b0afb0ac0f",
+      "elapsed_s": 41.09,
+      "kind": "backbone_hybrid_layer",
+      "layer": 21,
+      "tier_counts": {
+        "mxfp4_hot": 33,
+        "mul1_3b_warm": 206,
+        "mul1_2b_cold": 145
+      }
+    },
+    {
+      "file": "model-00025-of-00046.safetensors",
+      "file_size_bytes": 4824190976,
+      "header_total_bytes": 479232,
+      "num_tensors": 4472,
+      "aligned_4096": true,
+      "sha256": "855ca547b1be0cb4471f2a22b17156025e052cdf70a8b6dcf571b6d38d7ca033",
+      "elapsed_s": 41.65,
+      "kind": "backbone_hybrid_layer",
+      "layer": 22,
+      "tier_counts": {
+        "mxfp4_hot": 29,
+        "mul1_3b_warm": 207,
+        "mul1_2b_cold": 148
+      }
+    },
+    {
+      "file": "model-00026-of-00046.safetensors",
+      "file_size_bytes": 4913991680,
+      "header_total_bytes": 479232,
+      "num_tensors": 4490,
+      "aligned_4096": true,
+      "sha256": "d3ec95cbcc074fd6487e4acde996a6adaa0ff21973853c0030364014af604ddf",
+      "elapsed_s": 36.25,
+      "kind": "backbone_hybrid_layer",
+      "layer": 23,
+      "tier_counts": {
+        "mxfp4_hot": 26,
+        "mul1_3b_warm": 234,
+        "mul1_2b_cold": 124
+      }
+    },
+    {
+      "file": "model-00027-of-00046.safetensors",
+      "file_size_bytes": 4845838336,
+      "header_total_bytes": 475136,
+      "num_tensors": 4433,
+      "aligned_4096": true,
+      "sha256": "ffdb2c3eff3dc1157ce45623f086ee21317246843358c9d8c3692cf0346cc1f8",
+      "elapsed_s": 42.82,
+      "kind": "backbone_hybrid_layer",
+      "layer": 24,
+      "tier_counts": {
+        "mxfp4_hot": 36,
+        "mul1_3b_warm": 195,
+        "mul1_2b_cold": 153
+      }
+    },
+    {
+      "file": "model-00028-of-00046.safetensors",
+      "file_size_bytes": 4807962624,
+      "header_total_bytes": 471040,
+      "num_tensors": 4412,
+      "aligned_4096": true,
+      "sha256": "7df612cda8ec6c0489091add990447a367d788042d2e8d24473b53b604a44018",
+      "elapsed_s": 45.38,
+      "kind": "backbone_hybrid_layer",
+      "layer": 25,
+      "tier_counts": {
+        "mxfp4_hot": 39,
+        "mul1_3b_warm": 181,
+        "mul1_2b_cold": 164
+      }
+    },
+    {
+      "file": "model-00029-of-00046.safetensors",
+      "file_size_bytes": 4806930432,
+      "header_total_bytes": 471040,
+      "num_tensors": 4418,
+      "aligned_4096": true,
+      "sha256": "371a313f7592edf722c4a2d2c813ebdf6a780ac7257febd3ff3bc0ecdfd76877",
+      "elapsed_s": 45.14,
+      "kind": "backbone_hybrid_layer",
+      "layer": 26,
+      "tier_counts": {
+        "mxfp4_hot": 38,
+        "mul1_3b_warm": 183,
+        "mul1_2b_cold": 163
+      }
+    },
+    {
+      "file": "model-00030-of-00046.safetensors",
+      "file_size_bytes": 4886855680,
+      "header_total_bytes": 475136,
+      "num_tensors": 4442,
+      "aligned_4096": true,
+      "sha256": "879b8d0cf5bf8cc51c016e1112acae988e47f0321b17f49a269f75073daa84e4",
+      "elapsed_s": 39.97,
+      "kind": "backbone_hybrid_layer",
+      "layer": 27,
+      "tier_counts": {
+        "mxfp4_hot": 34,
+        "mul1_3b_warm": 210,
+        "mul1_2b_cold": 140
+      }
+    },
+    {
+      "file": "model-00031-of-00046.safetensors",
+      "file_size_bytes": 4788625408,
+      "header_total_bytes": 475136,
+      "num_tensors": 4457,
+      "aligned_4096": true,
+      "sha256": "66f703060f724087e55ae95139db83140315fe43fa836c5e96442e7954dce6de",
+      "elapsed_s": 44.63,
+      "kind": "backbone_hybrid_layer",
+      "layer": 28,
+      "tier_counts": {
+        "mxfp4_hot": 32,
+        "mul1_3b_warm": 191,
+        "mul1_2b_cold": 161
+      }
+    },
+    {
+      "file": "model-00032-of-00046.safetensors",
+      "file_size_bytes": 4772134912,
+      "header_total_bytes": 475136,
+      "num_tensors": 4466,
+      "aligned_4096": true,
+      "sha256": "16b71e0dcf4660ea9e263281aaf481b27da54e93d5aec5628e926265ea2cd703",
+      "elapsed_s": 44.57,
+      "kind": "backbone_hybrid_layer",
+      "layer": 29,
+      "tier_counts": {
+        "mxfp4_hot": 30,
+        "mul1_3b_warm": 193,
+        "mul1_2b_cold": 161
+      }
+    },
+    {
+      "file": "model-00033-of-00046.safetensors",
+      "file_size_bytes": 4838490112,
+      "header_total_bytes": 475136,
+      "num_tensors": 4466,
+      "aligned_4096": true,
+      "sha256": "2d1bff727004bff11e7921687808380e28668857c8b0b39f372f8256e2705a0f",
+      "elapsed_s": 41.31,
+      "kind": "backbone_hybrid_layer",
+      "layer": 30,
+      "tier_counts": {
+        "mxfp4_hot": 30,
+        "mul1_3b_warm": 208,
+        "mul1_2b_cold": 146
+      }
+    },
+    {
+      "file": "model-00034-of-00046.safetensors",
+      "file_size_bytes": 4791160832,
+      "header_total_bytes": 479232,
+      "num_tensors": 4484,
+      "aligned_4096": true,
+      "sha256": "2d8993b9f1161491f15e622f95961b9bcba051725950217e00b38c6ce6225909",
+      "elapsed_s": 42.79,
+      "kind": "backbone_hybrid_layer",
+      "layer": 31,
+      "tier_counts": {
+        "mxfp4_hot": 27,
+        "mul1_3b_warm": 204,
+        "mul1_2b_cold": 153
+      }
+    },
+    {
+      "file": "model-00035-of-00046.safetensors",
+      "file_size_bytes": 4758491136,
+      "header_total_bytes": 475136,
+      "num_tensors": 4449,
+      "aligned_4096": true,
+      "sha256": "b444709a3e290b12f6a6398ca4207655d051511f7c64e5cbaa13fc447d41c3fd",
+      "elapsed_s": 44.87,
+      "kind": "backbone_hybrid_layer",
+      "layer": 32,
+      "tier_counts": {
+        "mxfp4_hot": 32,
+        "mul1_3b_warm": 190,
+        "mul1_2b_cold": 162
+      }
+    },
+    {
+      "file": "model-00036-of-00046.safetensors",
+      "file_size_bytes": 4810121216,
+      "header_total_bytes": 471040,
+      "num_tensors": 4422,
+      "aligned_4096": true,
+      "sha256": "47c6a7a840e32c93072d20cbd6ede084edf87f36ddffcb3172625e8129a7e0b7",
+      "elapsed_s": 43.02,
+      "kind": "backbone_hybrid_layer",
+      "layer": 33,
+      "tier_counts": {
+        "mxfp4_hot": 36,
+        "mul1_3b_warm": 194,
+        "mul1_2b_cold": 154
+      }
+    },
+    {
+      "file": "model-00037-of-00046.safetensors",
+      "file_size_bytes": 4805996544,
+      "header_total_bytes": 475136,
+      "num_tensors": 4446,
+      "aligned_4096": true,
+      "sha256": "5e5d273bb8128b421374006da9a83fc767696bd46f74b2d48cccf44bbc891439",
+      "elapsed_s": 42.18,
+      "kind": "backbone_hybrid_layer",
+      "layer": 34,
+      "tier_counts": {
+        "mxfp4_hot": 32,
+        "mul1_3b_warm": 202,
+        "mul1_2b_cold": 150
+      }
+    },
+    {
+      "file": "model-00038-of-00046.safetensors",
+      "file_size_bytes": 4804231168,
+      "header_total_bytes": 479232,
+      "num_tensors": 4482,
+      "aligned_4096": true,
+      "sha256": "8e4f8f50424aa351733996b3d56e128577165cde0d2d654f1b64a4acb9206a0a",
+      "elapsed_s": 40.5,
+      "kind": "backbone_hybrid_layer",
+      "layer": 35,
+      "tier_counts": {
+        "mxfp4_hot": 26,
+        "mul1_3b_warm": 215,
+        "mul1_2b_cold": 143
+      }
+    },
+    {
+      "file": "model-00039-of-00046.safetensors",
+      "file_size_bytes": 4866723840,
+      "header_total_bytes": 475136,
+      "num_tensors": 4437,
+      "aligned_4096": true,
+      "sha256": "bf0d37fa9b912eb15484a5c221fca081bb59d7070a2baab089e670a24b14300f",
+      "elapsed_s": 39.93,
+      "kind": "backbone_hybrid_layer",
+      "layer": 36,
+      "tier_counts": {
+        "mxfp4_hot": 34,
+        "mul1_3b_warm": 210,
+        "mul1_2b_cold": 140
+      }
+    },
+    {
+      "file": "model-00040-of-00046.safetensors",
+      "file_size_bytes": 4844777472,
+      "header_total_bytes": 475136,
+      "num_tensors": 4452,
+      "aligned_4096": true,
+      "sha256": "d973364c2a8437df3043e5cd32bf8da1b86551c1d03537a3702b3793d9fdb337",
+      "elapsed_s": 39.92,
+      "kind": "backbone_hybrid_layer",
+      "layer": 37,
+      "tier_counts": {
+        "mxfp4_hot": 31,
+        "mul1_3b_warm": 213,
+        "mul1_2b_cold": 140
+      }
+    },
+    {
+      "file": "model-00041-of-00046.safetensors",
+      "file_size_bytes": 4908474368,
+      "header_total_bytes": 471040,
+      "num_tensors": 4416,
+      "aligned_4096": true,
+      "sha256": "235ed5423bcc8fb09ae57e4b12e9fcef73e4dd4599abea9d0207287d23c09183",
+      "elapsed_s": 38.37,
+      "kind": "backbone_hybrid_layer",
+      "layer": 38,
+      "tier_counts": {
+        "mxfp4_hot": 37,
+        "mul1_3b_warm": 214,
+        "mul1_2b_cold": 133
+      }
+    },
+    {
+      "file": "model-00042-of-00046.safetensors",
+      "file_size_bytes": 4899627008,
+      "header_total_bytes": 471040,
+      "num_tensors": 4416,
+      "aligned_4096": true,
+      "sha256": "0b8ba070ebc690f3e8b04e9718d95402f2178c47ef2e4d7e065866bd3d25b1a1",
+      "elapsed_s": 38.83,
+      "kind": "backbone_hybrid_layer",
+      "layer": 39,
+      "tier_counts": {
+        "mxfp4_hot": 37,
+        "mul1_3b_warm": 212,
+        "mul1_2b_cold": 135
+      }
+    }
+  ]
+}

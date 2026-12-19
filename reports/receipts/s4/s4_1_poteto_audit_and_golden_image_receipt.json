@@ -1,0 +1,97 @@
+{
+  "task": "S4-1",
+  "timestamp_utc": "2026-12-17T09:13:16.144145+00:00",
+  "poteto_and_fallback_audit": {
+    "surgical_patches": [
+      {
+        "name": "0077-hybrid-surgical-plan-and-prepared.patch",
+        "bytes": 60175,
+        "sha256": "82de2e4dd7dd3fdf655d20a4aa561e2708881dbd810e5c40a3bbd46674af62d6",
+        "fallback_or_todo_hits": 0
+      },
+      {
+        "name": "0078-lossless-mxfp8-bf16-spine-rms-l2pf.patch",
+        "bytes": 19032,
+        "sha256": "1fcac67e786de7dc4e25e70fa00cc6538d6ffae4d336fd4eb91200e2012eb9df",
+        "fallback_or_todo_hits": 0
+      },
+      {
+        "name": "0079-mixed-tier-moe-decode-and-qmma-prefill.patch",
+        "bytes": 39208,
+        "sha256": "a05794eaecb2a7b1300bf9fdf9935171e51e0b5be64aaf4f4bcb45579b96adb2",
+        "fallback_or_todo_hits": 0
+      },
+      {
+        "name": "0080-lossless-dspark-round-graph.patch",
+        "bytes": 17797,
+        "sha256": "4c50bac8a651c1b86a5d6875c4389ac9430d751e76369a101437fcd4651f52fe",
+        "fallback_or_todo_hits": 0
+      },
+      {
+        "name": "0081-dsv41-logprobs-and-hybrid-expert-topp.patch",
+        "bytes": 12105,
+        "sha256": "119baeada6c545e9b46d90de8c87231ac7a9f1a9277d38878f492104ee941045",
+        "fallback_or_todo_hits": 0
+      }
+    ],
+    "surgical_patch_count": 5,
+    "silent_fallback_hits": 0,
+    "splice_broad_except_lines": [],
+    "vision_encoder_fail_loud_verified": true,
+    "launch_tf_tp2_invariants": {
+      "image_golden_default": true,
+      "expert_topp_empty_default": true,
+      "topk_empty_default": true,
+      "roce_fallback_error": true,
+      "prepared_only_1": true,
+      "prepared_write_0": true,
+      "cgroup_118g_zero_swap": true,
+      "vision_cgroup_6g_zero_swap": true,
+      "vision_preload_0": true,
+      "hf_hub_offline_1": true
+    },
+    "all_launch_invariants_passed": true,
+    "license_firewall_pytest_passed": true,
+    "license_firewall_violations": 0
+  },
+  "toolchain_verification": {
+    "ptxas_arch": "sm_121a",
+    "ptxas_kernels_checked": 51,
+    "ptxas_spilling_kernels": 0,
+    "zig_tests_targets": [
+      "test-dsv41-surgical",
+      "test-dsv41-shared",
+      "test-dsv41-sm-host",
+      "test-dsv41-token-map",
+      "test-dsv41-state"
+    ],
+    "zig_tests_passed": true,
+    "zig_tests_exit_code": 0
+  },
+  "golden_image_promotion": {
+    "tag": "dsv41-tf-surgical:golden",
+    "promoted_from_tag": "dsv41-tf-surgical:v3",
+    "msi_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+    "asus_sha256": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+    "identical_match": true,
+    "asus_route_a_tags_remaining": [
+      "dsv41-tf-surgical:golden"
+    ],
+    "asus_pruned_tags": [
+      "dsv41-tf-surgical:v2",
+      "dsv41-tf-surgical:v3"
+    ],
+    "asus_post_prune_nvme_avail_bytes": 295023730688,
+    "asus_post_prune_nvme_avail_gib": 274.76,
+    "asus_nvme_ge_270_gib": true,
+    "sudo_used": false,
+    "nfs_used": false
+  },
+  "preserved_golden_assets": {
+    "asus_dsv41_surgical_v3_golden": "sha256:145bf6f5bcb4e3b652e0109f66af4aca84086686d23d7bea6a41142327b675c3",
+    "asus_qwen4_surgical_v2_31_golden": "sha256:6bb96cfe6be0c244e2b6b5c93a8ee8388994d1c38fd9b3bd767ecfa3837b595e",
+    "asus_stage_b_rank0_intact": true,
+    "asus_qwen4_systemd_unit_intact": true
+  },
+  "all_gates_passed": true
+}

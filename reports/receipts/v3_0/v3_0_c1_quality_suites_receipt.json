@@ -1,0 +1,170 @@
+{
+  "experiment": "V3-0 C1 Standard Quality Suites vs Native 1214",
+  "endpoint": "http://100.73.4.119:18402",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "settings": {
+    "temperature": 0.0,
+    "enable_thinking": false,
+    "max_tokens": 2048,
+    "concurrency": 3,
+    "code_prompt_template": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\\n```python\\n<task_prompt>\\n```",
+    "ifeval_prompt_template": "verbatim user prompt",
+    "caveat": "sudoingx's client script (evals.py) is not in the public repo; HumanEval+ and MBPP+ use EvalPlus's canonical OpenAI chat instruction_prefix + evalplus.sanitize, and IFEval uses verbatim prompts with Google Research's official instruction_following_eval verifier. Prompt formatting differences vs sudoingx's OpenRouter client may introduce minor per-item pairing variance."
+  },
+  "total_wall_s": 5653.89,
+  "suites": {
+    "humaneval": {
+      "suite": "humaneval",
+      "n": 164,
+      "base_pass@1": 0.963415,
+      "plus_pass@1": 0.902439,
+      "gen_errors": 0,
+      "truncated_2048": 4,
+      "mean_completion_tokens": 523.4,
+      "total_completion_tokens": 85837,
+      "vs_native_base": {
+        "n": 164,
+        "native": 0.97561,
+        "ours": 0.963415,
+        "delta_pp": -1.22,
+        "both_pass": 157,
+        "both_fail": 3,
+        "native_pass_ours_fail": 3,
+        "native_fail_ours_pass": 1,
+        "mcnemar_p": 0.625,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "vs_native_plus": {
+        "n": 164,
+        "native": 0.920732,
+        "ours": 0.902439,
+        "delta_pp": -1.829,
+        "both_pass": 147,
+        "both_fail": 12,
+        "native_pass_ours_fail": 4,
+        "native_fail_ours_pass": 1,
+        "mcnemar_p": 0.375,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "wall_gen_s": 853.84
+    },
+    "mbpp": {
+      "suite": "mbpp",
+      "n": 378,
+      "base_pass@1": 0.933862,
+      "plus_pass@1": 0.783069,
+      "gen_errors": 0,
+      "truncated_2048": 6,
+      "mean_completion_tokens": 449.65,
+      "total_completion_tokens": 169966,
+      "vs_native_base": {
+        "n": 378,
+        "native": 0.920635,
+        "ours": 0.933862,
+        "delta_pp": 1.323,
+        "both_pass": 342,
+        "both_fail": 19,
+        "native_pass_ours_fail": 6,
+        "native_fail_ours_pass": 11,
+        "mcnemar_p": 0.332306,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "vs_native_plus": {
+        "n": 378,
+        "native": 0.775132,
+        "ours": 0.783069,
+        "delta_pp": 0.794,
+        "both_pass": 284,
+        "both_fail": 73,
+        "native_pass_ours_fail": 9,
+        "native_fail_ours_pass": 12,
+        "mcnemar_p": 0.663624,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "wall_gen_s": 1870.87
+    },
+    "ifeval": {
+      "suite": "ifeval",
+      "n": 541,
+      "prompt_strict": 0.898336,
+      "prompt_loose": 0.918669,
+      "inst_strict": 0.930456,
+      "inst_loose": 0.943645,
+      "gen_errors": 0,
+      "truncated_2048": 9,
+      "mean_completion_tokens": 371.45,
+      "total_completion_tokens": 200955,
+      "vs_native_prompt_strict": {
+        "n": 541,
+        "native": 0.872458,
+        "ours": 0.898336,
+        "delta_pp": 2.588,
+        "both_pass": 459,
+        "both_fail": 42,
+        "native_pass_ours_fail": 13,
+        "native_fail_ours_pass": 27,
+        "mcnemar_p": 0.038477,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "vs_native_prompt_loose": {
+        "n": 541,
+        "native": 0.896488,
+        "ours": 0.918669,
+        "delta_pp": 2.218,
+        "both_pass": 472,
+        "both_fail": 31,
+        "native_pass_ours_fail": 13,
+        "native_fail_ours_pass": 25,
+        "mcnemar_p": 0.072951,
+        "verdict": "PASS (within noise / >= native)"
+      },
+      "wall_gen_s": 2834.1
+    }
+  },
+  "telemetry": {
+    "before": {
+      "ts": 1797505336.720792,
+      "asus": {
+        "mem_avail_gib": 6.677,
+        "swap_used_mib": 60.7
+      },
+      "msi": {
+        "mem_avail_gib": 5.609,
+        "swap_used_mib": 66.21
+      }
+    },
+    "after_humaneval": {
+      "ts": 1797506218.2638614,
+      "asus": {
+        "mem_avail_gib": 6.27,
+        "swap_used_mib": 60.54
+      },
+      "msi": {
+        "mem_avail_gib": 5.48,
+        "swap_used_mib": 66.04
+      }
+    },
+    "after_mbpp": {
+      "ts": 1797508149.842414,
+      "asus": {
+        "mem_avail_gib": 6.328,
+        "swap_used_mib": 60.3
+      },
+      "msi": {
+        "mem_avail_gib": 5.49,
+        "swap_used_mib": 65.93
+      }
+    },
+    "after_ifeval": {
+      "ts": 1797510989.9350314,
+      "asus": {
+        "mem_avail_gib": 6.259,
+        "swap_used_mib": 60.28
+      },
+      "msi": {
+        "mem_avail_gib": 5.463,
+        "swap_used_mib": 65.8
+      }
+    }
+  }
+}

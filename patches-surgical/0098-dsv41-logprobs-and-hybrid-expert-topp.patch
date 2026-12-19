@@ -1,0 +1,301 @@
+From 2e3e8cbc69f196d48ce62884e8a5685fa72757c0 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Thu, 17 Dec 2026 21:24:55 +0800
+Subject: [PATCH] 0098: dsv41 logprobs and hybrid expert top-p
+
+---
+ .../cuda/deepseek_v41/release_experts.cu      | 84 +++++++++++++++++++
+ zig/src/families/deepseek_v41/block_moe.zig   | 10 +++
+ .../deepseek_v41/kernels_release_ex.zig       | 22 +++++
+ .../deepseek_v41/kernels_replay_release.zig   | 15 ++++
+ .../families/deepseek_v41/serve_engine.zig    |  1 +
+ .../families/deepseek_v41/surgical_test.zig   | 68 +++++++++++++++
+ 6 files changed, 200 insertions(+)
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_experts.cu b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+index 9ca73d41..aa1354d8 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_experts.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+@@ -241,3 +241,87 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_hybrid_combine(Re
+         }
+     }
+ }
++
++
++// Hybrid MoE top-p expert pruning (TF_DSV41_EXPERT_TOPP): exact IEEE-754 match to router_gemv.cu:prune_row.
++// 1 thread per row 0..m-1, KMAX = 16, zero stack frame / zero register spill.
++// Pruned slots get w = 0.0f and id = -1 (skipped natively by tf_dsv41_rel_group and tf_dsv41_rel_mul1_remap).
++struct RelToppPrune {
++    int* ids;
++    float* wts;
++    float topp;
++    float min_w;
++    float scale;
++    int m;
++    int topk;
++    int min_k;
++};
++
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_topp_prune(RelToppPrune p) {
++    constexpr int KMAX = 16;
++    const int K = p.topk < KMAX ? p.topk : KMAX;
++    if (K <= 0) return;
++    for (int row = blockIdx.x * 256 + threadIdx.x; row < p.m; row += gridDim.x * 256) {
++        int* const rp = p.ids + (long long)row * p.topk;
++        float* const rw = p.wts + (long long)row * p.topk;
++
++        float w[KMAX], f[KMAX], excl[KMAX];
++        int rank[KMAX];
++        bool keep[KMAX];
++
++        float total = 0.0f;
++#pragma unroll
++        for (int i = 0; i < KMAX; ++i) {
++            w[i] = (i < K) ? rw[i] : 0.0f;
++            if (i < K) total = __fadd_rn(total, w[i]);
++        }
++#pragma unroll
++        for (int i = 0; i < KMAX; ++i) {
++            f[i] = (i < K) ? __fdiv_rn(w[i], total) : 0.0f;
++        }
++#pragma unroll
++        for (int i = 0; i < KMAX; ++i) {
++            int r = 0;
++#pragma unroll
++            for (int j = 0; j < KMAX; ++j) {
++                if (i < K && j < K) r += (f[j] > f[i]) || (f[j] == f[i] && j < i);
++            }
++            rank[i] = r;
++        }
++        float acc = 0.0f;
++#pragma unroll
++        for (int r = 0; r < KMAX; ++r) {
++#pragma unroll
++            for (int i = 0; i < KMAX; ++i) {
++                if (r < K && i < K && rank[i] == r) {
++                    excl[i] = acc;
++                    acc = __fadd_rn(acc, f[i]);
++                }
++            }
++        }
++        int nk = 0;
++        float ks = 0.0f;
++#pragma unroll
++        for (int i = 0; i < KMAX; ++i) {
++            if (i < K) {
++                keep[i] = ((excl[i] < p.topp) && (f[i] >= p.min_w)) || (rank[i] < p.min_k);
++                nk += keep[i] ? 1 : 0;
++                ks = __fadd_rn(ks, keep[i] ? w[i] : 0.0f);
++            } else {
++                keep[i] = false;
++            }
++        }
++        if (nk >= K) continue;
++#pragma unroll
++        for (int i = 0; i < KMAX; ++i) {
++            if (i < K) {
++                if (keep[i]) {
++                    rw[i] = __fmul_rn(p.scale, __fdiv_rn(w[i], ks));
++                } else {
++                    rw[i] = 0.0f;
++                    rp[i] = -1;
++                }
++            }
++        }
++    }
++}
+diff --git a/zig/src/families/deepseek_v41/block_moe.zig b/zig/src/families/deepseek_v41/block_moe.zig
+index 1f2b56a0..f7c13fb4 100644
+--- a/zig/src/families/deepseek_v41/block_moe.zig
++++ b/zig/src/families/deepseek_v41/block_moe.zig
+@@ -189,6 +189,16 @@ fn hybridMoeDecode(e: *E, L: u32, hot_count: u32, mul1_count: u32) !void {
+     const rel_pick = try e.buf("L.rel.pick", .{}, .i32, &.{ n, topk });
+     const rel_wts = try e.buf("L.rel.wts", .{}, .f32, &.{ n, topk });
+     try rm.routeExact(e, L, n, x, "bias", topk, rel_pick, rel_wts);
++    if (e.o.expert_topp) |topp| if (topp > 0.0 and topp < 1.0) {
++        try e.ext(rd.ext ++ ".topp_prune", &.{
++            rel_pick,
++            rel_wts,
++            .{ .f = topp },
++            .{ .f = 0.0 },
++            .{ .f = E.dec(e.cfg.routed_scale) },
++            .{ .i = 3 },
++        });
++    };
+     // Hot MXFP4 + lossless MXFP8 shared -> FP32 L.rel.hot_out [n, D]
+     const hot_out = try e.buf("L.rel.hot_out", .{}, .f32, &.{ n, D });
+     try rm.hotAndShared(e, L, n, x, rel_pick, rel_wts, topk, hot_count, hot_out);
+diff --git a/zig/src/families/deepseek_v41/kernels_release_ex.zig b/zig/src/families/deepseek_v41/kernels_release_ex.zig
+index bc8c2123..9bf54df5 100644
+--- a/zig/src/families/deepseek_v41/kernels_release_ex.zig
++++ b/zig/src/families/deepseek_v41/kernels_release_ex.zig
+@@ -126,10 +126,23 @@ pub const HybridCombine = extern struct {
+     f32: c_int = 0,
+ };
+ 
++/// Mirrors RelToppPrune: in-place IEEE-754 top-p expert pruning on [m, topk] router picks/weights.
++pub const ToppPrune = extern struct {
++    ids: u64,
++    wts: u64,
++    topp: f32,
++    min_w: f32,
++    scale: f32,
++    m: c_int,
++    topk: c_int,
++    min_k: c_int,
++};
++
+ comptime {
+     std.debug.assert(@sizeOf(Group) == 72 and @sizeOf(GateUp) == 176 and @sizeOf(Down) == 72);
+     std.debug.assert(@sizeOf(Combine) == 72 and @sizeOf(Swiglu) == 64);
+     std.debug.assert(@sizeOf(Mul1Remap) == 56 and @sizeOf(HybridAdd) == 56 and @sizeOf(HybridCombine) == 48);
++    std.debug.assert(@sizeOf(ToppPrune) == 40);
+ }
+ 
+ pub const group_threads = 1024;
+@@ -179,6 +192,7 @@ pub const Functions = struct {
+     mul1_remap: cuda.Function,
+     hybrid_add: cuda.Function,
+     hybrid_combine: cuda.Function,
++    topp_prune: cuda.Function,
+ 
+     pub fn resolve(m: cuda.Module) !Functions {
+         const f: Functions = .{
+@@ -190,6 +204,7 @@ pub const Functions = struct {
+             .mul1_remap = try m.function("tf_dsv41_rel_mul1_remap"),
+             .hybrid_add = try m.function("tf_dsv41_rel_hybrid_add"),
+             .hybrid_combine = try m.function("tf_dsv41_rel_hybrid_combine"),
++            .topp_prune = try m.function("tf_dsv41_rel_topp_prune"),
+         };
+         for ([_]Size{ .decode, .prompt }) |size| for ([_]u32{ 2, 1 }, [_]cuda.Function{ f.gateup[@backingInt(size)], f.down[@backingInt(size)] }) |nb, fun| {
+             const t = tile(nb, size);
+@@ -299,6 +314,13 @@ pub const Ops = struct {
+         args.add(p);
+         try cuda.launch.launch(o.f.hybrid_combine, .{ .grid = .{ .x = ctas(mn, glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
+     }
++
++    pub fn toppPrune(o: Ops, p: ToppPrune) !void {
++        if (p.m <= 0 or p.topk <= 0 or p.topk > 16 or p.min_k < 0) return error.Shape;
++        var args: cuda.Args = .{};
++        args.add(p);
++        try cuda.launch.launch(o.f.topp_prune, .{ .grid = .{ .x = ctas(@intCast(p.m), glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
++    }
+ };
+ 
+ /// Gate/up's shape checks: whole groups, 16-byte code rows and weight rows (the stages read 16-byte chunks).
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index b5d7ef1b..50a110a2 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -251,5 +251,20 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         });
+         return true;
+     }
++    if (is(func, "topp_prune")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "ids", "wts", "topp", "min_w", "scale", "min_k" } };
++        const ids = try c.tensor(0);
++        try ex.toppPrune(.{
++            .ids = ids.ptr,
++            .wts = try c.ptr(1),
++            .topp = @floatCast(try c.float(2)),
++            .min_w = @floatCast(try c.float(3)),
++            .scale = @floatCast(try c.float(4)),
++            .m = try rows(ids),
++            .topk = try cols(ids),
++            .min_k = @intCast(try c.int(5)),
++        });
++        return true;
++    }
+     return error.Unsupported;
+ }
+diff --git a/zig/src/families/deepseek_v41/serve_engine.zig b/zig/src/families/deepseek_v41/serve_engine.zig
+index 5307accb..211b13c0 100644
+--- a/zig/src/families/deepseek_v41/serve_engine.zig
++++ b/zig/src/families/deepseek_v41/serve_engine.zig
+@@ -164,6 +164,7 @@ pub const Served = struct {
+         s.x.attach(&s.core);
+         const window: u32 = @intCast(@min(context orelse m.f.opts.limit, m.f.opts.limit));
+         s.host = api.LaneHost.init(gpa, io, &s.core, hostInfo(.{ .benchmark_ranks = m.session.nccl.size, .benchmark_group = m.benchmark_group, .draft_kv = if (m.pass != null) .{ .bytes = @as(u64, @intCast(@import("dspark_emit.zig").ringRows(m.f.cfg))) * m.f.cfg.mtp_layers * (576 + 8), .dtype = .fp8_bf16 } else null, .lanes = m.slots, .context_window = window, .prefill_step = m.gt.prefill_rows, .structures = m.grammar != null, .sessions = m.sessions != null }));
++        s.host.info_.logprobs = tgt.vtable.scored_prompt != null;
+         s.host.info_.draft_sources = draftSources(m.pass != null, s.cfg.max_copy > 0);
+         s.vision_sc = null;
+         if (@import("sys").environment.rawText("TF_DSV41_VISION_ADDR")) |raw_va| {
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 93142941..863b481e 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -234,3 +234,71 @@ test "surgical 0080: lossless 3-layer DSpark keeps W=3->J=2 compaction, release
+     try testing.expect(saw_bf16_head);
+     try testing.expect(!saw_kit);
+ }
++
++
++test "surgical 0081: hybridMoeDecode emits topp_prune iff 0 < expert_topp < 1, and GpuTarget advertises scored_prompt" {
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try makeHybridWidths(a, &cfg);
++
++    // Unset expert_topp (1.0 unpruned): 0 topp_prune calls emitted
++    var e_off: block.Emitter = .{
++        .a = a,
++        .cfg = &cfg,
++        .w = &w,
++        .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true, .x3ld_epi = true, .expert_topp = null },
++        .n = 6,
++        .start = 0,
++    };
++    try block_moe.moe(&e_off, 0);
++    for (e_off.out.items) |c| {
++        try testing.expect(!std.mem.eql(u8, c.name, release_dense.ext ++ ".topp_prune"));
++    }
++
++    // Active expert_topp = 0.95: emits exactly 1 topp_prune call right after router, before hot group
++    var e_on: block.Emitter = .{
++        .a = a,
++        .cfg = &cfg,
++        .w = &w,
++        .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true, .x3ld_epi = true, .expert_topp = 0.95 },
++        .n = 6,
++        .start = 0,
++    };
++    try block_moe.moe(&e_on, 0);
++    var prune_idx: ?usize = null;
++    var route_idx: ?usize = null;
++    var group_idx: ?usize = null;
++    for (e_on.out.items, 0..) |c, idx| {
++        if (std.mem.eql(u8, c.name, "tf_dsv41_router_gemv_v2.route")) route_idx = idx;
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".topp_prune")) {
++            try testing.expect(prune_idx == null);
++            prune_idx = idx;
++            try testing.expectEqual(@as(f64, 0.95), c.args[2].arg.f);
++            try testing.expectEqual(@as(f64, 0.0), c.args[3].arg.f);
++            try testing.expectEqual(@as(i64, 3), c.args[5].arg.i);
++        }
++        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".group")) group_idx = idx;
++    }
++    try testing.expect(route_idx != null and prune_idx != null and group_idx != null);
++    try testing.expect(route_idx.? < prune_idx.? and prune_idx.? < group_idx.?);
++
++    // Unpruned boundary expert_topp = 1.0 also emits 0 topp_prune calls
++    var e_one: block.Emitter = .{
++        .a = a,
++        .cfg = &cfg,
++        .w = &w,
++        .o = .{ .format = .exl3, .world = 2, .rank = 0, .r1 = true, .x3ld_epi = true, .expert_topp = 1.0 },
++        .n = 6,
++        .start = 0,
++    };
++    try block_moe.moe(&e_one, 0);
++    for (e_one.out.items) |c| {
++        try testing.expect(!std.mem.eql(u8, c.name, release_dense.ext ++ ".topp_prune"));
++    }
++
++    // Target.VTable exposes scored_prompt (wired into serve_engine.zig s.host.info_.logprobs)
++    const iface = @import("draft/iface.zig");
++    try testing.expect(@hasField(iface.Target.VTable, "scored_prompt"));
++}
+-- 
+2.56.1
+

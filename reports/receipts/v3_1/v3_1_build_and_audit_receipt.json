@@ -1,0 +1,116 @@
+{
+  "milestone": "V3-1",
+  "image_tag": "dsv41-tf-surgical:v3-1",
+  "image_sha256": "sha256:662bafa54bc461556741ce2b74922d0465c80d259e95b48450c4a83dc6c9635c",
+  "identical_digest_asus_and_msi": true,
+  "protected_golden_untouched": "sha256:1d1da3463a6759f08c46d1749a7b54d7d5247d1b502d00204a7119ea5a90564e",
+  "upstream_base": {
+    "tf_ref": "83b5b7f186570f74066f31454b43f499d54a8628",
+    "miaai_ref": "e3eaf5b8cb457a5b75f7026ab5e35ddb33951dc6",
+    "miaai_version": "v1.4.2",
+    "upstream_patches_count": 92,
+    "license_firewall_violations": 0
+  },
+  "surgical_patches": [
+    {
+      "name": "0094-hybrid-surgical-plan-and-prepared.patch",
+      "bytes": 60646,
+      "sha256": "776aee2d5efff2f6240e41d9813c6ed8671292f592ce82619e7de4af71318489"
+    },
+    {
+      "name": "0095-lossless-mxfp8-bf16-spine-rms-l2pf.patch",
+      "bytes": 19013,
+      "sha256": "d7ed3add2295be2c9490d96f368321f3c929ebbc03e911bb32b87bf5bd6f871c"
+    },
+    {
+      "name": "0096-mixed-tier-moe-decode-and-qmma-prefill.patch",
+      "bytes": 39202,
+      "sha256": "03229e059c1023d586c462359b2d6c57032bd30b2034315d57a1b14d0e30673e"
+    },
+    {
+      "name": "0097-lossless-dspark-round-graph.patch",
+      "bytes": 17791,
+      "sha256": "d6ce4930f7bb601ad08e08ee4ae00a30c3a31203457a82d0afb2426b2993ebf0"
+    },
+    {
+      "name": "0098-dsv41-logprobs-and-hybrid-expert-topp.patch",
+      "bytes": 12733,
+      "sha256": "7ba0c14d27920f1fa7b57224f86d2327279a3894a55a7494a5895b832de31913"
+    }
+  ],
+  "zig_tests": {
+    "targets": [
+      "test-dsv41-surgical",
+      "test-dsv41-shared",
+      "test-dsv41-sm-host",
+      "test-dsv41-token-map",
+      "test-dsv41-state"
+    ],
+    "passed": true,
+    "exit_code": 0
+  },
+  "ptxas_zero_spill": {
+    "arch": "sm_121a",
+    "total_kernels_checked": 51,
+    "total_spilling_kernels": 0,
+    "gate_passed": true
+  },
+  "compute_sanitizer": {
+    "memcheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= ERROR SUMMARY: 0 errors"
+    },
+    "racecheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)"
+    },
+    "synccheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= ERROR SUMMARY: 0 errors"
+    }
+  },
+  "prepared_ranks_image_bias": {
+    "rank0_hash_dir": "96f77e1a15bde1f1364795b16bb14b6aad76b7dc0066c729d4f06360689eb891",
+    "rank1_hash_dir": "d1844dcb8e2a4d5798387553e9f61b4f5223d8c5520afe880dfe5aeed2fe96a3",
+    "files_per_rank": 44,
+    "gib_per_rank": 95.98,
+    "verify_prepared_only_hits": {
+      "rank0": 44,
+      "rank1": 44
+    },
+    "golden_prepared_untouched": true
+  },
+  "cx7_transfer_msi_to_asus": {
+    "link": "10.1.1.11 -> 10.1.1.10 (200GbE CX7, 0 B WiFi)",
+    "image_stream_s": 160,
+    "prepared_r0_stream_s": 149
+  },
+  "boot_512k_v31": {
+    "context": 524288,
+    "pool_tokens": 786432,
+    "knobs": {
+      "PREFILL_PIECES": 1,
+      "PREFILL_DECODE_ROWS": 512,
+      "SSE_PACE": 1,
+      "SESSION_MARKS": 1
+    },
+    "ready_s": 49,
+    "post_boot_mem_avail_gib": {
+      "asus": 10.9366,
+      "msi": 10.8397
+    },
+    "swap_growth_mib": {
+      "asus": 0.0,
+      "msi": 0.0
+    }
+  }
+}

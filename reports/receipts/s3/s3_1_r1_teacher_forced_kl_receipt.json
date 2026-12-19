@@ -1,0 +1,312 @@
+{
+  "task": "S3-1",
+  "timestamp_utc": "2026-12-17T06:41:52.383816+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "expert_topp": "1.0 (unset / unpruned)",
+  "unique_prefixes_queried": 1556,
+  "elapsed_s": 345.7,
+  "primary_same_weights_vs_stage_b": {
+    "reference_stage": "Stage-A (Lossless 1214 Spine + DSpark MXFP4 + NVMe FP8 Engram + 3.0b MUL1 Experts)",
+    "expected_positions": 944,
+    "overall": {
+      "positions": 944,
+      "mean_kl_tf_vs_ref": 0.006492,
+      "mean_kl_ref_vs_tf": 0.006549,
+      "top1_agreement_pct": 97.99,
+      "mean_abs_delta_logprob": 0.024568
+    },
+    "per_domain": {
+      "chinese_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.015681,
+        "mean_kl_ref_vs_tf": 0.016402,
+        "top1_agreement_pct": 96.88,
+        "mean_abs_delta_logprob": 0.046707
+      },
+      "coding": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.003024,
+        "mean_kl_ref_vs_tf": 0.002975,
+        "top1_agreement_pct": 98.83,
+        "mean_abs_delta_logprob": 0.015634
+      },
+      "english_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.013629,
+        "mean_kl_ref_vs_tf": 0.01304,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.050417
+      },
+      "long_context": {
+        "positions": 64,
+        "mean_kl_tf_vs_ref": 0.003499,
+        "mean_kl_ref_vs_tf": 0.003779,
+        "top1_agreement_pct": 98.44,
+        "mean_abs_delta_logprob": 0.011364
+      },
+      "math": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.002344,
+        "mean_kl_ref_vs_tf": 0.002613,
+        "top1_agreement_pct": 98.83,
+        "mean_abs_delta_logprob": 0.013702
+      },
+      "tool_calling": {
+        "positions": 112,
+        "mean_kl_tf_vs_ref": 0.006952,
+        "mean_kl_ref_vs_tf": 0.006619,
+        "top1_agreement_pct": 99.11,
+        "mean_abs_delta_logprob": 0.022532
+      }
+    },
+    "per_prompt": [
+      {
+        "id": "code_cuda_01",
+        "domain": "coding",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.00333,
+        "mean_kl_ref_vs_tf": 0.003199,
+        "top1_agreement_pct": 98.44,
+        "mean_abs_delta_logprob": 0.019149
+      },
+      {
+        "id": "code_python_02",
+        "domain": "coding",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.002718,
+        "mean_kl_ref_vs_tf": 0.00275,
+        "top1_agreement_pct": 99.22,
+        "mean_abs_delta_logprob": 0.012119
+      },
+      {
+        "id": "math_nt_03",
+        "domain": "math",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.002804,
+        "mean_kl_ref_vs_tf": 0.003436,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.010795
+      },
+      {
+        "id": "math_comb_04",
+        "domain": "math",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.001883,
+        "mean_kl_ref_vs_tf": 0.001789,
+        "top1_agreement_pct": 97.66,
+        "mean_abs_delta_logprob": 0.016608
+      },
+      {
+        "id": "prose_zh_05",
+        "domain": "chinese_prose",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.015681,
+        "mean_kl_ref_vs_tf": 0.016402,
+        "top1_agreement_pct": 96.88,
+        "mean_abs_delta_logprob": 0.046707
+      },
+      {
+        "id": "prose_en_06",
+        "domain": "english_prose",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.013629,
+        "mean_kl_ref_vs_tf": 0.01304,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.050417
+      },
+      {
+        "id": "tool_json_07",
+        "domain": "tool_calling",
+        "positions_evaluated": 69,
+        "mean_kl_tf_vs_ref": 0.008578,
+        "mean_kl_ref_vs_tf": 0.008263,
+        "top1_agreement_pct": 98.55,
+        "mean_abs_delta_logprob": 0.027765
+      },
+      {
+        "id": "tool_sql_08",
+        "domain": "tool_calling",
+        "positions_evaluated": 43,
+        "mean_kl_tf_vs_ref": 0.004343,
+        "mean_kl_ref_vs_tf": 0.003982,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.014135
+      },
+      {
+        "id": "longctx_8k_09",
+        "domain": "long_context",
+        "positions_evaluated": 31,
+        "mean_kl_tf_vs_ref": 0.001314,
+        "mean_kl_ref_vs_tf": 0.001169,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.00587
+      },
+      {
+        "id": "longctx_24k_10",
+        "domain": "long_context",
+        "positions_evaluated": 33,
+        "mean_kl_tf_vs_ref": 0.005551,
+        "mean_kl_ref_vs_tf": 0.00623,
+        "top1_agreement_pct": 96.97,
+        "mean_abs_delta_logprob": 0.016525
+      }
+    ]
+  },
+  "secondary_pre_waterfill_vs_stage_a": {
+    "reference_stage": "Stage-A (Lossless 1214 Spine + DSpark MXFP4 + NVMe FP8 Engram + 3.0b MUL1 Experts)",
+    "expected_positions": 941,
+    "overall": {
+      "positions": 941,
+      "mean_kl_tf_vs_ref": 0.020889,
+      "mean_kl_ref_vs_tf": 0.021545,
+      "top1_agreement_pct": 96.81,
+      "mean_abs_delta_logprob": 0.049806
+    },
+    "per_domain": {
+      "chinese_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.069281,
+        "mean_kl_ref_vs_tf": 0.076525,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.129134
+      },
+      "coding": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.00708,
+        "mean_kl_ref_vs_tf": 0.006647,
+        "top1_agreement_pct": 97.27,
+        "mean_abs_delta_logprob": 0.030378
+      },
+      "english_prose": {
+        "positions": 128,
+        "mean_kl_tf_vs_ref": 0.030575,
+        "mean_kl_ref_vs_tf": 0.026777,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.077028
+      },
+      "long_context": {
+        "positions": 64,
+        "mean_kl_tf_vs_ref": 0.003078,
+        "mean_kl_ref_vs_tf": 0.004035,
+        "top1_agreement_pct": 98.44,
+        "mean_abs_delta_logprob": 0.009389
+      },
+      "math": {
+        "positions": 256,
+        "mean_kl_tf_vs_ref": 0.014619,
+        "mean_kl_ref_vs_tf": 0.013754,
+        "top1_agreement_pct": 96.88,
+        "mean_abs_delta_logprob": 0.038196
+      },
+      "tool_calling": {
+        "positions": 109,
+        "mean_kl_tf_vs_ref": 0.010306,
+        "mean_kl_ref_vs_tf": 0.014407,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.021309
+      }
+    },
+    "per_prompt": [
+      {
+        "id": "code_cuda_01",
+        "domain": "coding",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.007168,
+        "mean_kl_ref_vs_tf": 0.00644,
+        "top1_agreement_pct": 98.44,
+        "mean_abs_delta_logprob": 0.025766
+      },
+      {
+        "id": "code_python_02",
+        "domain": "coding",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.006992,
+        "mean_kl_ref_vs_tf": 0.006853,
+        "top1_agreement_pct": 96.09,
+        "mean_abs_delta_logprob": 0.034991
+      },
+      {
+        "id": "math_nt_03",
+        "domain": "math",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.023114,
+        "mean_kl_ref_vs_tf": 0.021305,
+        "top1_agreement_pct": 96.09,
+        "mean_abs_delta_logprob": 0.048245
+      },
+      {
+        "id": "math_comb_04",
+        "domain": "math",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.006124,
+        "mean_kl_ref_vs_tf": 0.006203,
+        "top1_agreement_pct": 97.66,
+        "mean_abs_delta_logprob": 0.028147
+      },
+      {
+        "id": "prose_zh_05",
+        "domain": "chinese_prose",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.069281,
+        "mean_kl_ref_vs_tf": 0.076525,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.129134
+      },
+      {
+        "id": "prose_en_06",
+        "domain": "english_prose",
+        "positions_evaluated": 128,
+        "mean_kl_tf_vs_ref": 0.030575,
+        "mean_kl_ref_vs_tf": 0.026777,
+        "top1_agreement_pct": 94.53,
+        "mean_abs_delta_logprob": 0.077028
+      },
+      {
+        "id": "tool_json_07",
+        "domain": "tool_calling",
+        "positions_evaluated": 66,
+        "mean_kl_tf_vs_ref": 0.013141,
+        "mean_kl_ref_vs_tf": 0.020448,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.025857
+      },
+      {
+        "id": "tool_sql_08",
+        "domain": "tool_calling",
+        "positions_evaluated": 43,
+        "mean_kl_tf_vs_ref": 0.005955,
+        "mean_kl_ref_vs_tf": 0.005136,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.014328
+      },
+      {
+        "id": "longctx_8k_09",
+        "domain": "long_context",
+        "positions_evaluated": 31,
+        "mean_kl_tf_vs_ref": 0.001679,
+        "mean_kl_ref_vs_tf": 0.002462,
+        "top1_agreement_pct": 100.0,
+        "mean_abs_delta_logprob": 0.003008
+      },
+      {
+        "id": "longctx_24k_10",
+        "domain": "long_context",
+        "positions_evaluated": 33,
+        "mean_kl_tf_vs_ref": 0.004391,
+        "mean_kl_ref_vs_tf": 0.005513,
+        "top1_agreement_pct": 96.97,
+        "mean_abs_delta_logprob": 0.015383
+      }
+    ]
+  },
+  "surgical_v3_stage_b_vs_stage_a_reference": {
+    "mean_kl_stage_b_vs_stage_a": 0.019409,
+    "top1_agreement_pct": 97.45
+  },
+  "exit_gates": {
+    "kl_vs_stage_b_le_0_0055": false,
+    "top1_vs_stage_b_ge_98_5": false,
+    "all_passed": false
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "experiment": "V3-0 Experiment G: 1M vs 512K Context Sizing Test",
+  "timestamp": "2026-12-17T21:02:32+0800",
+  "boot_1m": {
+    "label": "1M_baseline",
+    "context": 1048576,
+    "pool_tokens": 1572864,
+    "boot_s": 57.87,
+    "pre_boot": {
+      "ts": 1797512187.3,
+      "asus": {
+        "mem_avail_gib": 117.2182,
+        "mem_avail_mib": 120031.43,
+        "swap_used_mib": 60.14,
+        "buddy_orders_9_12": {
+          "DMA": [
+            16,
+            17,
+            8,
+            5
+          ],
+          "Normal": [
+            7183,
+            5575,
+            3112,
+            1489
+          ]
+        }
+      },
+      "msi": {
+        "mem_avail_gib": 117.3689,
+        "mem_avail_mib": 120185.74,
+        "swap_used_mib": 65.77,
+        "buddy_orders_9_12": {
+          "DMA": [
+            4,
+            4,
+            7,
+            5
+          ],
+          "Normal": [
+            10443,
+            6081,
+            2484,
+            1071
+          ]
+        }
+      }
+    },
+    "post_boot": {
+      "ts": 1797512248.89,
+      "asus": {
+        "mem_avail_gib": 9.4069,
+        "mem_avail_mib": 9632.64,
+        "swap_used_mib": 60.14,
+        "buddy_orders_9_12": {
+          "DMA": [
+            14,
+            17,
+            9,
+            5
+          ],
+          "Normal": [
+            443,
+            290,
+            501,
+            23
+          ]
+        }
+      },
+      "msi": {
+        "mem_avail_gib": 9.1065,
+        "mem_avail_mib": 9325.07,
+        "swap_used_mib": 65.71,
+        "buddy_orders_9_12": {
+          "DMA": [
+            13,
+            10,
+            10,
+            5
+          ],
+          "Normal": [
+            906,
+            745,
+            70,
+            0
+          ]
+        }
+      }
+    },
+    "post_256k": {
+      "ts": 1797512367.28,
+      "asus": {
+        "mem_avail_gib": 8.6988,
+        "mem_avail_mib": 8907.55,
+        "swap_used_mib": 60.12
+      },
+      "msi": {
+        "mem_avail_gib": 8.5809,
+        "mem_avail_mib": 8786.89,
+        "swap_used_mib": 65.68
+      }
+    },
+    "swap_growth_post_boot_to_256k": {
+      "asus_mib": 0.0,
+      "msi_mib": 0.0
+    },
+    "cold_256k": {
+      "prompt_tokens": 240540,
+      "cached_tokens": 0,
+      "completion_tokens": 25,
+      "ttft_s": 114.603,
+      "prefill_tok_s": 2098.9,
+      "wall_s": 114.991,
+      "needle_hits": 3,
+      "answer": "Amber: 8429104, Cobalt: 3917462, Saffron: 6502831",
+      "poll_samples": 43,
+      "min_mem_avail_gib": {
+        "asus": 8.7182,
+        "msi": 8.3806
+      },
+      "max_swap_used_mib": {
+        "asus": 60.14,
+        "msi": 65.7
+      }
+    },
+    "kv_logs": {
+      "asus": [
+        "info: engram wkv: output-column sharded across 2 ranks (TF_DSV41_ENGRAM_WKV_SHARD=1)",
+        "info: dsv41 load: weights 42141 ms (25436 ms images, 11545 ms upload + digest), 96.0 GiB; prepared /prepared/cec8eccb2ace5d045ed1cd8faf4ee7a41d1d832d28daa61ce03f66cd5309acec/rank0: 44 read (96.0 GiB in 25421 ms), 0 built, 0 written (0 ms)",
+        "info: kv: before the pool: rank 0 pool 1,572,864 tokens = 2.62 GiB (1790 B a token); predicted worst MemAvailable 11.44 GiB (hard floor 2.0); the boot's growth is measured at its end",
+        "info: kv: rank 0: boot growth 4.51 GiB measured (MemAvailable 16.32 at the check - pool 2.62 - 9.19 now); worst serving point 7.19 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)",
+        "info: dsv41 draft costs: cached /cache/calib/calib-zig-fcf175edb6329b81.json, verify 1 / 16 rows 36.852 / 84.254 ms, pass 6.788 ms",
+        "[tensorfold] serving DeepSeek-V4.1-Flash-1214 at http://0.0.0.0:18402/v1 (sampling: temperature 1.0, top_p 1.0; drafts: DSpark + copies, draft KV 448512 bytes, fp8_bf16, per stream; context: 1048576; loaded in 46.4s)"
+      ],
+      "msi": [
+        "info: dsv41 load: weights 42613 ms (25918 ms images, 11576 ms upload + digest), 96.0 GiB; prepared /prepared/7edf0825442fa8e9db929191848304850b9a33c451dae8457c432dd4540d6a03/rank1: 44 read (96.0 GiB in 25916 ms), 0 built, 0 written (0 ms)",
+        "info: kv: before the pool: rank 1 pool 1,572,864 tokens = 2.62 GiB (1790 B a token); predicted worst MemAvailable 10.66 GiB (hard floor 2.0); the boot's growth is measured at its end",
+        "info: kv: rank 1: boot growth 3.56 GiB measured (MemAvailable 15.53 at the check - pool 2.62 - 9.35 now); worst serving point 7.35 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)"
+      ]
+    }
+  },
+  "boot_512k": {
+    "label": "512K_candidate",
+    "context": 524288,
+    "pool_tokens": 786432,
+    "boot_s": 54.9,
+    "pre_boot": {
+      "ts": 1797512374.57,
+      "asus": {
+        "mem_avail_gib": 117.2009,
+        "mem_avail_mib": 120013.69,
+        "swap_used_mib": 60.12,
+        "buddy_orders_9_12": {
+          "DMA": [
+            14,
+            17,
+            9,
+            5
+          ],
+          "Normal": [
+            7031,
+            5374,
+            3103,
+            1490
+          ]
+        }
+      },
+      "msi": {
+        "mem_avail_gib": 117.3655,
+        "mem_avail_mib": 120182.26,
+        "swap_used_mib": 65.64,
+        "buddy_orders_9_12": {
+          "DMA": [
+            13,
+            10,
+            10,
+            5
+          ],
+          "Normal": [
+            10028,
+            6233,
+            2557,
+            1125
+          ]
+        }
+      }
+    },
+    "post_boot": {
+      "ts": 1797512433.19,
+      "asus": {
+        "mem_avail_gib": 11.0595,
+        "mem_avail_mib": 11324.9,
+        "swap_used_mib": 60.1,
+        "buddy_orders_9_12": {
+          "DMA": [
+            13,
+            17,
+            9,
+            5
+          ],
+          "Normal": [
+            1384,
+            759,
+            283,
+            14
+          ]
+        }
+      },
+      "msi": {
+        "mem_avail_gib": 10.8185,
+        "mem_avail_mib": 11078.13,
+        "swap_used_mib": 65.61,
+        "buddy_orders_9_12": {
+          "DMA": [
+            12,
+            11,
+            9,
+            5
+          ],
+          "Normal": [
+            1423,
+            971,
+            63,
+            0
+          ]
+        }
+      }
+    },
+    "post_256k": {
+      "ts": 1797512551.59,
+      "asus": {
+        "mem_avail_gib": 10.3066,
+        "mem_avail_mib": 10554.01,
+        "swap_used_mib": 60.07
+      },
+      "msi": {
+        "mem_avail_gib": 10.2112,
+        "mem_avail_mib": 10456.29,
+        "swap_used_mib": 65.59
+      }
+    },
+    "swap_growth_post_boot_to_256k": {
+      "asus_mib": 0.0,
+      "msi_mib": 0.0
+    },
+    "cold_256k": {
+      "prompt_tokens": 240101,
+      "cached_tokens": 0,
+      "completion_tokens": 25,
+      "ttft_s": 114.517,
+      "prefill_tok_s": 2096.65,
+      "wall_s": 115.009,
+      "needle_hits": 3,
+      "answer": "Amber: 5193827, Cobalt: 7246109, Saffron: 4830295",
+      "poll_samples": 43,
+      "min_mem_avail_gib": {
+        "asus": 10.3339,
+        "msi": 10.0032
+      },
+      "max_swap_used_mib": {
+        "asus": 60.1,
+        "msi": 65.61
+      }
+    },
+    "kv_logs": {
+      "asus": [
+        "info: engram wkv: output-column sharded across 2 ranks (TF_DSV41_ENGRAM_WKV_SHARD=1)",
+        "info: dsv41 load: weights 42659 ms (25912 ms images, 11553 ms upload + digest), 96.0 GiB; prepared /prepared/cec8eccb2ace5d045ed1cd8faf4ee7a41d1d832d28daa61ce03f66cd5309acec/rank0: 44 read (96.0 GiB in 25899 ms), 0 built, 0 written (0 ms)",
+        "info: kv: before the pool: rank 0 pool 786,432 tokens = 1.31 GiB (1790 B a token); predicted worst MemAvailable 12.71 GiB (hard floor 2.0); the boot's growth is measured at its end",
+        "info: kv: rank 0: boot growth 4.18 GiB measured (MemAvailable 16.27 at the check - pool 1.31 - 10.78 now); worst serving point 8.78 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)",
+        "info: dsv41 draft costs: cached /cache/calib/calib-zig-fcf175edb6329b81.json, verify 1 / 16 rows 36.852 / 84.254 ms, pass 6.788 ms",
+        "[tensorfold] serving DeepSeek-V4.1-Flash-1214 at http://0.0.0.0:18402/v1 (sampling: temperature 1.0, top_p 1.0; drafts: DSpark + copies, draft KV 448512 bytes, fp8_bf16, per stream; context: 524288; loaded in 46.1s)"
+      ],
+      "msi": [
+        "info: dsv41 load: weights 42620 ms (25810 ms images, 11632 ms upload + digest), 96.0 GiB; prepared /prepared/7edf0825442fa8e9db929191848304850b9a33c451dae8457c432dd4540d6a03/rank1: 44 read (96.0 GiB in 25808 ms), 0 built, 0 written (0 ms)",
+        "info: kv: before the pool: rank 1 pool 786,432 tokens = 1.31 GiB (1790 B a token); predicted worst MemAvailable 12.53 GiB (hard floor 2.0); the boot's growth is measured at its end",
+        "info: kv: rank 1: boot growth 3.75 GiB measured (MemAvailable 16.09 at the check - pool 1.31 - 11.03 now); worst serving point 9.03 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)"
+      ]
+    }
+  },
+  "reclaimed_mem_avail": {
+    "post_boot": {
+      "asus_gib": 1.6526,
+      "msi_gib": 1.712
+    },
+    "post_256k": {
+      "asus_gib": 1.6078,
+      "msi_gib": 1.6303
+    },
+    "min_during_256k": {
+      "asus_gib": 1.6157,
+      "msi_gib": 1.6226
+    }
+  },
+  "aot_512k_check": {
+    "context_1m_variants": 139,
+    "context_512k_variants": 133,
+    "new_cubins_required": 0,
+    "rope_bin_regeneration_required": false
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "task": "S4-2",
+  "timestamp_utc": "2026-12-17T09:57:28.965521+00:00",
+  "host": "msi",
+  "source_root": "/home/jeff/models",
+  "destination_root": "/mnt/llamas/DeepSeek-V4.1-Flash-1214/packs/tensorfold-surgical",
+  "route_verification": {
+    "nas_ip": "192.168.1.196",
+    "route_output": "192.168.1.196 dev enP7s7 src 192.168.1.159 uid 1000 \n    cache",
+    "interface": "enP7s7",
+    "src_ip": "192.168.1.159",
+    "laptop_wifi_bytes": 0,
+    "sudo_used": false
+  },
+  "nas_space": {
+    "pre_free_gib": 9656.44,
+    "post_free_gib": 9274.19
+  },
+  "transfer_summary": {
+    "buffer_mib": 16,
+    "posix_fadv_dontneed_used": true,
+    "total_files": 298,
+    "total_bytes": 410436984330,
+    "total_gib": 382.2492,
+    "copied_bytes": 410436984330,
+    "copy_elapsed_s": 1955.77,
+    "wired_throughput_mb_s": 209.86,
+    "sha256sums_path": "/mnt/llamas/DeepSeek-V4.1-Flash-1214/packs/tensorfold-surgical/SHA256SUMS",
+    "sha256sums_entries": 298,
+    "exact_size_verified_100pct": true,
+    "size_mismatch_count": 0
+  },
+  "per_directory": {
+    "dsv41-tf-prepared-r0": {
+      "files": 45,
+      "bytes": 103058108481,
+      "gib": 95.9803,
+      "copied_bytes": 103058108481,
+      "skipped_identical_files": 0,
+      "elapsed_s": 490.75,
+      "throughput_mb_s": 210.0
+    },
+    "dsv41-tf-prepared-r1": {
+      "files": 45,
+      "bytes": 103058108481,
+      "gib": 95.9803,
+      "copied_bytes": 103058108481,
+      "skipped_identical_files": 0,
+      "elapsed_s": 489.95,
+      "throughput_mb_s": 210.34
+    },
+    "dsv41-tf-engram-r0": {
+      "files": 3,
+      "bytes": 101378321379,
+      "gib": 94.4159,
+      "copied_bytes": 101378321379,
+      "skipped_identical_files": 0,
+      "elapsed_s": 481.35,
+      "throughput_mb_s": 210.61
+    },
+    "dsv41-tf-engram-r1": {
+      "files": 3,
+      "bytes": 101379730627,
+      "gib": 94.4172,
+      "copied_bytes": 101379730627,
+      "skipped_identical_files": 0,
+      "elapsed_s": 485.89,
+      "throughput_mb_s": 208.65
+    },
+    "dsv41-tf-model-stub": {
+      "files": 54,
+      "bytes": 39717304,
+      "gib": 0.037,
+      "copied_bytes": 39717304,
+      "skipped_identical_files": 0,
+      "elapsed_s": 0.41,
+      "throughput_mb_s": 96.6
+    },
+    "dsv41-tf-assets": {
+      "files": 146,
+      "bytes": 552415979,
+      "gib": 0.5145,
+      "copied_bytes": 552415979,
+      "skipped_identical_files": 0,
+      "elapsed_s": 3.07,
+      "throughput_mb_s": 179.68
+    },
+    "dsv41-tf-vision-only": {
+      "files": 2,
+      "bytes": 970582079,
+      "gib": 0.9039,
+      "copied_bytes": 970582079,
+      "skipped_identical_files": 0,
+      "elapsed_s": 4.35,
+      "throughput_mb_s": 223.36
+    }
+  },
+  "cold_readback_verification": {
+    "files_verified": 10,
+    "bytes_verified": 105475308141,
+    "gib_verified": 98.2315,
+    "elapsed_s": 628.31,
+    "readback_throughput_mb_s": 167.87,
+    "all_matched": true,
+    "items": [
+      {
+        "rel_path": "dsv41-tf-model-stub/surgical_tiers.json",
+        "bytes": 161531,
+        "expected_sha256": "42c8106ca5e2782a2630a0890ef709bd8da486a30700695c3a4dc3b6083ca25d",
+        "readback_sha256": "42c8106ca5e2782a2630a0890ef709bd8da486a30700695c3a4dc3b6083ca25d",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-prepared-r0/pack_digest.hex",
+        "bytes": 65,
+        "expected_sha256": "bc33ef89fa1a73ceb33279a8ec8a357312021c80ee8ea5b144a1c3dfdbee6132",
+        "readback_sha256": "bc33ef89fa1a73ceb33279a8ec8a357312021c80ee8ea5b144a1c3dfdbee6132",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-prepared-r1/pack_digest.hex",
+        "bytes": 65,
+        "expected_sha256": "bc33ef89fa1a73ceb33279a8ec8a357312021c80ee8ea5b144a1c3dfdbee6132",
+        "readback_sha256": "bc33ef89fa1a73ceb33279a8ec8a357312021c80ee8ea5b144a1c3dfdbee6132",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-vision-only/model-vision.safetensors",
+        "bytes": 970564592,
+        "expected_sha256": "96921d0217bb75dde547f9db913b0435777ff90ef568c42a843e3c1787268643",
+        "readback_sha256": "96921d0217bb75dde547f9db913b0435777ff90ef568c42a843e3c1787268643",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-assets/rope.bin",
+        "bytes": 537919504,
+        "expected_sha256": "030154ab517199dddf65813861e099f96cc82d8d2c04a313b0360bf08f0f48bb",
+        "readback_sha256": "030154ab517199dddf65813861e099f96cc82d8d2c04a313b0360bf08f0f48bb",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-assets/engram-token-map.bin",
+        "bytes": 517680,
+        "expected_sha256": "f30d661debf455d35a7b7d689519030e8471de9bea24b15e6bd38fb1554a286b",
+        "readback_sha256": "f30d661debf455d35a7b7d689519030e8471de9bea24b15e6bd38fb1554a286b",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-prepared-r0/cec8eccb2ace5d045ed1cd8faf4ee7a41d1d832d28daa61ce03f66cd5309acec/rank0/L40.bin",
+        "bytes": 1294254080,
+        "expected_sha256": "7077ed3765948affb00fd0a4cc69c621c1a31a9df0ee842d8f0b2b547367b728",
+        "readback_sha256": "7077ed3765948affb00fd0a4cc69c621c1a31a9df0ee842d8f0b2b547367b728",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-prepared-r1/7edf0825442fa8e9db929191848304850b9a33c451dae8457c432dd4540d6a03/rank1/L40.bin",
+        "bytes": 1294254080,
+        "expected_sha256": "c8e9985cbb7e15483229c01aed510a1932aefcc37501e5825a69903a43b7929e",
+        "readback_sha256": "c8e9985cbb7e15483229c01aed510a1932aefcc37501e5825a69903a43b7929e",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-engram-r0/engram-l1-r0of2.bin",
+        "bytes": 50688463456,
+        "expected_sha256": "ce8458543add3633ad15fead9cdafe9ea6dc21a5712ef68e93f6b93d4e37d849",
+        "readback_sha256": "ce8458543add3633ad15fead9cdafe9ea6dc21a5712ef68e93f6b93d4e37d849",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-engram-r1/engram-l1-r1of2.bin",
+        "bytes": 50689173088,
+        "expected_sha256": "f8442bda379eea209ae1583f6786105f7fb0b1a3f785cbd641a6af92d677a130",
+        "readback_sha256": "f8442bda379eea209ae1583f6786105f7fb0b1a3f785cbd641a6af92d677a130",
+        "match": true
+      }
+    ]
+  },
+  "msi_memory_and_swap": {
+    "start": {
+      "mem_avail_gib": 117.365,
+      "swap_used_mib": 68.375
+    },
+    "end": {
+      "mem_avail_gib": 117.388,
+      "swap_used_mib": 68.125
+    },
+    "min_mem_avail_gib": 117.26,
+    "max_swap_used_mib": 68.375,
+    "swap_growth_mib": 0.0
+  },
+  "all_gates_passed": true
+}

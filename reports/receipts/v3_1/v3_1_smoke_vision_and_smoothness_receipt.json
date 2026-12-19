@@ -1,0 +1,221 @@
+{
+  "milestone": "V3-1",
+  "smoke_suite": {
+    "endpoint": "http://100.73.4.119:18402",
+    "model": "DeepSeek-V4.1-Flash-1214",
+    "mem_start": {
+      "ts": 1797517447.62,
+      "asus": {
+        "mem_avail_gib": 10.474,
+        "swap_used_mib": 58.28
+      },
+      "msi": {
+        "mem_avail_gib": 10.3841,
+        "swap_used_mib": 59.02
+      }
+    },
+    "checks": {
+      "health_vision_0087": {
+        "http_status": 200,
+        "elapsed_s": 0.0257,
+        "body": {
+          "status": "ok",
+          "model": "DeepSeek-V4.1-Flash-1214",
+          "model_ids": [
+            "DeepSeek-V4.1-Flash-1214"
+          ],
+          "max_batch_size": 4,
+          "vision": "ok",
+          "warming": false,
+          "memory": {
+            "active": 108398077240,
+            "cache": 0,
+            "peak": 108398842844
+          },
+          "live": {
+            "connections": 0,
+            "waiting": 0,
+            "decode_tokens_per_second": 0.0,
+            "prefill_tokens_per_second": 0.0
+          },
+          "version": "1.4.2",
+          "backend": "cuda"
+        },
+        "passed": true
+      },
+      "thinking_reasoning": {
+        "passed": true,
+        "reasoning_chars": 137,
+        "content": "FINAL: 4, 21",
+        "elapsed_s": 1.5038
+      },
+      "dsml_parallel_and_literal": {
+        "passed": true,
+        "parallel_tool_names": [
+          "get_stock_price",
+          "get_weather"
+        ],
+        "literal_tool_calls": 0,
+        "literal_preserved": true
+      },
+      "greedy_determinism_3x": {
+        "passed": true,
+        "unique_hashes": 1,
+        "sha256": "860b79076b92866bca98c5d1181815925a29927fabf580d4feedc57868263094"
+      },
+      "multiturn_prefix_cache": {
+        "passed": true,
+        "turn1_prompt_tokens": 64224,
+        "turn1_elapsed_s": 25.7242,
+        "turn2_prompt_tokens": 64244,
+        "turn2_cached_tokens": 64208,
+        "turn2_cache_hit_pct": 99.94,
+        "turn2_elapsed_s": 0.7217,
+        "recalled_token": true
+      },
+      "multi_image_bias_vl_and_cache_0088": {
+        "passed": true,
+        "turn1_cold_2img": {
+          "pt": 3534,
+          "cached": 0,
+          "hit_pct": 0.0,
+          "elapsed_s": 8.0093,
+          "text": "V31-IMG-ALPHA-8841 V31-IMG-BETA-2907",
+          "ocr_exact_2of2": true
+        },
+        "turn2_cached_2img": {
+          "pt": 3575,
+          "cached": 3520,
+          "hit_pct": 98.46,
+          "elapsed_s": 0.9008,
+          "text": "V31-IMG-BETA-2907",
+          "exact": true
+        },
+        "turn3_swapped_img_content_key_invalidation": {
+          "pt": 3534,
+          "cached": 0,
+          "hit_pct": 0.0,
+          "elapsed_s": 2.5262,
+          "text": "V31-IMG-ALPHA-8841, V31-IMG-GAMMA-5519",
+          "ocr_exact_new_img_no_stale_hit": true,
+          "cache_invalidated_on_image_change": true
+        },
+        "vision_idle_unloaded_logged": true,
+        "msi_mem_avail_gib": {
+          "pre_vision": 7.9375,
+          "loaded": 6.9441,
+          "post_idle_unload": 7.8391
+        },
+        "msi_swap_growth_mib": 0.0,
+        "vision_idle_unloaded_ts_utc": "14:32:33"
+      },
+      "zero_swap_and_uma_margin": {
+        "passed": true,
+        "mem_end": {
+          "ts": 1797517528.75,
+          "asus": {
+            "mem_avail_gib": 10.2081,
+            "swap_used_mib": 58.28
+          },
+          "msi": {
+            "mem_avail_gib": 8.1,
+            "swap_used_mib": 59.02
+          }
+        },
+        "swap_growth_mib": {
+          "asus": 0.0,
+          "msi": 0.0
+        }
+      }
+    },
+    "all_6_passed": true
+  },
+  "smoothness_suite": {
+    "url": "http://100.73.4.119:18402",
+    "model": "DeepSeek-V4.1-Flash-1214",
+    "salt": "sm17529",
+    "results": [
+      {
+        "name": "interrupted_c2",
+        "streams": 2,
+        "errors": 0,
+        "error_samples": [],
+        "deltas": 840,
+        "tokens": 840,
+        "agg_tok_s": 27.445693266369137,
+        "p50_ms": 30.123602991807275,
+        "p95_ms": 333.41015545156546,
+        "p99_ms": 373.4386387139966,
+        "max_ms": 512.7393559960183,
+        "gt100": 110,
+        "gt200": 108,
+        "gt500": 3,
+        "avg_ttft_ms": 504.3513634955161,
+        "wall_s": 31.113087777004694,
+        "disruptors": [
+          {
+            "prompt_tokens": 17796,
+            "ttft_ms": 18999.6,
+            "error": null
+          },
+          {
+            "prompt_tokens": 3131,
+            "ttft_ms": 2997.0,
+            "error": null
+          },
+          {
+            "prompt_tokens": 3131,
+            "ttft_ms": 8534.4,
+            "error": null
+          },
+          {
+            "prompt_tokens": 3136,
+            "ttft_ms": 14445.7,
+            "error": null
+          }
+        ]
+      },
+      {
+        "name": "steady_c2",
+        "streams": 2,
+        "errors": 0,
+        "error_samples": [],
+        "deltas": 480,
+        "tokens": 480,
+        "agg_tok_s": 61.31148541324798,
+        "p50_ms": 24.284492501465138,
+        "p95_ms": 73.37224451111977,
+        "p99_ms": 78.34651873956318,
+        "max_ms": 287.12525599985383,
+        "gt100": 1,
+        "gt200": 1,
+        "gt500": 0,
+        "avg_ttft_ms": 374.3315995016019,
+        "wall_s": 8.348245514003793
+      },
+      {
+        "name": "tool_stream",
+        "streams": 1,
+        "errors": 0,
+        "error_samples": [],
+        "deltas": 343,
+        "tokens": 380,
+        "agg_tok_s": 39.67523658845498,
+        "p50_ms": 20.043830008944497,
+        "p95_ms": 63.18804150141659,
+        "p99_ms": 72.42123753327176,
+        "max_ms": 141.88038800784852,
+        "gt100": 2,
+        "gt200": 0,
+        "gt500": 0,
+        "avg_ttft_ms": 718.343846994685,
+        "wall_s": 10.29640005499823,
+        "tool_deltas": 343,
+        "tool_p50_ms": 20.043830008944497,
+        "tool_p99_ms": 72.42123753327176,
+        "tool_max_ms": 141.88038800784852,
+        "finish_reason": "length"
+      }
+    ]
+  }
+}

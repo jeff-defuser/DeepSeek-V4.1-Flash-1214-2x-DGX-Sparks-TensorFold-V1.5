@@ -1,0 +1,655 @@
+{
+  "milestone": "V3-2",
+  "generated_at": "2026-12-18T00:54:39+0800",
+  "cluster": "2x NVIDIA DGX Spark GB10 (asus Rank 0 + msi Rank 1, TP=2 over CX7 RoCE)",
+  "serving_profile": "CONTEXT=524288, POOL_TOKENS=786432, PARALLEL=4, PREFILL_PIECES=1, PREFILL_DECODE_ROWS=512, SSE_PACE=1, SESSION_MARKS=1",
+  "runs": [
+    {
+      "name": "v3_1_baseline",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "0",
+        "IMAGE": "dsv41-tf-surgical:v3-1"
+      },
+      "boot_s": 89.29,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          37.423,
+          43.195,
+          47.404,
+          51.095,
+          54.641,
+          56.777,
+          60.385,
+          63.842,
+          66.548,
+          68.383,
+          72.528,
+          75.201,
+          80.207,
+          80.791,
+          82.4,
+          83.871
+        ],
+        "draft_narrow_W3_ms": [
+          6.872,
+          8.285,
+          8.835,
+          9.548
+        ],
+        "draft_wide_W5_ms": [
+          7.74,
+          9.013,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 67.049,
+          "min_tok_s": 65.347,
+          "max_tok_s": 67.193,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 37.542,
+          "min_tok_s": 36.947,
+          "max_tok_s": 37.679,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 94.034,
+          "min_tok_s": 92.006,
+          "max_tok_s": 94.632,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 118,
+          "accepted": 3534,
+          "proposed": 4418,
+          "accept_pct": 79.99,
+          "median_decode_s": 7.62,
+          "ms_per_round": 64.58
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 218,
+          "accepted": 1737,
+          "proposed": 3505,
+          "accept_pct": 49.56,
+          "median_decode_s": 10.961,
+          "ms_per_round": 50.28
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 67,
+          "accepted": 2997,
+          "proposed": 2997,
+          "accept_pct": 100.0,
+          "median_decode_s": 4.24,
+          "ms_per_round": 63.28
+        }
+      }
+    },
+    {
+      "name": "v3_2a_svd_only",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "0",
+        "IMAGE": "dsv41-tf-surgical:v3-2",
+        "DSPARK_SVD_HEAD": "/assets"
+      },
+      "boot_s": 80.49,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          36.776,
+          43.234,
+          47.466,
+          51.129,
+          54.858,
+          57.457,
+          60.149,
+          63.988,
+          66.443,
+          68.53,
+          73.353,
+          75.485,
+          80.389,
+          80.836,
+          82.986,
+          84.263
+        ],
+        "draft_narrow_W3_ms": [
+          3.813,
+          4.701,
+          5.57,
+          6.15
+        ],
+        "draft_wide_W5_ms": [
+          4.396,
+          6.327,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 33.241,
+          "min_tok_s": 32.743,
+          "max_tok_s": 33.307,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 30.76,
+          "min_tok_s": 30.651,
+          "max_tok_s": 30.82,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 28.507,
+          "min_tok_s": 28.188,
+          "max_tok_s": 28.516,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 300,
+          "accepted": 1895,
+          "proposed": 5011,
+          "accept_pct": 37.82,
+          "median_decode_s": 15.373,
+          "ms_per_round": 51.24
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 311,
+          "accepted": 893,
+          "proposed": 2541,
+          "accept_pct": 35.14,
+          "median_decode_s": 13.381,
+          "ms_per_round": 43.03
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 293,
+          "accepted": 951,
+          "proposed": 2641,
+          "accept_pct": 36.01,
+          "median_decode_s": 14.018,
+          "ms_per_round": 47.84
+        }
+      }
+    },
+    {
+      "name": "v3_2c_cert_only",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "0",
+        "IMAGE": "dsv41-tf-surgical:v3-2",
+        "CERT_HEAD": "1"
+      },
+      "boot_s": 80.49,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          35.7,
+          42.074,
+          46.379,
+          50.021,
+          53.645,
+          55.833,
+          59.688,
+          62.822,
+          65.246,
+          67.639,
+          71.291,
+          74.313,
+          78.969,
+          80.084,
+          81.938,
+          83.528
+        ],
+        "draft_narrow_W3_ms": [
+          6.408,
+          7.71,
+          8.322,
+          8.89
+        ],
+        "draft_wide_W5_ms": [
+          7.005,
+          8.854,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 68.456,
+          "min_tok_s": 66.465,
+          "max_tok_s": 68.681,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 38.666,
+          "min_tok_s": 38.038,
+          "max_tok_s": 38.79,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 95.946,
+          "min_tok_s": 95.033,
+          "max_tok_s": 96.531,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 118,
+          "accepted": 3534,
+          "proposed": 4382,
+          "accept_pct": 80.65,
+          "median_decode_s": 7.466,
+          "ms_per_round": 63.27
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 219,
+          "accepted": 1727,
+          "proposed": 3362,
+          "accept_pct": 51.37,
+          "median_decode_s": 10.643,
+          "ms_per_round": 48.6
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 67,
+          "accepted": 2997,
+          "proposed": 2997,
+          "accept_pct": 100.0,
+          "median_decode_s": 4.158,
+          "ms_per_round": 62.06
+        }
+      }
+    },
+    {
+      "name": "v3_2a_int4_only",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "0",
+        "IMAGE": "dsv41-tf-surgical:v3-2",
+        "DSPARK_INT4_HEAD": "1"
+      },
+      "boot_s": 87.42,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          36.499,
+          42.259,
+          47.091,
+          50.916,
+          54.443,
+          57.271,
+          60.085,
+          63.536,
+          66.271,
+          68.403,
+          72.154,
+          74.96,
+          80.452,
+          81.27,
+          82.137,
+          83.962
+        ],
+        "draft_narrow_W3_ms": [
+          4.019,
+          4.871,
+          6.171,
+          6.699
+        ],
+        "draft_wide_W5_ms": [
+          4.557,
+          6.584,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 68.462,
+          "min_tok_s": 65.962,
+          "max_tok_s": 68.68,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 39.896,
+          "min_tok_s": 39.449,
+          "max_tok_s": 40.019,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 96.591,
+          "min_tok_s": 95.569,
+          "max_tok_s": 96.979,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 122,
+          "accepted": 3497,
+          "proposed": 4385,
+          "accept_pct": 79.75,
+          "median_decode_s": 7.462,
+          "ms_per_round": 61.16
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 219,
+          "accepted": 1728,
+          "proposed": 3292,
+          "accept_pct": 52.49,
+          "median_decode_s": 10.313,
+          "ms_per_round": 47.09
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 68,
+          "accepted": 2988,
+          "proposed": 3042,
+          "accept_pct": 98.22,
+          "median_decode_s": 4.131,
+          "ms_per_round": 60.75
+        }
+      }
+    },
+    {
+      "name": "v3_1_baseline_b",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "0",
+        "IMAGE": "dsv41-tf-surgical:v3-1"
+      },
+      "boot_s": 81.24,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          36.848,
+          42.817,
+          47.588,
+          51.294,
+          55.049,
+          57.304,
+          60.328,
+          64.137,
+          66.538,
+          69.154,
+          72.716,
+          75.526,
+          80.317,
+          81.006,
+          82.452,
+          84.16
+        ],
+        "draft_narrow_W3_ms": [
+          6.551,
+          7.634,
+          8.051,
+          8.748
+        ],
+        "draft_wide_W5_ms": [
+          7.141,
+          8.493,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 66.877,
+          "min_tok_s": 64.955,
+          "max_tok_s": 66.947,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 37.595,
+          "min_tok_s": 37.261,
+          "max_tok_s": 37.726,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 93.883,
+          "min_tok_s": 92.503,
+          "max_tok_s": 94.811,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 118,
+          "accepted": 3534,
+          "proposed": 4365,
+          "accept_pct": 80.96,
+          "median_decode_s": 7.64,
+          "ms_per_round": 64.75
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 218,
+          "accepted": 1737,
+          "proposed": 3382,
+          "accept_pct": 51.36,
+          "median_decode_s": 10.945,
+          "ms_per_round": 50.21
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 67,
+          "accepted": 2997,
+          "proposed": 2997,
+          "accept_pct": 100.0,
+          "median_decode_s": 4.248,
+          "ms_per_round": 63.4
+        }
+      }
+    },
+    {
+      "name": "v3_2d_combined",
+      "env": {
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "PREFILL_PIECES": "1",
+        "PREFILL_DECODE_ROWS": "512",
+        "SSE_PACE": "1",
+        "SESSION_MARKS": "1",
+        "VISION": "1",
+        "IMAGE": "dsv41-tf-surgical:v3-2",
+        "DSPARK_INT4_HEAD": "1",
+        "CERT_HEAD": "1"
+      },
+      "boot_s": 84.64,
+      "calib_summary": {
+        "verify_M1_to_M16_ms": [
+          34.605,
+          40.888,
+          45.758,
+          49.385,
+          53.057,
+          55.22,
+          58.706,
+          62.423,
+          64.838,
+          66.813,
+          70.843,
+          73.914,
+          78.364,
+          79.225,
+          80.725,
+          82.948
+        ],
+        "draft_narrow_W3_ms": [
+          4.107,
+          5.138,
+          6.464,
+          6.659
+        ],
+        "draft_wide_W5_ms": [
+          4.655,
+          6.521,
+          0,
+          0
+        ]
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 69.977,
+          "min_tok_s": 60.898,
+          "max_tok_s": 70.367,
+          "identical_texts": true,
+          "tokens": 512
+        },
+        "prose": {
+          "median_tok_s": 41.211,
+          "min_tok_s": 40.799,
+          "max_tok_s": 41.259,
+          "identical_texts": true,
+          "tokens": 411
+        },
+        "structured": {
+          "median_tok_s": 98.71,
+          "min_tok_s": 97.781,
+          "max_tok_s": 98.908,
+          "identical_texts": true,
+          "tokens": 400
+        }
+      },
+      "draft_accept_and_sha": {
+        "code": {
+          "reps": 9,
+          "sha12": [
+            "9979f833506d"
+          ],
+          "median_rounds": 122,
+          "accepted": 3467,
+          "proposed": 4316,
+          "accept_pct": 80.33,
+          "median_decode_s": 7.298,
+          "ms_per_round": 59.82
+        },
+        "prose": {
+          "reps": 9,
+          "sha12": [
+            "bce10ee76c0a"
+          ],
+          "median_rounds": 220,
+          "accepted": 1718,
+          "proposed": 3164,
+          "accept_pct": 54.3,
+          "median_decode_s": 9.985,
+          "ms_per_round": 45.39
+        },
+        "structured": {
+          "reps": 9,
+          "sha12": [
+            "0b83470bc146"
+          ],
+          "median_rounds": 68,
+          "accepted": 2988,
+          "proposed": 3042,
+          "accept_pct": 98.22,
+          "median_decode_s": 4.046,
+          "ms_per_round": 59.5
+        }
+      }
+    }
+  ]
+}

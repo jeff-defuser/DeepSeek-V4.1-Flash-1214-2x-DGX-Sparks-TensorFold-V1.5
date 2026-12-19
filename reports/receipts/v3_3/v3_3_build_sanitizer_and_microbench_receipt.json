@@ -1,0 +1,100 @@
+{
+  "milestone": "V3-3",
+  "date": "2026-12-18",
+  "image": {
+    "tag": "dsv41-tf-surgical:v3-3",
+    "sha256": "sha256:36810f055e25e3824481d3e41c4a3340d3599099ebad511bde5a0c2bbf2cc263",
+    "asus_id": "36810f055e25",
+    "msi_id": "36810f055e25",
+    "cx7_sync_verified_identical": true,
+    "protected_rollback_tags_untouched": {
+      "dsv41-tf-surgical:golden": "1d1da3463a67",
+      "dsv41-tf-surgical:v3-1": "662bafa54bc4",
+      "dsv41-tf-surgical:v3-2": "2b0c9793c12b"
+    }
+  },
+  "patches_applied": [
+    "0094-hybrid-surgical-plan-and-prepared.patch",
+    "0095-lossless-mxfp8-bf16-spine-rms-l2pf.patch",
+    "0096-mixed-tier-moe-decode-and-qmma-prefill.patch",
+    "0097-lossless-dspark-round-graph.patch",
+    "0098-dsv41-logprobs-and-hybrid-expert-topp.patch",
+    "0099-dspark-svd-drafter-head.patch",
+    "0100-cert-int8-target-lm-head.patch",
+    "0101-dspark-int4-drafter-head.patch",
+    "0102-fast-greedy-chain-and-x3ld-l2-hints.patch",
+    "0103-experiment-e-conflog-and-4wt-depth.patch"
+  ],
+  "git_commits": {
+    "0102": "f8ddd402",
+    "0103": "3f1ff9fe"
+  },
+  "zig_unit_tests": {
+    "suites_passed": 5,
+    "includes": [
+      "surgical 0099",
+      "surgical 0100",
+      "surgical 0101",
+      "surgical 0103 (FeatHead + greedy margin cal)"
+    ],
+    "status": "PASS"
+  },
+  "prepared_cache_integrity": {
+    "asus": "44 read (96.0 GiB), 0 built, 0 written",
+    "msi": "44 read (96.0 GiB), 0 built, 0 written"
+  },
+  "ptxas_and_sass_verification_sm121a": {
+    "dsv41_draft_chain_search_greedy": {
+      "block_threads": 1024,
+      "warps": 32,
+      "registers": 54,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "smem_bytes": 2820,
+      "odd_ur_descriptors": 0,
+      "parity_vs_canonical": "0 diffs (0 ULP exact)"
+    },
+    "dsv41_x3ld_epi_all_kernels": {
+      "l2_policy": "ldg_v4 -> L2::evict_first (L1::no_allocate.L2::cache_hint), ldg_pair -> L2::evict_last",
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "odd_ur_descriptors": 0,
+      "post_stream_l2_retention_gb_s": 1038.8
+    },
+    "sm121a_compiler_hazard_documented": "cp.async.cg.shared.global.L2::cache_hint triggers nvcc sm_121a odd-UR descriptor miscompile (LDGSTS desc[UR1], CUDA err 715 Illegal instruction); avoided everywhere."
+  },
+  "compute_sanitizer_sm121a": {
+    "memcheck_errors": 0,
+    "racecheck_hazards": 0,
+    "synccheck_errors": 0
+  },
+  "standalone_microbenchmarks_gb10_msi": {
+    "mxfp4_hot_moe_audit_16_experts_133_8mb": {
+      "upstream_16x32x4_ms": 0.664,
+      "upstream_16x32x4_bw_gb_s": 201.5,
+      "upstream_16x32x4_regs": 128,
+      "upstream_16x32x4_spill_bytes": 0,
+      "upstream_pct_peak_lpddr5x": 93.0,
+      "rejected_variants_ms": {
+        "coalesced_scale_and_16x32x8_16x64x4_range": [
+          0.755,
+          0.849
+        ]
+      },
+      "decision": "Keep upstream release_moe_tile.cuh untouched (already at 93% GB10 DRAM peak); skip 1b/2b UE8M0 LUT (0.14 ms/round ceiling at 128-reg saturation) and skip mul1_remap+hybrid_add fusion (0.15 ms/step total, breaks 0-ULP zero-MUL1-row parity)."
+    },
+    "fast_32warp_greedy_chain_bench_v33_chain_l2": {
+      "w3_canonical_ms": 0.355,
+      "w3_fast_greedy_ms": 0.079,
+      "w3_delta_ms": -0.276,
+      "w3_pct_reduction": -77.8,
+      "w5_canonical_ms": 0.674,
+      "w5_fast_greedy_ms": 0.147,
+      "w5_delta_ms": -0.526,
+      "w5_pct_reduction": -78.1,
+      "diffs_vs_canonical": 0
+    }
+  }
+}

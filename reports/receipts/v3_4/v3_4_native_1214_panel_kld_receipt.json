@@ -1,0 +1,248 @@
+{
+  "milestone": "V3-4",
+  "date": "2026-12-18",
+  "panel": {
+    "name": "conversations_1214_panel.jsonl",
+    "conversations": 199,
+    "total_tokens": 308723,
+    "scored_positions": 246855,
+    "reference_artifact_msi": "/home/jeff/models/dsv41-eval/panel_1214_ref.safetensors",
+    "reference_size_mib": 182,
+    "ppl_native_measured": 1.518745,
+    "ppl_native_published_sudoingx": 1.51875,
+    "ppl_native_abs_diff": 5e-06,
+    "stage_b_elapsed_s": 3498.3
+  },
+  "adapter_verification": {
+    "mul1_tile_max_abs_err_vs_exl3_format_zig": 0.0,
+    "hot_mxfp4_bit_exact_check_18_tensors": true,
+    "layer0_mul1_3b_cos_vs_native": {
+      "w1": 0.98735,
+      "w2": 0.98681,
+      "w3": 0.98735
+    },
+    "layer0_mul1_2b_cos_vs_native": {
+      "w1": 0.92905,
+      "w2": 0.92781,
+      "w3": 0.929
+    },
+    "native_sanity_16conv_kld": 7e-05,
+    "native_sanity_16conv_top1_pct": 100.0
+  },
+  "comparison_246855_positions": {
+    "avifenesh_2_8bpw_mit": {
+      "positions": 246855,
+      "kld_mean": 0.015813,
+      "kld_p99": 0.235863,
+      "top1_agreement": 0.96611,
+      "nll_native": 0.417888,
+      "nll_ours": 0.425444,
+      "ppl_native": 1.51875,
+      "ppl_ours": 1.53027,
+      "by_domain": {
+        "agentic": {
+          "kld": 0.016598,
+          "top1": 0.966251,
+          "positions": 16356
+        },
+        "chat": {
+          "kld": 0.045781,
+          "top1": 0.933536,
+          "positions": 16084
+        },
+        "code": {
+          "kld": 0.007296,
+          "top1": 0.974315,
+          "positions": 162118
+        },
+        "knowledge": {
+          "kld": 0.038154,
+          "top1": 0.937922,
+          "positions": 14063
+        },
+        "long": {
+          "kld": 0.020303,
+          "top1": 0.96354,
+          "positions": 16758
+        },
+        "math": {
+          "kld": 0.01558,
+          "top1": 0.958407,
+          "positions": 9064
+        },
+        "multilingual": {
+          "kld": 0.059914,
+          "top1": 0.944414,
+          "positions": 9103
+        },
+        "writing": {
+          "kld": 0.045172,
+          "top1": 0.935328,
+          "positions": 3309
+        }
+      }
+    },
+    "sudoingx_2_8bpw_apache2": {
+      "positions": 246855,
+      "kld_mean": 0.016767,
+      "kld_p99": 0.254556,
+      "top1_agreement": 0.964639,
+      "nll_native": 0.417888,
+      "nll_ours": 0.426398,
+      "ppl_native": 1.51875,
+      "ppl_ours": 1.531731,
+      "by_domain": {
+        "agentic": {
+          "kld": 0.017815,
+          "top1": 0.962827,
+          "positions": 16356
+        },
+        "chat": {
+          "kld": 0.046784,
+          "top1": 0.932977,
+          "positions": 16084
+        },
+        "code": {
+          "kld": 0.008257,
+          "top1": 0.972921,
+          "positions": 162118
+        },
+        "knowledge": {
+          "kld": 0.037842,
+          "top1": 0.933371,
+          "positions": 14063
+        },
+        "long": {
+          "kld": 0.021679,
+          "top1": 0.961869,
+          "positions": 16758
+        },
+        "math": {
+          "kld": 0.014308,
+          "top1": 0.958186,
+          "positions": 9064
+        },
+        "multilingual": {
+          "kld": 0.062646,
+          "top1": 0.946391,
+          "positions": 9103
+        },
+        "writing": {
+          "kld": 0.048739,
+          "top1": 0.936537,
+          "positions": 3309
+        }
+      }
+    },
+    "mia_ailab_v3_2_9bpw_apache2": {
+      "positions": 246855,
+      "kld_mean": 0.022457,
+      "kld_p99": 0.332026,
+      "top1_agreement": 0.958299,
+      "nll_native": 0.417888,
+      "nll_ours": 0.43112,
+      "ppl_native": 1.51875,
+      "ppl_ours": 1.53898,
+      "by_domain": {
+        "agentic": {
+          "kld": 0.023488,
+          "top1": 0.958242,
+          "positions": 16356
+        },
+        "chat": {
+          "kld": 0.07054,
+          "top1": 0.913641,
+          "positions": 16084
+        },
+        "code": {
+          "kld": 0.012042,
+          "top1": 0.967061,
+          "positions": 162118
+        },
+        "knowledge": {
+          "kld": 0.04618,
+          "top1": 0.928323,
+          "positions": 14063
+        },
+        "long": {
+          "kld": 0.028686,
+          "top1": 0.957095,
+          "positions": 16758
+        },
+        "math": {
+          "kld": 0.018115,
+          "top1": 0.955759,
+          "positions": 9064
+        },
+        "multilingual": {
+          "kld": 0.06086,
+          "top1": 0.944853,
+          "positions": 9103
+        },
+        "writing": {
+          "kld": 0.067777,
+          "top1": 0.923844,
+          "positions": 3309
+        }
+      }
+    },
+    "tensorfold_surgical_stage_b": {
+      "positions": 246855,
+      "kld_mean": 0.036054,
+      "kld_p99": 0.646631,
+      "top1_agreement": 0.951518,
+      "nll_native": 0.417885,
+      "nll_ours": 0.445819,
+      "ppl_native": 1.518745,
+      "ppl_ours": 1.561769,
+      "by_domain": {
+        "agentic": {
+          "kld": 0.032312,
+          "top1": 0.949193,
+          "positions": 16356
+        },
+        "chat": {
+          "kld": 0.163618,
+          "top1": 0.87385,
+          "positions": 16084
+        },
+        "code": {
+          "kld": 0.013095,
+          "top1": 0.966339,
+          "positions": 162118
+        },
+        "knowledge": {
+          "kld": 0.066042,
+          "top1": 0.924554,
+          "positions": 14063
+        },
+        "long": {
+          "kld": 0.057853,
+          "top1": 0.939074,
+          "positions": 16758
+        },
+        "math": {
+          "kld": 0.021516,
+          "top1": 0.950132,
+          "positions": 9064
+        },
+        "multilingual": {
+          "kld": 0.117513,
+          "top1": 0.917719,
+          "positions": 9103
+        },
+        "writing": {
+          "kld": 0.137253,
+          "top1": 0.888788,
+          "positions": 3309
+        }
+      }
+    }
+  },
+  "decision_gate": {
+    "branch_1_threshold_kld": 0.015,
+    "avifenesh_threshold_kld": 0.015813,
+    "stage_b_measured_kld": 0.036054,
+    "triggered_branch": "Branch 2 (Stage-C Expert Upgrade Candidate \u2014 Stage-B 0.036054 > 0.015813)"
+  }
+}

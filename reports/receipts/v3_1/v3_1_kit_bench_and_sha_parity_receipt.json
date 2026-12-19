@@ -1,0 +1,74 @@
+{
+  "milestone": "V3-1",
+  "kit_bench_sha256": "83a4fbeb987032f906cf00d3f6c9dd2fad47dd675e75dd498c4c4188d63a6c0d",
+  "greedy_sha_parity_3of3": {
+    "code": {
+      "golden": "58c4d5028720",
+      "v3_1": "58c4d5028720",
+      "identical": true
+    },
+    "prose": {
+      "golden": "e965c3d92eba",
+      "v3_1": "e965c3d92eba",
+      "identical": true
+    },
+    "structured": {
+      "golden": "83178f830b95",
+      "v3_1": "83178f830b95",
+      "identical": true
+    }
+  },
+  "speed_comparison_set_b_9rep": {
+    "code": {
+      "golden_median_tps": 66.275,
+      "v3_1_median_tps": 67.078,
+      "delta_pct": 1.21,
+      "identical_texts_9of9": true,
+      "v3_1_all_reps": [
+        56.03,
+        66.675,
+        67.086,
+        67.3,
+        67.078,
+        67.41,
+        67.074,
+        67.031,
+        67.127
+      ]
+    },
+    "prose": {
+      "golden_median_tps": 37.011,
+      "v3_1_median_tps": 37.502,
+      "delta_pct": 1.33,
+      "identical_texts_9of9": true,
+      "v3_1_all_reps": [
+        37.083,
+        37.46,
+        37.548,
+        37.502,
+        37.517,
+        37.435,
+        37.512,
+        37.482,
+        37.598
+      ]
+    },
+    "structured": {
+      "golden_median_tps": 93.225,
+      "v3_1_median_tps": 94.212,
+      "delta_pct": 1.06,
+      "identical_texts_9of9": true,
+      "v3_1_all_reps": [
+        93.054,
+        94.745,
+        93.978,
+        94.497,
+        93.691,
+        93.859,
+        94.452,
+        94.212,
+        94.237
+      ]
+    }
+  }
+}

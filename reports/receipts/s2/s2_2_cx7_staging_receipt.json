@@ -1,0 +1,67 @@
+{
+  "task": "S2-2",
+  "timestamp_utc": "2026-12-17T04:51:30.321211+00:00",
+  "transport": "direct_cx7_10.1.1.11_to_10.1.1.10_zero_laptop_wifi",
+  "sudo_used": false,
+  "nfs_used": false,
+  "image": {
+    "tag": "dsv41-tf-surgical:v2",
+    "expected_sha256": "sha256:9391d1b0e5290b7b438c185dfedd3cb15935f9235b74b4b28a55d32adf240bf6",
+    "asus_sha256": "sha256:9391d1b0e5290b7b438c185dfedd3cb15935f9235b74b4b28a55d32adf240bf6",
+    "msi_sha256": "sha256:9391d1b0e5290b7b438c185dfedd3cb15935f9235b74b4b28a55d32adf240bf6",
+    "identical_match": true,
+    "stream_elapsed_s": 160.47
+  },
+  "staged_directories": {
+    "dsv41-tf-model-stub": {
+      "file_count": 54,
+      "total_bytes": 39717304,
+      "total_gib": 0.037,
+      "pack_digests": {},
+      "elapsed_s": 0.51,
+      "exact_match_with_msi": true
+    },
+    "dsv41-tf-assets": {
+      "file_count": 146,
+      "total_bytes": 552415979,
+      "total_gib": 0.514,
+      "pack_digests": {},
+      "elapsed_s": 1.23,
+      "exact_match_with_msi": true
+    },
+    "dsv41-tf-engram-r0": {
+      "file_count": 3,
+      "total_bytes": 101378321379,
+      "total_gib": 94.416,
+      "pack_digests": {},
+      "elapsed_s": 169.39,
+      "exact_match_with_msi": true
+    },
+    "dsv41-tf-prepared-r0": {
+      "file_count": 45,
+      "total_bytes": 103058108481,
+      "total_gib": 95.98,
+      "pack_digests": {
+        "pack_digest.hex": "f7514c8ece7e7a736b2be240881780ad6f45c5d788525f23ea579a40ff3b3b7b"
+      },
+      "elapsed_s": 149.24,
+      "exact_match_with_msi": true
+    }
+  },
+  "aux_files": {
+    "seccomp_io_uring_bytes_asus": 22836,
+    "seccomp_io_uring_bytes_msi": 22836,
+    "vision_tools_synced_to_msi": true
+  },
+  "post_staging_health": {
+    "asus_df_avail_gib": 292.36,
+    "asus_df_avail_ge_270_gib_passed": true,
+    "asus_mem_avail_gib": 117.21,
+    "asus_swap_used_mib": 63.2,
+    "asus_fadvise_evicted_files": 248,
+    "msi_df_avail_gib": 1181.08,
+    "msi_mem_avail_gib": 117.21,
+    "msi_swap_used_mib": 42.6,
+    "msi_fadvise_evicted_files": 248
+  }
+}

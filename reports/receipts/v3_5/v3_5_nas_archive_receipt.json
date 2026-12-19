@@ -1,0 +1,152 @@
+{
+  "task": "V3-5-NAS",
+  "timestamp_utc": "2026-12-18T15:32:37.911103+00:00",
+  "host": "msi",
+  "source_root": "/home/jeff/models",
+  "destination_root": "/mnt/llamas/DeepSeek-V4.1-Flash-1214/packs/tensorfold-surgical-v2",
+  "gpus_stopped_verified": true,
+  "route_verification": {
+    "nas_ip": "192.168.1.196",
+    "route_output": "192.168.1.196 dev enP7s7 src 192.168.1.159 uid 1000 \n    cache",
+    "interface": "enP7s7",
+    "src_ip": "192.168.1.159",
+    "laptop_wifi_bytes": 0,
+    "sudo_used": false
+  },
+  "nas_space": {
+    "pre_free_gib": 9274.18,
+    "post_free_gib": 9076.58
+  },
+  "transfer_summary": {
+    "buffer_mib": 16,
+    "posix_fadv_dontneed_used": true,
+    "total_files": 294,
+    "total_bytes": 212170369914,
+    "total_gib": 197.5991,
+    "copied_bytes": 212170369914,
+    "copy_elapsed_s": 1013.3,
+    "wired_throughput_mb_s": 209.39,
+    "sha256sums_path": "/mnt/llamas/DeepSeek-V4.1-Flash-1214/packs/tensorfold-surgical-v2/SHA256SUMS",
+    "sha256sums_entries": 294,
+    "exact_size_verified_100pct": true,
+    "size_mismatch_count": 0
+  },
+  "per_directory": {
+    "dsv41-tf-stagec-prepared-r0": {
+      "files": 45,
+      "bytes": 105769791553,
+      "gib": 98.5058,
+      "copied_bytes": 105769791553,
+      "skipped_identical_files": 0,
+      "elapsed_s": 504.99,
+      "throughput_mb_s": 209.45
+    },
+    "dsv41-tf-stagec-prepared-r1": {
+      "files": 45,
+      "bytes": 105769791553,
+      "gib": 98.5058,
+      "copied_bytes": 105769791553,
+      "skipped_identical_files": 0,
+      "elapsed_s": 504.89,
+      "throughput_mb_s": 209.49
+    },
+    "dsv41-tf-stagec-model-stub": {
+      "files": 54,
+      "bytes": 39473396,
+      "gib": 0.0368,
+      "copied_bytes": 39473396,
+      "skipped_identical_files": 0,
+      "elapsed_s": 0.33,
+      "throughput_mb_s": 119.02
+    },
+    "dsv41-tf-assets": {
+      "files": 150,
+      "bytes": 591313412,
+      "gib": 0.5507,
+      "copied_bytes": 591313412,
+      "skipped_identical_files": 0,
+      "elapsed_s": 3.09,
+      "throughput_mb_s": 191.57
+    }
+  },
+  "cold_readback_verification": {
+    "files_verified": 8,
+    "bytes_verified": 3126609008,
+    "gib_verified": 2.9119,
+    "elapsed_s": 20.65,
+    "readback_throughput_mb_s": 151.38,
+    "all_matched": true,
+    "items": [
+      {
+        "rel_path": "dsv41-tf-stagec-model-stub/surgical_tiers.json",
+        "bytes": 139589,
+        "expected_sha256": "98272156a37d3eaa8360872352c3cb06ab899b71dd145087393be1f52b4de535",
+        "readback_sha256": "98272156a37d3eaa8360872352c3cb06ab899b71dd145087393be1f52b4de535",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-stagec-prepared-r0/pack_digest.hex",
+        "bytes": 65,
+        "expected_sha256": "784c31624f8a534c856679fa2b5291e625e3eadaa3a09c4b975c2ff04167773c",
+        "readback_sha256": "784c31624f8a534c856679fa2b5291e625e3eadaa3a09c4b975c2ff04167773c",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-stagec-prepared-r1/pack_digest.hex",
+        "bytes": 65,
+        "expected_sha256": "784c31624f8a534c856679fa2b5291e625e3eadaa3a09c4b975c2ff04167773c",
+        "readback_sha256": "784c31624f8a534c856679fa2b5291e625e3eadaa3a09c4b975c2ff04167773c",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-assets/ablit_piecrust_1214.bin",
+        "bytes": 41304,
+        "expected_sha256": "b164377e2c515bdc3350c0cd075a07c05f064e8533479122b8eb6a3982beee6c",
+        "readback_sha256": "b164377e2c515bdc3350c0cd075a07c05f064e8533479122b8eb6a3982beee6c",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-assets/conf_feat_v33.txt",
+        "bytes": 321,
+        "expected_sha256": "7e8c59635b6d864c55d31a8bc9ecc14b86a19edede458c8d54cec05971a11dab",
+        "readback_sha256": "7e8c59635b6d864c55d31a8bc9ecc14b86a19edede458c8d54cec05971a11dab",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-assets/rope.bin",
+        "bytes": 537919504,
+        "expected_sha256": "030154ab517199dddf65813861e099f96cc82d8d2c04a313b0360bf08f0f48bb",
+        "readback_sha256": "030154ab517199dddf65813861e099f96cc82d8d2c04a313b0360bf08f0f48bb",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-stagec-prepared-r0/37b9702de5733aa75ba29020192556a7a96fce5bff6f8f8936f868dee5ac4496/rank0/L40.bin",
+        "bytes": 1294254080,
+        "expected_sha256": "7077ed3765948affb00fd0a4cc69c621c1a31a9df0ee842d8f0b2b547367b728",
+        "readback_sha256": "7077ed3765948affb00fd0a4cc69c621c1a31a9df0ee842d8f0b2b547367b728",
+        "match": true
+      },
+      {
+        "rel_path": "dsv41-tf-stagec-prepared-r1/a867367a6c3df5c300ae79bfb8e687c15ed48559dc651689cfe24fddf4c56ee3/rank1/L40.bin",
+        "bytes": 1294254080,
+        "expected_sha256": "c8e9985cbb7e15483229c01aed510a1932aefcc37501e5825a69903a43b7929e",
+        "readback_sha256": "c8e9985cbb7e15483229c01aed510a1932aefcc37501e5825a69903a43b7929e",
+        "match": true
+      }
+    ]
+  },
+  "msi_memory_and_swap": {
+    "start": {
+      "mem_avail_gib": 117.341,
+      "swap_used_mib": 64.285
+    },
+    "end": {
+      "mem_avail_gib": 117.36,
+      "swap_used_mib": 63.613
+    },
+    "min_mem_avail_gib": 117.248,
+    "max_swap_used_mib": 64.285,
+    "swap_growth_mib": 0.0
+  },
+  "all_gates_passed": true
+}

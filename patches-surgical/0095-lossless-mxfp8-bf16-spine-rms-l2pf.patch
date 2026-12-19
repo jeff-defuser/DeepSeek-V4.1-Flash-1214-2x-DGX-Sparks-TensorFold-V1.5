@@ -1,0 +1,322 @@
+From 2ffdcb8d83b288229b92d31647b44520ac5c1b31 Mon Sep 17 00:00:00 2001
+From: TensorFold-Surgical <dev@local>
+Date: Thu, 17 Dec 2026 21:24:45 +0800
+Subject: [PATCH] 0095: lossless MXFP8/BF16 spine dispatch, fused rms_actq, and
+ L2PF
+
+---
+ zig/src/families/deepseek_v41/block.zig       |  5 +-
+ zig/src/families/deepseek_v41/block_attn.zig  |  6 +--
+ zig/src/families/deepseek_v41/block_moe.zig   |  7 +--
+ .../families/deepseek_v41/block_prefetch.zig  | 25 ++++++---
+ .../families/deepseek_v41/block_prefill.zig   |  2 +-
+ .../deepseek_v41/block_prefill_mhc.zig        |  2 +-
+ zig/src/families/deepseek_v41/dspark_emit.zig |  8 +--
+ .../deepseek_v41/kernels_replay_release.zig   | 17 ++++++
+ .../families/deepseek_v41/release_dense.zig   | 53 +++++++++++++++++--
+ 9 files changed, 103 insertions(+), 22 deletions(-)
+
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index 703ebf91..b8ae074f 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -490,6 +490,9 @@ pub const Emitter = struct {
+             if (norm != null) return error.ReleaseRefusesR1; // RMS_FOLD is part of r1, which the release path refuses
+             return @import("release_dense.zig").fused(e, tag, ps);
+         }
++        if (ps.len > 0 and e.w.release.contains(ps[0].w)) {
++            return @import("release_dense.zig").fusedNorm(e, tag, ps, norm);
++        }
+         const m: usize = @intCast(e.n);
+         const segs = try e.a.alloc(dense.Seg, ps.len);
+         var total_nb: usize = 0;
+@@ -582,7 +585,7 @@ pub const Emitter = struct {
+     }
+ 
+     fn upstreamMode(e: *Emitter, w: []const u8, x: Arg, k: i64, n: i64, y: Arg, kit: bool) !void {
+-        if (e.o.format == .release_fp8) return @import("release_dense.zig").upstream(e, w, x, k, n, y);
++        if (e.o.format == .release_fp8 or e.w.release.contains(w)) return @import("release_dense.zig").upstream(e, w, x, k, n, y);
+         const k2: i64 = try e.w.k2(w);
+         const xh = try e.buf("L.{s}.xh", .{w}, .f16, &.{ e.n, k });
+         try e.ext("tensorfold_exl3_linear_v4.rot_in", &.{ x, try e.weight("{s}.suh", .{w}, .f16, &.{k}), xh });
+diff --git a/zig/src/families/deepseek_v41/block_attn.zig b/zig/src/families/deepseek_v41/block_attn.zig
+index 616086c6..c5cf4013 100644
+--- a/zig/src/families/deepseek_v41/block_attn.zig
++++ b/zig/src/families/deepseek_v41/block_attn.zig
+@@ -350,11 +350,11 @@ pub fn attention(e: *Emitter, L: u32) !void {
+     const gk: i64 = @divExact(H * hd, @as(i64, @intCast(g)));
+     const wob_w = try e.fmt("L{d}.attn.wo_b", .{L});
+     const wob_k: i64 = @as(i64, @intCast(g)) * e.cfg.o_lora;
+-    var woa_all_exl3 = e.o.r1 and e.o.format != .release_fp8 and !e.w.plain(wob_w) and block.Emitter.attnFuseWoaEnabled() and g <= 8 and @rem(H, @as(i64, @intCast(g))) == 0;
++    var woa_all_exl3 = e.o.r1 and e.o.format != .release_fp8 and !e.w.plain(wob_w) and !e.w.release.contains(wob_w) and block.Emitter.attnFuseWoaEnabled() and g <= 8 and @rem(H, @as(i64, @intCast(g))) == 0;
+     if (woa_all_exl3) {
+         for (0..g) |i| {
+             const wn = try e.fmt("L{d}.attn.wo_a.{d}", .{ L, i });
+-            if (e.w.plain(wn)) {
++            if (e.w.plain(wn) or e.w.release.contains(wn)) {
+                 woa_all_exl3 = false;
+                 break;
+             }
+@@ -381,7 +381,7 @@ pub fn attention(e: *Emitter, L: u32) !void {
+         }
+         last.args = more;
+     } else if (e.o.r1_sig) try e.appendLast(&.{ .{ .i = 0 }, .{ .i = 0 } });
+-    if (e.o.format != .release_fp8 and !e.w.plain(wob_w)) {
++    if (e.o.format != .release_fp8 and !e.w.plain(wob_w) and !e.w.release.contains(wob_w)) {
+         const wob_xh = try e.buf("L.wo_b.xh", .{}, .f16, &.{ n, wob_k });
+         var po: [8]Proj = undefined;
+         for (po[0..g], 0..) |*p, i| p.* = .{
+diff --git a/zig/src/families/deepseek_v41/block_moe.zig b/zig/src/families/deepseek_v41/block_moe.zig
+index dbf495c1..5c7af94d 100644
+--- a/zig/src/families/deepseek_v41/block_moe.zig
++++ b/zig/src/families/deepseek_v41/block_moe.zig
+@@ -392,12 +392,13 @@ pub fn finish(e: *E) !void {
+     const D: i64 = e.cfg.hidden;
+     const V: i64 = (try @import("partition.zig").share(e.cfg.vocab, e.o.rank, e.o.world)).len;
+     const logits = try e.buf("w.logits", .{}, .f32, &.{ e.n, V });
+-    if (e.o.format != .release_fp8 and e.o.r1) {
++    const head_rel = e.o.format == .release_fp8 or e.w.release.contains("head");
++    if (!head_rel and e.o.r1) {
+         // 0062: fuse EXL3 BF16-kit logit rounding directly into head store4 epilogue (0 extra DRAM traffic).
+         try e.upstreamKit("head", try e.buf("w.out", .{}, .bf16, &.{ e.n, D }), D, V, logits);
+     } else {
+         try e.upstream("head", try e.buf("w.out", .{}, .bf16, &.{ e.n, D }), D, V, logits);
+-        // the EXL3 kit rounds logits to bf16; the release keeps the reference's FP32 logits (D§5.5)
+-        if (e.o.format != .release_fp8) try e.glue("kit_logits", &.{logits});
++        // the EXL3 kit rounds logits to bf16; release / BF16 head keeps FP32 logits (D§5.5)
++        if (!head_rel) try e.glue("kit_logits", &.{logits});
+     }
+ }
+diff --git a/zig/src/families/deepseek_v41/block_prefetch.zig b/zig/src/families/deepseek_v41/block_prefetch.zig
+index cf264c30..6b2be673 100644
+--- a/zig/src/families/deepseek_v41/block_prefetch.zig
++++ b/zig/src/families/deepseek_v41/block_prefetch.zig
+@@ -6,15 +6,23 @@ const Emitter = block.Emitter;
+ const L2Src = block.Emitter.L2Src;
+ const L2Site = block.Emitter.L2Site;
+ 
+-/// l2pf._lin_tensors: every projection's suh and svh, then their trellis words; a float projection's matrix whole.
++/// l2pf._lin_tensors: every projection's suh and svh, then their trellis words; release FP8/BF16 and float matrices as weights.
+ pub fn linSrcs(e: *Emitter, out: *std.ArrayList(L2Src), ws: []const []const u8, ks: []const i64, ns: []const i64) !void {
+-    for (ws, ks, ns) |w, k, n| if (e.w.plain(w)) {
++    for (ws, ks, ns) |w, k, n| if (e.w.release.get(w)) |form| {
++        switch (form) {
++            .fp8 => try out.appendSlice(e.a, &.{
++                .{ .kind = .weight, .name = try e.fmt("{s}.w", .{w}), .bytes = @intCast(k * n) },
++                .{ .kind = .weight, .name = try e.fmt("{s}.s", .{w}), .bytes = @intCast(@divExact(n, 32) * @divExact(k, 32)) },
++            }),
++            .bf16 => try out.append(e.a, .{ .kind = .weight, .name = try e.fmt("{s}.w", .{w}), .bytes = @intCast(2 * k * n) }),
++        }
++    } else if (e.w.plain(w)) {
+         try out.append(e.a, .{ .kind = .weight, .name = try e.fmt("{s}.plain", .{w}), .bytes = @intCast(2 * k * n) });
+     } else try out.appendSlice(e.a, &.{
+         .{ .kind = .weight, .name = try e.fmt("{s}.suh", .{w}), .bytes = @intCast(2 * k) },
+         .{ .kind = .weight, .name = try e.fmt("{s}.svh", .{w}), .bytes = @intCast(2 * n) },
+     });
+-    for (ws, ks, ns) |w, k, n| if (!e.w.plain(w)) try out.append(e.a, .{ .kind = .words, .name = w, .bytes = try e.trellisBytes(w, k, n) });
++    for (ws, ks, ns) |w, k, n| if (!e.w.plain(w) and !e.w.release.contains(w)) try out.append(e.a, .{ .kind = .words, .name = w, .bytes = try e.trellisBytes(w, k, n) });
+ }
+ 
+ /// Site `site`'s sources: "o" and "f" of block `L`, "x" of the block before `L` (its table is "s.L<L>.pf.x").
+@@ -36,17 +44,22 @@ pub fn l2pfSources(e: *Emitter, L: u32, site: L2Site) ![]const L2Src {
+             try e.linSrcs(&out, ws, ks, ns);
+             try e.linSrcs(&out, &.{try e.fmt("L{d}.attn.wo_b", .{L})}, &.{@as(i64, g) * e.cfg.o_lora}, &.{D});
+         },
+-        .f => {
++        .f => blk: {
+             const D: i64 = e.cfg.hidden;
+             const I: i64 = (try @import("partition.zig").expertShare(e.cfg, e.o.rank, e.o.world)).len;
+             const ex = e.cfg.expertsOf(L);
+             const sh = try e.fmt("L{d}.moe.shared.0.w1", .{L});
++            const gate_bytes: u64 = @as(u64, ex.count) * @as(u64, @intCast(D)) * 2;
++            try out.append(e.a, .{ .kind = .weight, .name = try e.fmt("L{d}.moe.gate", .{L}), .bytes = gate_bytes });
++            if (e.w.release.contains(sh)) {
++                const sh3 = try e.fmt("L{d}.moe.shared.0.w3", .{L});
++                try e.linSrcs(&out, &.{ sh, sh3 }, &.{ D, D }, &.{ I, I });
++                break :blk;
++            }
+             const k2: u64 = try e.w.k2(sh);
+             const shared: u64 = @as(u64, @intCast(@divExact(D, 16) * @divExact(I, 16))) * 8 * k2 * 2;
+-            const gate_bytes: u64 = @as(u64, ex.count) * @as(u64, @intCast(D)) * 2;
+             const tp_g = try e.fmt("s.L{d}.ex.tp_g", .{L});
+             const tp_u = try e.fmt("s.L{d}.ex.tp_u", .{L});
+-            try out.append(e.a, .{ .kind = .weight, .name = try e.fmt("L{d}.moe.gate", .{L}), .bytes = gate_bytes });
+             const kt: u64 = @intCast(@divExact(D, 16));
+             const f_budget = e.o.siteBudget(.f);
+             const rem: u64 = if (f_budget > gate_bytes) f_budget - gate_bytes else 0;
+diff --git a/zig/src/families/deepseek_v41/block_prefill.zig b/zig/src/families/deepseek_v41/block_prefill.zig
+index e4c1cbd5..a118d345 100644
+--- a/zig/src/families/deepseek_v41/block_prefill.zig
++++ b/zig/src/families/deepseek_v41/block_prefill.zig
+@@ -120,7 +120,7 @@ pub const Seg = struct {
+     /// y = x [m, K] @ W [K, N] (`w`'s prefix): per column block, upstream's rot_in, the W_q unpack, `_gemm`.
+     pub fn matmul(s: *Seg, w: []const u8, form: Form, x: Arg, k: i64, n: i64, y: Out) !void {
+         const e = s.e;
+-        if (e.o.format == .release_fp8) return @import("release_dense.zig").matmul(e, w, x, k, n, y.role, y.dt, y.stride, y.offset);
++        if (e.o.format == .release_fp8 or e.w.release.contains(w)) return @import("release_dense.zig").matmul(e, w, x, k, n, y.role, y.dt, y.stride, y.offset);
+         const m = e.n;
+         // a float projection: one `_plain` launch over the segment's rows, into the same columns of `y`
+         if (e.w.plain(w)) return e.plain(.{ .w = w, .x = x, .k = @intCast(k), .n = @intCast(n), .y = try e.view(y.role, y.dt, &.{ m, n }, &.{ y.stride, 1 }, y.offset) });
+diff --git a/zig/src/families/deepseek_v41/block_prefill_mhc.zig b/zig/src/families/deepseek_v41/block_prefill_mhc.zig
+index 75fc8321..f654310f 100644
+--- a/zig/src/families/deepseek_v41/block_prefill_mhc.zig
++++ b/zig/src/families/deepseek_v41/block_prefill_mhc.zig
+@@ -204,5 +204,5 @@ pub fn final(s: *Seg) !void {
+         defer e.n = n;
+         try e.upstream("head", try e.view(.{ .buf = "w.out" }, .bf16, &.{ m, D }, &.{ D, 1 }, a * D * 2), D, V, try e.view(.{ .buf = "w.logits" }, .f32, &.{ m, V }, &.{ V, 1 }, a * V * 4));
+     }
+-    if (e.o.format != .release_fp8) try e.glue("kit_logits", &.{try e.buf("w.logits", .{}, .f32, &.{ n, V })});
++    if (e.o.format != .release_fp8 and !e.w.release.contains("head")) try e.glue("kit_logits", &.{try e.buf("w.logits", .{}, .f32, &.{ n, V })});
+ }
+diff --git a/zig/src/families/deepseek_v41/dspark_emit.zig b/zig/src/families/deepseek_v41/dspark_emit.zig
+index 4527ebdb..ad236055 100644
+--- a/zig/src/families/deepseek_v41/dspark_emit.zig
++++ b/zig/src/families/deepseek_v41/dspark_emit.zig
+@@ -93,7 +93,7 @@ const Ds = struct {
+         const w = "dspark.main_proj";
+         const D: i64 = d.cfg().hidden;
+         const K: i64 = @as(i64, @intCast(d.cfg().dspark_targets.items().len)) * D;
+-        if (e.o.format == .release_fp8) return @import("release_dense.zig").upstream(e, w, x, K, D, y);
++        if (e.o.format == .release_fp8 or e.w.release.contains(w)) return @import("release_dense.zig").upstream(e, w, x, K, D, y);
+         const k2: i64 = try e.w.k2(w);
+         const pl = dense.plan(@intCast(K), @intCast(D));
+         const per_warp = @divTrunc(@divExact(K, 16), @as(i64, @intCast(pl[0] * pl[1])));
+@@ -281,11 +281,11 @@ const Ds = struct {
+         const gk: i64 = @divExact(H * hd, @as(i64, @intCast(g)));
+         const wob_w = try e.fmt("L{d}.attn.wo_b", .{L});
+         const wob_k: i64 = @as(i64, @intCast(g)) * cf.o_lora;
+-        var woa_all_exl3 = e.o.r1 and e.o.format != .release_fp8 and !e.w.plain(wob_w) and E.attnFuseWoaEnabled() and g <= 8 and @rem(H, @as(i64, @intCast(g))) == 0;
++        var woa_all_exl3 = e.o.r1 and e.o.format != .release_fp8 and !e.w.plain(wob_w) and !e.w.release.contains(wob_w) and E.attnFuseWoaEnabled() and g <= 8 and @rem(H, @as(i64, @intCast(g))) == 0;
+         if (woa_all_exl3) {
+             for (0..g) |i| {
+                 const wn = try e.fmt("L{d}.attn.wo_a.{d}", .{ L, i });
+-                if (e.w.plain(wn)) {
++                if (e.w.plain(wn) or e.w.release.contains(wn)) {
+                     woa_all_exl3 = false;
+                     break;
+                 }
+@@ -305,7 +305,7 @@ const Ds = struct {
+                 try d.appendArgs(&.{ .{ .i = E.draftAttnSplit(n) }, .{ .i = 1 } });
+             }
+         } else if (e.o.r1_sig) try d.appendArgs(&.{ .{ .i = 0 }, .{ .i = 0 } });
+-        if (e.o.format != .release_fp8 and !e.w.plain(wob_w)) {
++        if (e.o.format != .release_fp8 and !e.w.plain(wob_w) and !e.w.release.contains(wob_w)) {
+             const wob_xh = try e.buf("L.wo_b.xh", .{}, .f16, &.{ n, wob_k });
+             var po: [8]E.Proj = undefined;
+             for (po[0..g], 0..) |*p, i| p.* = .{
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index fb3ad7f1..7d391565 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -42,6 +42,23 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         try o.actq(.{ .x = x.ptr, .x_ld = x.stride[0], .codes = try c.ptr(1), .scales = try c.ptr(2), .m = try rows(x), .k = try cols(x) });
+         return true;
+     }
++    if (is(func, "rms_actq")) {
++        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "w", "eps", "codes", "scales", "normed" } };
++        const x = try c.tensor(0);
++        if (x.dtype != .bf16) return error.WrongArgument;
++        try o.rmsActq(.{
++            .x = x.ptr,
++            .x_ld = x.stride[0],
++            .w = try c.ptr(1),
++            .codes = try c.ptr(3),
++            .scales = try c.ptr(4),
++            .normed = try c.ptrOrNull(5),
++            .eps = @floatCast(try c.float(2)),
++            .m = try rows(x),
++            .k = try cols(x),
++        });
++        return true;
++    }
+     if (is(func, "fp8")) {
+         const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "codes", "scales", "w", "ws", "y", "col", "part" } };
+         const a = try c.tensor(0);
+diff --git a/zig/src/families/deepseek_v41/release_dense.zig b/zig/src/families/deepseek_v41/release_dense.zig
+index d749fbbd..94f390fb 100644
+--- a/zig/src/families/deepseek_v41/release_dense.zig
++++ b/zig/src/families/deepseek_v41/release_dense.zig
+@@ -37,6 +37,14 @@ pub fn actq(e: *Emitter, tag: []const u8, i: usize, x: Arg, m: i64, k: i64) !Ope
+     return .{ .codes = codes, .scales = scales };
+ }
+ 
++/// Fused RMSNorm + FP8 activation round trip (r1 RMS_FOLD): optional BF16 normed output for sibling BF16 projections.
++pub fn rmsActq(e: *Emitter, tag: []const u8, i: usize, x: Arg, w: Arg, eps: f64, m: i64, k: i64, normed: Arg) !Operands {
++    const codes = try e.buf("L.{s}.q{d}", .{ tag, i }, .u8, &.{ m, k });
++    const scales = try e.buf("L.{s}.qs{d}", .{ tag, i }, .u8, &.{ m, @divExact(k, 32) });
++    try e.ext(ext ++ ".rms_actq", &.{ x, w, .{ .f = eps }, codes, scales, normed });
++    return .{ .codes = codes, .scales = scales };
++}
++
+ /// The split-K partials a projection of m rows needs, or none: one buffer a stream, sized by its largest user.
+ fn part(e: *Emitter, m: i64, n: i64, k: i64) !Arg {
+     const bytes = kr.partBytes(@intCast(m), @intCast(n), @intCast(k));
+@@ -75,9 +83,17 @@ pub fn formOf(e: *const Emitter, w: []const u8) !Form {
+ 
+ /// The release body of Emitter.fused: one round trip a distinct FP8 input, then one launch a projection.
+ pub fn fused(e: *Emitter, tag: []const u8, ps: []const Emitter.Proj) !void {
++    return fusedNorm(e, tag, ps, null);
++}
++
++/// The release body of Emitter.fusedNorm: folds `norm` into `rms_actq` for FP8 inputs (optionally emitting BF16 `normed`
++/// in the same launch when sibling BF16 projections share that input).
++pub fn fusedNorm(e: *Emitter, tag: []const u8, ps: []const Emitter.Proj, norm: ?Emitter.Norm) !void {
+     const m = e.n;
+     const ops = try e.a.alloc(?Operands, ps.len);
+     @memset(ops, null);
++    const bf16_xs = try e.a.alloc(?Arg, ps.len);
++    @memset(bf16_xs, null);
+     var inputs: usize = 0;
+     for (ps, 0..) |p, i| {
+         if (try formOf(e, p.w) != .fp8) continue;
+@@ -87,13 +103,44 @@ pub fn fused(e: *Emitter, tag: []const u8, ps: []const Emitter.Proj) !void {
+             break;
+         };
+         if (ops[i] == null) {
+-            ops[i] = try actq(e, tag, inputs, p.x, m, @intCast(p.k));
++            if (norm) |nm| {
++                // Check if any BF16 projection in `ps` shares `p.x`: emit normed BF16 in the same rms_actq launch.
++                var need_bf16 = false;
++                for (ps) |q| if (try formOf(e, q.w) == .bf16 and sameInput(q.x, p.x)) {
++                    need_bf16 = true;
++                    break;
++                };
++                const normed: Arg = if (need_bf16) try e.buf("L.{s}.rn{d}", .{ tag, inputs }, .bf16, &.{ m, @intCast(p.k) }) else .none;
++                ops[i] = try rmsActq(e, tag, inputs, p.x, nm.w, nm.eps, m, @intCast(p.k), normed);
++                if (need_bf16) {
++                    for (ps, 0..) |q, j| if (sameInput(q.x, p.x)) {
++                        bf16_xs[j] = normed;
++                    };
++                }
++            } else {
++                ops[i] = try actq(e, tag, inputs, p.x, m, @intCast(p.k));
++            }
+             inputs += 1;
+         }
+     }
+-    for (ps, ops) |p, o| {
++    // Any BF16 projection with `norm != null` that did not share an FP8 input runs e.rms once per distinct input.
++    if (norm) |nm| {
++        for (ps, 0..) |p, i| {
++            if (try formOf(e, p.w) != .bf16 or bf16_xs[i] != null) continue;
++            const normed = try e.buf("L.{s}.rn{d}", .{ tag, inputs }, .bf16, &.{ m, @intCast(p.k) });
++            try e.rms(p.x, nm.w, normed, @intCast(p.k));
++            for (ps[i..], i..) |q, j| if (sameInput(q.x, p.x)) {
++                bf16_xs[j] = normed;
++            };
++            inputs += 1;
++        }
++    }
++    const mark_wob = std.mem.eql(u8, tag, "wo_b");
++    for (ps, ops, bf16_xs) |p, o, bx| {
+         const form = try formOf(e, p.w);
+-        try project(e, p.w, form, if (o) |v| Src{ .fp8 = v } else Src{ .bf16 = p.x }, m, @intCast(p.k), @intCast(p.n), p.y, @intCast(p.col));
++        e.df_mark_wob = mark_wob;
++        defer e.df_mark_wob = false;
++        try project(e, p.w, form, if (o) |v| Src{ .fp8 = v } else Src{ .bf16 = bx orelse p.x }, m, @intCast(p.k), @intCast(p.n), p.y, @intCast(p.col));
+     }
+ }
+ 
+-- 
+2.56.1
+

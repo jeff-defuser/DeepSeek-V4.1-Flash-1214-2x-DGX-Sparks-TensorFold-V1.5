@@ -1,0 +1,591 @@
+{
+  "milestone": "V3-3",
+  "date": "2026-12-18",
+  "protocol": "Alternating fresh boots (v3_3_kern_only -> v3_2_baseline -> v3_3_exp_e_4wt), /cache/calib cleared each boot, fresh TF_DSV41_CALIB=zig, CONTEXT=524288 POOL_TOKENS=786432 PARALLEL=4, kit_bench set b 9 reps + c=4 concurrent decode (4x256 tok).",
+  "runs": [
+    {
+      "name": "v3_3_kern_only",
+      "boot_s": 80.53,
+      "env": {
+        "IMAGE": "dsv41-tf-surgical:v3-3",
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "DSPARK_INT4_HEAD": "1",
+        "CERT_HEAD": "1",
+        "VISION": "0"
+      },
+      "calib_ms": {
+        "M1": 34.496,
+        "M2": 41.752,
+        "M3": 45.798,
+        "M4": 49.459,
+        "M5": 53.444,
+        "M6": 55.465,
+        "M16": 82.315,
+        "W3": 4.089,
+        "W5": 4.6
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 70.97,
+          "min_tok_s": 68.85,
+          "max_tok_s": 71.14,
+          "ttft_s_median": 0.232,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "9979f833506d",
+          "all_sha_match": true,
+          "median_rounds": 122,
+          "median_accept_pct": 81.04,
+          "median_ms_per_round": 59.0
+        },
+        "prose": {
+          "median_tok_s": 41.07,
+          "min_tok_s": 40.86,
+          "max_tok_s": 41.14,
+          "ttft_s_median": 0.183,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "bce10ee76c0a",
+          "all_sha_match": true,
+          "median_rounds": 223,
+          "median_accept_pct": 54.18,
+          "median_ms_per_round": 44.91
+        },
+        "structured": {
+          "median_tok_s": 99.59,
+          "min_tok_s": 99.01,
+          "max_tok_s": 99.84,
+          "ttft_s_median": 0.178,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "0b83470bc146",
+          "all_sha_match": true,
+          "median_rounds": 68,
+          "median_accept_pct": 98.22,
+          "median_ms_per_round": 58.93
+        }
+      },
+      "c4_decode": {
+        "wall_s": 12.877,
+        "total_tokens": 1024,
+        "agg_tok_s": 79.52,
+        "per_req": [
+          {
+            "tokens": 256,
+            "elapsed_s": 12.796,
+            "tok_s": 20.01
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 9.02,
+            "tok_s": 28.38
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 12.874,
+            "tok_s": 19.89
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 8.591,
+            "tok_s": 29.8
+          }
+        ]
+      },
+      "fallback_smoke": null,
+      "vision_log_tail": null,
+      "memory_and_buddy": {
+        "pre_boot": {
+          "asus": {
+            "mem_avail_mib": 119999,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              7990,
+              6265,
+              3125,
+              1283
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 120183,
+            "swap_used_mib": 84,
+            "buddy_o9_12": [
+              12578,
+              5522,
+              1821,
+              627
+            ]
+          }
+        },
+        "post_boot": {
+          "asus": {
+            "mem_avail_mib": 9946,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              955,
+              542,
+              38,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10220,
+            "swap_used_mib": 80,
+            "buddy_o9_12": [
+              1991,
+              388,
+              0,
+              0
+            ]
+          }
+        },
+        "post_bench": {
+          "asus": {
+            "mem_avail_mib": 9822,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              884,
+              543,
+              34,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10060,
+            "swap_used_mib": 80,
+            "buddy_o9_12": [
+              1909,
+              381,
+              0,
+              0
+            ]
+          }
+        },
+        "post_c4": {
+          "asus": {
+            "mem_avail_mib": 9817,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              885,
+              542,
+              34,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10039,
+            "swap_used_mib": 79,
+            "buddy_o9_12": [
+              1906,
+              380,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "v3_2_baseline",
+      "boot_s": 80.2,
+      "env": {
+        "IMAGE": "dsv41-tf-surgical:v3-2",
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "DSPARK_INT4_HEAD": "1",
+        "CERT_HEAD": "1",
+        "VISION": "0"
+      },
+      "calib_ms": {
+        "M1": 35.439,
+        "M2": 41.323,
+        "M3": 46.048,
+        "M4": 49.649,
+        "M5": 53.366,
+        "M6": 55.853,
+        "M16": 83.341,
+        "W3": 4.357,
+        "W5": 4.913
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 68.92,
+          "min_tok_s": 61.19,
+          "max_tok_s": 70.91,
+          "ttft_s_median": 0.233,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "9979f833506d",
+          "all_sha_match": true,
+          "median_rounds": 124,
+          "median_accept_pct": 81.42,
+          "median_ms_per_round": 59.56
+        },
+        "prose": {
+          "median_tok_s": 41.01,
+          "min_tok_s": 40.78,
+          "max_tok_s": 41.11,
+          "ttft_s_median": 0.182,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "bce10ee76c0a",
+          "all_sha_match": true,
+          "median_rounds": 220,
+          "median_accept_pct": 52.19,
+          "median_ms_per_round": 45.62
+        },
+        "structured": {
+          "median_tok_s": 98.66,
+          "min_tok_s": 97.59,
+          "max_tok_s": 99.09,
+          "ttft_s_median": 0.178,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "0b83470bc146",
+          "all_sha_match": true,
+          "median_rounds": 68,
+          "median_accept_pct": 98.22,
+          "median_ms_per_round": 59.47
+        }
+      },
+      "c4_decode": {
+        "wall_s": 12.925,
+        "total_tokens": 1024,
+        "agg_tok_s": 79.23,
+        "per_req": [
+          {
+            "tokens": 256,
+            "elapsed_s": 12.846,
+            "tok_s": 19.93
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 9.081,
+            "tok_s": 28.19
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 12.923,
+            "tok_s": 19.81
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 8.648,
+            "tok_s": 29.6
+          }
+        ]
+      },
+      "fallback_smoke": null,
+      "vision_log_tail": null,
+      "memory_and_buddy": {
+        "pre_boot": {
+          "asus": {
+            "mem_avail_mib": 119999,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              8069,
+              6351,
+              3167,
+              1260
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 120149,
+            "swap_used_mib": 79,
+            "buddy_o9_12": [
+              11237,
+              5651,
+              2516,
+              687
+            ]
+          }
+        },
+        "post_boot": {
+          "asus": {
+            "mem_avail_mib": 9950,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              858,
+              591,
+              25,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10225,
+            "swap_used_mib": 79,
+            "buddy_o9_12": [
+              1471,
+              895,
+              0,
+              0
+            ]
+          }
+        },
+        "post_bench": {
+          "asus": {
+            "mem_avail_mib": 9857,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              796,
+              595,
+              21,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10103,
+            "swap_used_mib": 78,
+            "buddy_o9_12": [
+              1414,
+              887,
+              0,
+              0
+            ]
+          }
+        },
+        "post_c4": {
+          "asus": {
+            "mem_avail_mib": 9824,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              795,
+              595,
+              21,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 10097,
+            "swap_used_mib": 78,
+            "buddy_o9_12": [
+              1413,
+              887,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "v3_3_exp_e_4wt",
+      "boot_s": 84.31,
+      "env": {
+        "IMAGE": "dsv41-tf-surgical:v3-3",
+        "CONTEXT": "524288",
+        "POOL_TOKENS": "786432",
+        "DSPARK_INT4_HEAD": "1",
+        "CERT_HEAD": "1",
+        "CONF_FEAT": "/assets/conf_feat_v33.txt",
+        "VISION": "1"
+      },
+      "calib_ms": {
+        "M1": 34.417,
+        "M2": 41.64,
+        "M3": 45.813,
+        "M4": 49.404,
+        "M5": 52.968,
+        "M6": 55.733,
+        "M16": 82.467,
+        "W3": 4.138,
+        "W5": 4.667
+      },
+      "kit_bench_set_b_9rep": {
+        "code": {
+          "median_tok_s": 69.74,
+          "min_tok_s": 68.97,
+          "max_tok_s": 69.81,
+          "ttft_s_median": 0.23,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "9979f833506d",
+          "all_sha_match": true,
+          "median_rounds": 126,
+          "median_accept_pct": 81.22,
+          "median_ms_per_round": 58.16
+        },
+        "prose": {
+          "median_tok_s": 41.48,
+          "min_tok_s": 41.12,
+          "max_tok_s": 41.57,
+          "ttft_s_median": 0.181,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "bce10ee76c0a",
+          "all_sha_match": true,
+          "median_rounds": 220,
+          "median_accept_pct": 53.5,
+          "median_ms_per_round": 45.1
+        },
+        "structured": {
+          "median_tok_s": 99.52,
+          "min_tok_s": 98.78,
+          "max_tok_s": 99.98,
+          "ttft_s_median": 0.178,
+          "identical_texts": true,
+          "reps_logged": 9,
+          "sha12": "0b83470bc146",
+          "all_sha_match": true,
+          "median_rounds": 68,
+          "median_accept_pct": 98.22,
+          "median_ms_per_round": 58.99
+        }
+      },
+      "c4_decode": {
+        "wall_s": 12.515,
+        "total_tokens": 1024,
+        "agg_tok_s": 81.82,
+        "per_req": [
+          {
+            "tokens": 256,
+            "elapsed_s": 12.513,
+            "tok_s": 20.46
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 8.841,
+            "tok_s": 28.95
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 12.32,
+            "tok_s": 20.78
+          },
+          {
+            "tokens": 256,
+            "elapsed_s": 8.57,
+            "tok_s": 29.87
+          }
+        ]
+      },
+      "fallback_smoke": {
+        "sampled_t07": {
+          "ok": true,
+          "elapsed_s": 1.842,
+          "completion_tokens": 59,
+          "sha12": "ecb3591b8257"
+        },
+        "grammar_json": {
+          "ok": true,
+          "elapsed_s": 0.692,
+          "parsed": {
+            "city": "Tokyo",
+            "count": 3
+          }
+        },
+        "logprobs_top3": {
+          "ok": true,
+          "elapsed_s": 0.204,
+          "n_tokens": 1,
+          "first_token": "Paris",
+          "first_logprob": -0.008860253728926182
+        }
+      },
+      "vision_log_tail": [
+        "[vision_encoder] image_processor=/vision/inference/image_processor.py vision=/vision/inference/vision.py",
+        "00:42:27 listening on 10.1.1.11:18950"
+      ],
+      "memory_and_buddy": {
+        "pre_boot": {
+          "asus": {
+            "mem_avail_mib": 120011,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              8143,
+              6374,
+              3192,
+              1244
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 120164,
+            "swap_used_mib": 78,
+            "buddy_o9_12": [
+              11028,
+              5762,
+              2597,
+              816
+            ]
+          }
+        },
+        "post_boot": {
+          "asus": {
+            "mem_avail_mib": 9982,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              1035,
+              515,
+              40,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 9849,
+            "swap_used_mib": 77,
+            "buddy_o9_12": [
+              1357,
+              684,
+              0,
+              0
+            ]
+          }
+        },
+        "post_bench": {
+          "asus": {
+            "mem_avail_mib": 9829,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              956,
+              516,
+              37,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 9713,
+            "swap_used_mib": 77,
+            "buddy_o9_12": [
+              1294,
+              677,
+              0,
+              0
+            ]
+          }
+        },
+        "post_c4": {
+          "asus": {
+            "mem_avail_mib": 9716,
+            "swap_used_mib": 58,
+            "buddy_o9_12": [
+              909,
+              516,
+              37,
+              0
+            ]
+          },
+          "msi": {
+            "mem_avail_mib": 9704,
+            "swap_used_mib": 77,
+            "buddy_o9_12": [
+              1284,
+              677,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "deterministic_shas_identical_across_all_runs": {
+    "code_512tok": "9979f833506d",
+    "prose_411tok": "bce10ee76c0a",
+    "structured_400tok": "0b83470bc146"
+  },
+  "swap_growth_mib_all_runs": {
+    "asus": 0.0,
+    "msi": 0.0
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "timestamp_utc": "2026-12-17T00:11:14Z",
+  "asus": {
+    "hostname": "gx10-3896",
+    "docker_ps": [
+      "qwen4-35b-fp8\tqwen4-surgical-v2.31:golden\tUp 21 minutes"
+    ],
+    "mem_total_kib": 127533096,
+    "mem_available_kib": 25124376,
+    "swap_total_kib": 16777212,
+    "swap_free_kib": 16710308,
+    "swap_used_kib": 66904,
+    "disk_total_bytes": 982819848192,
+    "disk_used_bytes": 519141625856,
+    "disk_free_bytes": 413678186496
+  },
+  "msi": {
+    "hostname": "edgexpert-0b13",
+    "docker_ps": [],
+    "mem_total_kib": 127531732,
+    "mem_available_kib": 123174600,
+    "swap_total_kib": 16777212,
+    "swap_free_kib": 16730016,
+    "swap_used_kib": 47196,
+    "disk_total_bytes": 3936289308672,
+    "disk_used_bytes": 2246689763328,
+    "disk_free_bytes": 1489570410496
+  },
+  "deltas_vs_plan_b_idle": {
+    "asus_swap_delta_mib": -7.64,
+    "msi_swap_delta_mib": -11.39,
+    "asus_disk_delta_gib": 0.005,
+    "msi_disk_delta_gib": 381.053
+  }
+}

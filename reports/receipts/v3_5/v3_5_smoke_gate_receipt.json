@@ -1,0 +1,150 @@
+{
+  "task": "S2-4",
+  "timestamp_utc": "2026-12-18T14:28:15.870245+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "passed_count": 3,
+  "total_checks": 6,
+  "all_passed": false,
+  "checks": {
+    "smoke_1_think_and_0073_grounding": {
+      "passed": false,
+      "think_ok": true,
+      "reasoning_chars": 473,
+      "answer_preview": "Let \\(t\\) be the number of minutes.\n\n- Red balls: \\(17+t\\)\n- Blue balls: \\(29-2t\\)\n\nSet equal:\n\\[\n17+t=29-2t \\implies 3t=12 \\implies t=4\n\\]\n\nAfter 4 minutes:\n\\[\n17+4=21,\\qquad 29-2(4)=21\n\\]\n\nFINAL: 4,",
+      "grounding_0073_ok": false,
+      "user_masked_prompt_tokens": 56,
+      "assistant_unmasked_prompt_tokens": 26,
+      "masking_token_delta": 30,
+      "grounding_recall_preview": ""
+    },
+    "smoke_2_parallel_dsml_and_non_misfire": {
+      "passed": true,
+      "parallel_2_of_2_ok": true,
+      "tool_call_count": 2,
+      "valid_json_count": 2,
+      "parsed_tool_calls": [
+        {
+          "name": "get_weather",
+          "args": {
+            "city": "Tokyo",
+            "unit": "celsius"
+          },
+          "valid_json": true
+        },
+        {
+          "name": "get_stock_price",
+          "args": {
+            "ticker": "NVDA",
+            "currency": "USD"
+          },
+          "valid_json": true
+        }
+      ],
+      "non_misfire_ok": true,
+      "non_misfire_tool_calls": 0,
+      "non_misfire_content_preview": "```xml\n<invoke name=\"test\">\n  <parameter name=\"foo\">bar</parameter>\n</invoke>\n```"
+    },
+    "smoke_3_greedy_determinism": {
+      "passed": true,
+      "runs": 3,
+      "unique_hashes": 1,
+      "sha256_hashes": [
+        "4f03129ff3c3fa4f5836c768b32b8dfd2d7852996e303ca67a661ceed6657ce7",
+        "4f03129ff3c3fa4f5836c768b32b8dfd2d7852996e303ca67a661ceed6657ce7",
+        "4f03129ff3c3fa4f5836c768b32b8dfd2d7852996e303ca67a661ceed6657ce7"
+      ],
+      "completion_tokens": [
+        256,
+        256,
+        256
+      ]
+    },
+    "smoke_4_40k_prefix_cache_reuse": {
+      "passed": true,
+      "turn1_prompt_tokens": 41291,
+      "turn1_cached_tokens": 0,
+      "turn1_ttft_s": 17.2507,
+      "turn2_prompt_tokens": 41317,
+      "turn2_cached_tokens": 41280,
+      "turn2_cache_ratio": 0.9991,
+      "turn2_warm_ttft_s": 0.4105,
+      "turn2_usage": {
+        "prompt_tokens": 41317,
+        "completion_tokens": 4,
+        "total_tokens": 41321,
+        "prompt_tokens_details": {
+          "cached_tokens": 41280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    "smoke_5_vision_ocr_and_mem_recovery": {
+      "passed": false,
+      "target_code": "TF-SURGICAL-S2-OCR-7391",
+      "reply": "TF-SURGICAL-S2-0CR-7391",
+      "exact_ocr_match": false,
+      "vision_ttft_s": 2.0063,
+      "vision_total_s": 2.2244,
+      "idle_unloaded_logged": true,
+      "msi_mem_avail_gib_before": 4.381,
+      "msi_mem_avail_gib_after_ocr": 3.393,
+      "msi_mem_avail_gib_post_unload": 3.375
+    },
+    "smoke_6_zero_swap_and_mem_headroom": {
+      "passed": false,
+      "baseline": {
+        "asus": {
+          "host": "asus",
+          "ts": 1797604037.82,
+          "mem_avail_mib": 5301.4,
+          "mem_avail_gib": 5.177,
+          "swap_used_mib": 51.18,
+          "gpu_clk_mhz": 1989.0,
+          "gpu_power_w": 8.78,
+          "gpu_temp_c": 58.0,
+          "gpu_util_pct": 0.0
+        },
+        "msi": {
+          "host": "msi",
+          "ts": 1797604038.19,
+          "mem_avail_mib": 4556.73,
+          "mem_avail_gib": 4.45,
+          "swap_used_mib": 61.57,
+          "gpu_clk_mhz": 1989.0,
+          "gpu_power_w": 10.03,
+          "gpu_temp_c": 62.0,
+          "gpu_util_pct": 0.0
+        }
+      },
+      "post_smoke": {
+        "asus": {
+          "host": "asus",
+          "ts": 1797604095.49,
+          "mem_avail_mib": 5264.01,
+          "mem_avail_gib": 5.141,
+          "swap_used_mib": 51.18,
+          "gpu_clk_mhz": 1989.0,
+          "gpu_power_w": 8.77,
+          "gpu_temp_c": 58.0,
+          "gpu_util_pct": 0.0
+        },
+        "msi": {
+          "host": "msi",
+          "ts": 1797604095.87,
+          "mem_avail_mib": 3450.42,
+          "mem_avail_gib": 3.37,
+          "swap_used_mib": 99.51,
+          "gpu_clk_mhz": 1989.0,
+          "gpu_power_w": 9.89,
+          "gpu_temp_c": 62.0,
+          "gpu_util_pct": 0.0
+        }
+      },
+      "asus_swap_growth_mib": 0.0,
+      "msi_swap_growth_mib": 37.94
+    }
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "milestone": "V3-4",
+  "date": "2026-12-18",
+  "root_cause_ablation_16conv_balanced_2_per_domain": {
+    "selected_conv_indices": [
+      98,
+      99,
+      149,
+      150,
+      0,
+      1,
+      133,
+      134,
+      171,
+      172,
+      122,
+      123,
+      161,
+      162,
+      143,
+      144
+    ],
+    "variants": {
+      "native_sanity": {
+        "kld_mean": 7e-05,
+        "kld_p99": 0.0011,
+        "top1_pct": 100.0,
+        "by_domain_kld": {
+          "agentic": 0.0001,
+          "chat": 0.0001,
+          "code": 0.0,
+          "knowledge": 0.0001,
+          "long": 0.0001,
+          "math": 0.0001,
+          "multilingual": 0.0001,
+          "writing": 0.0001
+        }
+      },
+      "stage_b_current": {
+        "kld_mean": 0.08285,
+        "kld_p99": 1.5776,
+        "top1_pct": 92.11,
+        "panel_16_router_hit_mass_pct": {
+          "hot_mxfp4": 23.19,
+          "warm_3b": 54.37,
+          "cold_2b": 22.44
+        },
+        "stage_b_calibration_assumed_mass_pct": {
+          "hot_mxfp4": 43.37,
+          "warm_3b": 51.63,
+          "cold_2b": 5.0
+        },
+        "by_domain_kld": {
+          "agentic": 0.0676,
+          "chat": 0.2176,
+          "code": 0.0111,
+          "knowledge": 0.0311,
+          "long": 0.0703,
+          "math": 0.0245,
+          "multilingual": 0.15,
+          "writing": 0.1889
+        }
+      },
+      "stage_b_no_L0_19_2b": {
+        "description": "Replace Stage-B L0..19 2b Cold experts with diffbot 3b (keep L20..39 2b)",
+        "kld_mean": 0.06508,
+        "kld_p99": 1.2016,
+        "top1_pct": 93.08,
+        "delta_kld_pct_vs_stage_b": -21.45,
+        "by_domain_kld": {
+          "agentic": 0.0554,
+          "chat": 0.1678,
+          "code": 0.009,
+          "knowledge": 0.0248,
+          "long": 0.051,
+          "math": 0.0199,
+          "multilingual": 0.1213,
+          "writing": 0.1517
+        }
+      },
+      "hot_plus_diffbot3b_zero_2b": {
+        "description": "Replace all 5,653 Stage-B 2b Cold experts with diffbot 3b (keep 1,283 Hot MXFP4 + lossless spine/head)",
+        "kld_mean": 0.03363,
+        "kld_p99": 0.5571,
+        "top1_pct": 94.6,
+        "delta_kld_pct_vs_stage_b": -59.41,
+        "by_domain_kld": {
+          "agentic": 0.0293,
+          "chat": 0.0775,
+          "code": 0.0062,
+          "knowledge": 0.0211,
+          "long": 0.0297,
+          "math": 0.0142,
+          "multilingual": 0.0496,
+          "writing": 0.0772
+        }
+      }
+    },
+    "layer_w2_cosine_vs_native_1214": {
+      "L0": {
+        "warm_3b": 0.98567,
+        "cold_2b": 0.92704
+      },
+      "L1": {
+        "warm_3b": 0.9881,
+        "cold_2b": 0.92526
+      },
+      "L5": {
+        "warm_3b": 0.98601,
+        "cold_2b": 0.92524
+      },
+      "L10": {
+        "warm_3b": 0.98811,
+        "cold_2b": 0.92724
+      },
+      "L19": {
+        "warm_3b": 0.98696,
+        "cold_2b": 0.92632
+      },
+      "L30": {
+        "warm_3b": 0.98745,
+        "cold_2b": 0.92316
+      },
+      "L39": {
+        "warm_3b": 0.98646,
+        "cold_2b": 0.92494
+      }
+    }
+  },
+  "allocation_comparison_L0_19_vs_L20_39": {
+    "L0_19": {
+      "alpha_kl_share_pct": 87.3,
+      "stage_b": {
+        "hot_mxfp4": 624,
+        "warm_3b": 4366,
+        "cold_2b": 2690
+      },
+      "sudoingx_1214": {
+        "2b": 1511,
+        "3b": 3646,
+        "4b": 2502,
+        "5b": 21
+      }
+    },
+    "L20_39": {
+      "alpha_kl_share_pct": 12.7,
+      "stage_b": {
+        "hot_mxfp4": 659,
+        "warm_3b": 4058,
+        "cold_2b": 2963
+      },
+      "sudoingx_1214": {
+        "2b": 4192,
+        "3b": 3422,
+        "4b": 45,
+        "5b": 21
+      }
+    },
+    "routed_bytes_per_rank_gib": {
+      "stage_b_2_736bpw": 87.73,
+      "avifenesh_2_794bpw": 88.4,
+      "delta_gib_per_rank": 0.67
+    }
+  },
+  "cluster_restored_live": {
+    "image": "dsv41-tf-surgical:v3-3",
+    "sha256": "sha256:36810f055e25e3824481d3e41c4a3340d3599099ebad511bde5a0c2bbf2cc263",
+    "config": "Option A (CONF_FEAT=/assets/conf_feat_v33.txt, DSPARK_INT4_HEAD=1, CERT_HEAD=1, VISION=1, CONTEXT=524288, POOL_TOKENS=786432)",
+    "asus_mem_avail_mib": 10496,
+    "asus_swap_used_mib": 58,
+    "msi_mem_avail_mib": 10434,
+    "msi_swap_used_mib": 68,
+    "swap_growth_mib": 0.0
+  }
+}

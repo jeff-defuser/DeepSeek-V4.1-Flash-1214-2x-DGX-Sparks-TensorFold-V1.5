@@ -1,0 +1,394 @@
+{
+  "generated_utc": "2026-12-17T03:20:02.046125+00:00",
+  "host": "48279e6812c0",
+  "ptxas_zero_spill": {
+    "gate_passed": true,
+    "arch": "sm_121a",
+    "total_kernels_checked": 50,
+    "total_spilling_kernels": 0,
+    "modules": {
+      "zig/kernels/cuda/deepseek_v41/release_proj.cu": [
+        {
+          "kernel": "tf_dsv41_rel_sum",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "tf_dsv41_rel_bf16_warp",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 64
+        },
+        {
+          "kernel": "tf_dsv41_rel_fp8_warp",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 76
+        },
+        {
+          "kernel": "tf_dsv41_rel_bf16_prompt",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 127
+        },
+        {
+          "kernel": "tf_dsv41_rel_bf16_mid",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 72
+        },
+        {
+          "kernel": "tf_dsv41_rel_bf16",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 64
+        },
+        {
+          "kernel": "tf_dsv41_rel_fp8_prompt",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 127
+        },
+        {
+          "kernel": "tf_dsv41_rel_fp8_mid",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 118
+        },
+        {
+          "kernel": "tf_dsv41_rel_fp8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 71
+        }
+      ],
+      "zig/kernels/cuda/deepseek_v41/release_glue.cu": [
+        {
+          "kernel": "tf_dsv41_rel_rms_actq",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 46
+        },
+        {
+          "kernel": "tf_dsv41_rel_actq",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 26
+        }
+      ],
+      "zig/kernels/cuda/deepseek_v41/release_experts.cu": [
+        {
+          "kernel": "tf_dsv41_rel_hybrid_combine",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 47
+        },
+        {
+          "kernel": "tf_dsv41_rel_hybrid_add",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "tf_dsv41_rel_mul1_remap",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 26
+        },
+        {
+          "kernel": "tf_dsv41_rel_swiglu_actq",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 26
+        },
+        {
+          "kernel": "tf_dsv41_rel_combine",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 38
+        },
+        {
+          "kernel": "tf_dsv41_rel_down_warp",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 96
+        },
+        {
+          "kernel": "tf_dsv41_rel_gateup_warp",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 128
+        },
+        {
+          "kernel": "tf_dsv41_rel_down_prompt",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 117
+        },
+        {
+          "kernel": "tf_dsv41_rel_down",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 77
+        },
+        {
+          "kernel": "tf_dsv41_rel_gateup_prompt",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 152
+        },
+        {
+          "kernel": "tf_dsv41_rel_gateup",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 104
+        },
+        {
+          "kernel": "tf_dsv41_rel_group",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 32
+        }
+      ],
+      "zig/kernels/cuda/exl3_block/x3ld_epi.cu": [
+        {
+          "kernel": "_ZN15tf_exl3_experts13rot_in_kernelI6__halfEEvPKT_iPKiPKS1_S8_PS1_S9_iii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 26
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts13rot_in_kernelI13__nv_bfloat16EEvPKT_iPKiPK6__halfS9_PS7_SA_iii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 24
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts19down_combine_kernelI13__nv_bfloat16EEvPKfPKiPK6__halfPfS3_PT_iiiii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts19down_combine_kernelIfEEvPKfPKiPK6__halfPfS2_PT_iiiii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts18combine_add_kernelEPKfS1_S1_P13__nv_bfloat16ii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts14combine_kernelEPKfS1_Pfii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 38
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts20down_epilogue_kernelEPKfPKiPK6__halfPfiiii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts22gateup_epilogue_kernelEPKfPKiPK6__halfS6_S6_PS4_iiiifi",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 40
+        },
+        {
+          "kernel": "_ZN15tf_exl3_experts12group_kernelEPKiPiS2_S2_iiii",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 44
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_2_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 166
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_2_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 166
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_2_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 168
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_2_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 166
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_2_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 166
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_2_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 166
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_2_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 142
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_2_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 142
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_2_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 146
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_1_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_1_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_1_2_12",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_1_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_1_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_1_2_10",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 167
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dnb_1_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 122
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_dn_1_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 122
+        },
+        {
+          "kernel": "dsv41_x3ld_epi_gu_1_8_8",
+          "stack_bytes": 0,
+          "spill_stores_bytes": 0,
+          "spill_loads_bytes": 0,
+          "registers": 146
+        }
+      ]
+    }
+  },
+  "compute_sanitizer": {
+    "memcheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= ERROR SUMMARY: 0 errors"
+    },
+    "racecheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)"
+    },
+    "synccheck": {
+      "exit_code": 0,
+      "errors": 0,
+      "hazards": 0,
+      "passed": true,
+      "summary_line": "========= ERROR SUMMARY: 0 errors"
+    }
+  },
+  "all_gates_passed": true
+}
