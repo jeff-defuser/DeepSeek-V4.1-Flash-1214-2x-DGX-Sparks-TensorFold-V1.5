@@ -17,7 +17,7 @@
   - [English (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
   - [简体中文 (`docs/SELF_LEARNING_COURSE.zh-CN.md`)](docs/SELF_LEARNING_COURSE.zh-CN.md)
   - [繁體中文 (`docs/SELF_LEARNING_COURSE.zh-TW.md`)](docs/SELF_LEARNING_COURSE.zh-TW.md)
-- **姊妹仓库（分支一：`vLLM V1`）：** [`jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1)
+- **姊妹仓库（分支一：`vLLM V1`）：** [`jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1)
 
 ---
 
@@ -47,7 +47,7 @@
 
 ## 版本演进路线
 
-- **`vLLM V1`** → [`DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1)（首次跑通双机 `763B`；撞上 PyTorch/NCCL/UMA 墙后冻结归档）
+- **`vLLM V1`** → [`DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1)（首次跑通双机 `763B`；撞上 PyTorch/NCCL/UMA 墙后冻结归档）
 - **`TensorFold V1`**（`S0–S4`，`:golden-s4`）→ 原生 Zig/CUDA 混合精度引擎，全维度击败 vLLM
 - **`TensorFold V1.5`**（`V3-0–V3-5`，**本仓库**）→ 并发平滑（`0.513s`）、双头提速（省 `4.9 ms/轮`）、`Stage-C C1-A` 登顶精度（`0.015441`）、Plan B 运行时去拒绝
 - **`TensorFold V1.6`** *(开发中)* → 将 0-ULP `CERT_HEAD` 扩展至带温度采样（`T > 0`：Keyed Gumbel-Max 与 Top-K `K<=64`）

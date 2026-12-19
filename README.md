@@ -17,7 +17,7 @@
   - [English Course (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
   - [简体中文教程 (`docs/SELF_LEARNING_COURSE.zh-CN.md`)](docs/SELF_LEARNING_COURSE.zh-CN.md)
   - [繁體中文課程 (`docs/SELF_LEARNING_COURSE.zh-TW.md`)](docs/SELF_LEARNING_COURSE.zh-TW.md)
-- **Companion Branch 1 (`vLLM V1` Archive):** [`jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1)
+- **Companion Branch 1 (`vLLM V1` Archive):** [`jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1)
 
 ---
 
@@ -47,7 +47,7 @@
 
 ## Version Roadmap
 
-- **`vLLM V1`** → [`DeepSeek-V4.1-DGX-Spark-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-DGX-Spark-vLLM-V1) (First 2×Spark bring-up; frozen after hitting PyTorch/NCCL/UMA walls)
+- **`vLLM V1`** → [`DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1) (First 2×Spark bring-up; frozen after hitting PyTorch/NCCL/UMA walls)
 - **`TensorFold V1`** (`S0–S4`, `:golden-s4`) → Native Zig/CUDA hybrid-precision engine beating vLLM across every axis
 - **`TensorFold V1.5`** (`V3-0–V3-5`, **this repo**) → Concurrency smoothness (`0.513s`), dual-head acceleration (`-4.9 ms/round`), `Stage-C C1-A` (`#1` KLD `0.015441`), Plan B runtime abliteration
 - **`TensorFold V1.6`** *(In Development)* → Extending `0-ULP` `CERT_HEAD` to non-greedy sampling (`T > 0`: Keyed Gumbel-Max & Top-K `K<=64`)
