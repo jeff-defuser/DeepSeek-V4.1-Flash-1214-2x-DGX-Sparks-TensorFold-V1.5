@@ -1,0 +1,558 @@
+{
+  "task": "S2-5",
+  "timestamp_utc": "2026-12-19T03:42:46.669145+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "clocks_policy": "unlocked_default_gb10_dvfs",
+  "expert_topp": "1.0 (unset / unpruned)",
+  "decode_matrix": [
+    {
+      "domain": "prose",
+      "temperature": 0.0,
+      "concurrency": 1,
+      "target_output_tokens": 512,
+      "wall_s": 12.296,
+      "total_output_tokens": 512,
+      "per_stream_decode_tok_s": [
+        42.64
+      ],
+      "mean_stream_decode_tok_s": 42.64,
+      "agg_e2e_tok_s": 41.64,
+      "agg_decode_tok_s": 42.64,
+      "ttft_s": [
+        0.3091
+      ],
+      "draft_alpha": 0.6564,
+      "draft_metrics": {
+        "alpha": 0.6564,
+        "proposed_delta": 390.0,
+        "accepted_delta": 256.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 390.0,
+          "tensorfold:mtp_accepted_total": 256.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 390.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 256.0
+        }
+      }
+    },
+    {
+      "domain": "prose",
+      "temperature": 0.0,
+      "concurrency": 2,
+      "target_output_tokens": 512,
+      "wall_s": 18.108,
+      "total_output_tokens": 1024,
+      "per_stream_decode_tok_s": [
+        28.66,
+        32.74
+      ],
+      "mean_stream_decode_tok_s": 30.7,
+      "agg_e2e_tok_s": 56.55,
+      "agg_decode_tok_s": 57.32,
+      "ttft_s": [
+        0.2754,
+        0.5663
+      ],
+      "draft_alpha": 0.579,
+      "draft_metrics": {
+        "alpha": 0.579,
+        "proposed_delta": 829.0,
+        "accepted_delta": 480.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 2.0,
+          "tensorfold:mtp_drafted_total": 829.0,
+          "tensorfold:mtp_accepted_total": 480.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 829.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 480.0
+        }
+      }
+    },
+    {
+      "domain": "prose",
+      "temperature": 0.0,
+      "concurrency": 4,
+      "target_output_tokens": 512,
+      "wall_s": 24.624,
+      "total_output_tokens": 2048,
+      "per_stream_decode_tok_s": [
+        21.47,
+        22.84,
+        21.69,
+        23.34
+      ],
+      "mean_stream_decode_tok_s": 22.34,
+      "agg_e2e_tok_s": 83.17,
+      "agg_decode_tok_s": 85.89,
+      "ttft_s": [
+        0.2653,
+        1.0547,
+        1.0512,
+        1.0475
+      ],
+      "draft_alpha": 0.6161,
+      "draft_metrics": {
+        "alpha": 0.6161,
+        "proposed_delta": 1503.0,
+        "accepted_delta": 926.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 4.0,
+          "tensorfold:mtp_drafted_total": 1503.0,
+          "tensorfold:mtp_accepted_total": 926.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 1503.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 926.0
+        }
+      }
+    },
+    {
+      "domain": "prose",
+      "temperature": 0.7,
+      "concurrency": 1,
+      "target_output_tokens": 512,
+      "wall_s": 11.74,
+      "total_output_tokens": 512,
+      "per_stream_decode_tok_s": [
+        44.52
+      ],
+      "mean_stream_decode_tok_s": 44.52,
+      "agg_e2e_tok_s": 43.61,
+      "agg_decode_tok_s": 44.52,
+      "ttft_s": [
+        0.2599
+      ],
+      "draft_alpha": 0.6174,
+      "draft_metrics": {
+        "alpha": 0.6174,
+        "proposed_delta": 447.0,
+        "accepted_delta": 276.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 447.0,
+          "tensorfold:mtp_accepted_total": 276.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 447.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 276.0
+        }
+      }
+    },
+    {
+      "domain": "prose",
+      "temperature": 0.7,
+      "concurrency": 2,
+      "target_output_tokens": 512,
+      "wall_s": 19.332,
+      "total_output_tokens": 1024,
+      "per_stream_decode_tok_s": [
+        27.93,
+        27.22
+      ],
+      "mean_stream_decode_tok_s": 27.57,
+      "agg_e2e_tok_s": 52.97,
+      "agg_decode_tok_s": 54.45,
+      "ttft_s": [
+        0.2625,
+        0.5535
+      ],
+      "draft_alpha": 0.6573,
+      "draft_metrics": {
+        "alpha": 0.6573,
+        "proposed_delta": 569.0,
+        "accepted_delta": 374.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 2.0,
+          "tensorfold:mtp_drafted_total": 569.0,
+          "tensorfold:mtp_accepted_total": 374.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 569.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 374.0
+        }
+      }
+    },
+    {
+      "domain": "prose",
+      "temperature": 0.7,
+      "concurrency": 4,
+      "target_output_tokens": 512,
+      "wall_s": 24.628,
+      "total_output_tokens": 2048,
+      "per_stream_decode_tok_s": [
+        21.82,
+        22.34,
+        21.87,
+        21.7
+      ],
+      "mean_stream_decode_tok_s": 21.93,
+      "agg_e2e_tok_s": 83.16,
+      "agg_decode_tok_s": 86.8,
+      "ttft_s": [
+        0.2722,
+        1.0665,
+        1.0628,
+        1.0596
+      ],
+      "draft_alpha": 0.7238,
+      "draft_metrics": {
+        "alpha": 0.7238,
+        "proposed_delta": 1173.0,
+        "accepted_delta": 849.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 4.0,
+          "tensorfold:mtp_drafted_total": 1173.0,
+          "tensorfold:mtp_accepted_total": 849.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 1173.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 849.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.0,
+      "concurrency": 1,
+      "target_output_tokens": 512,
+      "wall_s": 8.971,
+      "total_output_tokens": 512,
+      "per_stream_decode_tok_s": [
+        58.75
+      ],
+      "mean_stream_decode_tok_s": 58.75,
+      "agg_e2e_tok_s": 57.07,
+      "agg_decode_tok_s": 58.75,
+      "ttft_s": [
+        0.2693
+      ],
+      "draft_alpha": 0.7451,
+      "draft_metrics": {
+        "alpha": 0.7451,
+        "proposed_delta": 463.0,
+        "accepted_delta": 345.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 463.0,
+          "tensorfold:mtp_accepted_total": 345.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 463.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 345.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.0,
+      "concurrency": 2,
+      "target_output_tokens": 512,
+      "wall_s": 14.082,
+      "total_output_tokens": 1024,
+      "per_stream_decode_tok_s": [
+        38.94,
+        37.91
+      ],
+      "mean_stream_decode_tok_s": 38.42,
+      "agg_e2e_tok_s": 72.72,
+      "agg_decode_tok_s": 75.83,
+      "ttft_s": [
+        0.2718,
+        0.5972
+      ],
+      "draft_alpha": 0.7551,
+      "draft_metrics": {
+        "alpha": 0.7551,
+        "proposed_delta": 841.0,
+        "accepted_delta": 635.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 1.0,
+          "tensorfold:prompt_cache_lookups_total{reason=\"prompt_changed\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 841.0,
+          "tensorfold:mtp_accepted_total": 635.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 841.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 635.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.0,
+      "concurrency": 4,
+      "target_output_tokens": 512,
+      "wall_s": 19.489,
+      "total_output_tokens": 2048,
+      "per_stream_decode_tok_s": [
+        27.09,
+        28.07,
+        28.77,
+        27.79
+      ],
+      "mean_stream_decode_tok_s": 27.93,
+      "agg_e2e_tok_s": 105.08,
+      "agg_decode_tok_s": 108.37,
+      "ttft_s": [
+        0.2683,
+        1.092,
+        1.0891,
+        1.0857
+      ],
+      "draft_alpha": 0.815,
+      "draft_metrics": {
+        "alpha": 0.815,
+        "proposed_delta": 1578.0,
+        "accepted_delta": 1286.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 4.0,
+          "tensorfold:mtp_drafted_total": 1578.0,
+          "tensorfold:mtp_accepted_total": 1286.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 1578.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 1286.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.7,
+      "concurrency": 1,
+      "target_output_tokens": 512,
+      "wall_s": 9.679,
+      "total_output_tokens": 512,
+      "per_stream_decode_tok_s": [
+        54.28
+      ],
+      "mean_stream_decode_tok_s": 54.28,
+      "agg_e2e_tok_s": 52.9,
+      "agg_decode_tok_s": 54.28,
+      "ttft_s": [
+        0.2605
+      ],
+      "draft_alpha": 0.718,
+      "draft_metrics": {
+        "alpha": 0.718,
+        "proposed_delta": 461.0,
+        "accepted_delta": 331.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 461.0,
+          "tensorfold:mtp_accepted_total": 331.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 461.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 331.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.7,
+      "concurrency": 2,
+      "target_output_tokens": 512,
+      "wall_s": 12.65,
+      "total_output_tokens": 1024,
+      "per_stream_decode_tok_s": [
+        45.11,
+        42.35
+      ],
+      "mean_stream_decode_tok_s": 43.73,
+      "agg_e2e_tok_s": 80.95,
+      "agg_decode_tok_s": 84.69,
+      "ttft_s": [
+        0.2702,
+        0.5755
+      ],
+      "draft_alpha": 0.8136,
+      "draft_metrics": {
+        "alpha": 0.8136,
+        "proposed_delta": 869.0,
+        "accepted_delta": 707.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 2.0,
+          "tensorfold:mtp_drafted_total": 869.0,
+          "tensorfold:mtp_accepted_total": 707.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 869.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 707.0
+        }
+      }
+    },
+    {
+      "domain": "code",
+      "temperature": 0.7,
+      "concurrency": 4,
+      "target_output_tokens": 512,
+      "wall_s": 21.273,
+      "total_output_tokens": 2048,
+      "per_stream_decode_tok_s": [
+        25.23,
+        26.9,
+        27.58,
+        25.34
+      ],
+      "mean_stream_decode_tok_s": 26.26,
+      "agg_e2e_tok_s": 96.27,
+      "agg_decode_tok_s": 100.94,
+      "ttft_s": [
+        0.2818,
+        1.0985,
+        1.0949,
+        1.0912
+      ],
+      "draft_alpha": 0.8261,
+      "draft_metrics": {
+        "alpha": 0.8261,
+        "proposed_delta": 1420.0,
+        "accepted_delta": 1173.0,
+        "raw_deltas": {
+          "tensorfold:prompt_cache_lookups_total{reason=\"cold\"}": 3.0,
+          "tensorfold:prompt_cache_lookups_total{reason=\"prompt_changed\"}": 1.0,
+          "tensorfold:mtp_drafted_total": 1420.0,
+          "tensorfold:mtp_accepted_total": 1173.0,
+          "tensorfold:spec_decode_num_draft_tokens_total": 1420.0,
+          "tensorfold:spec_decode_num_accepted_tokens_total": 1173.0
+        }
+      }
+    }
+  ],
+  "prediction_copy_drafting": {
+    "source_lines": 337,
+    "isolated_spec_without_prediction": {
+      "completion_tokens": 1536,
+      "ttft_s": 0.4378,
+      "total_s": 20.2729,
+      "decode_tok_s": 77.39,
+      "e2e_tok_s": 75.77
+    },
+    "isolated_spec_with_prediction": {
+      "completion_tokens": 1536,
+      "ttft_s": 0.246,
+      "total_s": 20.2407,
+      "decode_tok_s": 76.77,
+      "e2e_tok_s": 75.89
+    },
+    "in_prompt_edit_with_prediction": {
+      "completion_tokens": 4096,
+      "ttft_s": 2.1812,
+      "total_s": 28.5255,
+      "decode_tok_s": 155.44,
+      "e2e_tok_s": 143.59
+    },
+    "wall_speedup_x": 1.002,
+    "decode_tok_s_speedup_x": 0.992,
+    "edit_vs_baseline_speedup_x": 2.009,
+    "edits_applied_correctly": true
+  },
+  "cold_prefill_ladder": [
+    {
+      "label": "2K",
+      "target_tokens": 2048,
+      "prompt_tokens": 2081,
+      "cached_tokens": 0,
+      "cold_verified": true,
+      "ttft_s": 1.1395,
+      "total_s": 1.1397,
+      "prefill_tok_s": 1826.24,
+      "asus_mem_avail_gib_after": 6.066,
+      "msi_mem_avail_gib_after": 5.937,
+      "asus_swap_used_mib_after": 47.17,
+      "msi_swap_used_mib_after": 47.71
+    },
+    {
+      "label": "8K",
+      "target_tokens": 8192,
+      "prompt_tokens": 8206,
+      "cached_tokens": 0,
+      "cold_verified": true,
+      "ttft_s": 3.7325,
+      "total_s": 3.7326,
+      "prefill_tok_s": 2198.53,
+      "asus_mem_avail_gib_after": 5.987,
+      "msi_mem_avail_gib_after": 5.858,
+      "asus_swap_used_mib_after": 47.17,
+      "msi_swap_used_mib_after": 47.71
+    },
+    {
+      "label": "32K",
+      "target_tokens": 32768,
+      "prompt_tokens": 32875,
+      "cached_tokens": 0,
+      "cold_verified": true,
+      "ttft_s": 13.7115,
+      "total_s": 13.7118,
+      "prefill_tok_s": 2397.62,
+      "asus_mem_avail_gib_after": 5.888,
+      "msi_mem_avail_gib_after": 5.826,
+      "asus_swap_used_mib_after": 47.17,
+      "msi_swap_used_mib_after": 47.71
+    },
+    {
+      "label": "128K",
+      "target_tokens": 131072,
+      "prompt_tokens": 131404,
+      "cached_tokens": 0,
+      "cold_verified": true,
+      "ttft_s": 57.0987,
+      "total_s": 57.0988,
+      "prefill_tok_s": 2301.35,
+      "asus_mem_avail_gib_after": 5.77,
+      "msi_mem_avail_gib_after": 5.798,
+      "asus_swap_used_mib_after": 47.17,
+      "msi_swap_used_mib_after": 47.71
+    },
+    {
+      "label": "256K",
+      "target_tokens": 262144,
+      "prompt_tokens": 262804,
+      "cached_tokens": 0,
+      "cold_verified": true,
+      "ttft_s": 122.9236,
+      "total_s": 122.9237,
+      "prefill_tok_s": 2137.95,
+      "asus_mem_avail_gib_after": 5.711,
+      "msi_mem_avail_gib_after": 5.751,
+      "asus_swap_used_mib_after": 47.17,
+      "msi_swap_used_mib_after": 47.71
+    }
+  ],
+  "dual_node_telemetry_2s": {
+    "asus": {
+      "sample_count": 237,
+      "mem_avail_gib_min": 5.639,
+      "mem_avail_gib_max": 6.681,
+      "mem_avail_gib_end": 5.711,
+      "swap_used_mib_baseline": 47.17,
+      "swap_used_mib_max": 47.17,
+      "swap_used_mib_end": 47.17,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0,
+      "gpu_clk_mhz_min": 1982.0,
+      "gpu_clk_mhz_mean": 1987.8,
+      "gpu_clk_mhz_max": 1989.0,
+      "gpu_power_w_mean": 33.4,
+      "gpu_power_w_max": 44.7,
+      "gpu_temp_c_mean": 62.7,
+      "gpu_temp_c_max": 71.0
+    },
+    "msi": {
+      "sample_count": 237,
+      "mem_avail_gib_min": 5.723,
+      "mem_avail_gib_max": 6.662,
+      "mem_avail_gib_end": 5.755,
+      "swap_used_mib_baseline": 47.71,
+      "swap_used_mib_max": 47.71,
+      "swap_used_mib_end": 47.71,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0,
+      "gpu_clk_mhz_min": 1982.0,
+      "gpu_clk_mhz_mean": 1986.0,
+      "gpu_clk_mhz_max": 1989.0,
+      "gpu_power_w_mean": 34.6,
+      "gpu_power_w_max": 46.0,
+      "gpu_temp_c_mean": 67.9,
+      "gpu_temp_c_max": 75.0
+    }
+  },
+  "exit_gates": {
+    "v3_golden_c1_decode_tok_s": 31.06,
+    "measured_c1_decode_mean_tok_s": 50.05,
+    "measured_c1_decode_best_tok_s": 58.75,
+    "measured_c1_prose_t0_tok_s": 42.64,
+    "measured_c1_code_t0_tok_s": 58.75,
+    "decode_speedup_x": 1.611,
+    "decode_gate_ge_1_7x_passed": false,
+    "v3_golden_32k_prefill_tok_s": 1171.2,
+    "measured_32k_prefill_tok_s": 2397.62,
+    "prefill_32k_speedup_x": 2.047,
+    "prefill_32k_gate_ge_2_0x_passed": true,
+    "zero_swap_growth_both_passed": true,
+    "all_cold_prefills_verified": true,
+    "all_gates_passed": false
+  }
+}

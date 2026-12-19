@@ -32,19 +32,20 @@
    - `0104`: **Plan B** runtime rank-2 refusal-subspace projection (`0` on-disk weight edits, `40 KiB` GPU, `0.254 ms/step`, reversible via `ABLIT_SCALE=0`).
    - `0105`–`0106` *(New in `V1.51`)*: **`0-ULP` Certified INT8 LM Head for `T > 0` Sampling** — Keyed Gumbel-Max & `Top-K <= 64` (`0105`) + Interval-Softmax / Gumbel-First Nucleus `top_p` & `min_p` (`0106`), **`+0.00 MiB/rank` extra VRAM**, `11/11` new kernels `0 B` stack/spill, `0` sanitizer errors, **`11/11` live `TP=2` cases 100% SHA-256 bit-identical**, saving **`1.14–1.28 ms/step`** (`-37.5%` to `-41.2%` LM head+sampling latency, **`+2.0%`–`+2.5%`** net `T > 0` decode speedup; reversible via `TF_DSV41_CERT_HEAD_SAMP=0`). See [`reports/V3_6_cert_head_sampling_and_tree_probe_report.md`](reports/V3_6_cert_head_sampling_and_tree_probe_report.md).
 
-## Headline Verified Metrics (`V1.5` vs. `V1` vs. `vLLM V1`)
+## Headline Verified Metrics (`V1.51` vs. `V1.5` vs. `V1` vs. `vLLM V1`)
 
-| Metric | `vLLM V1` | `TensorFold V1` | **`TensorFold V1.5` (Current)** |
-|---|---:|---:|---:|
-| **Native-1214 Panel KLD** (`246,855` pos) ↓ | — | `0.036054` | **`0.015441`** (**`#1` on 2× DGX Spark**, Top-1 `96.67%`) |
-| **HumanEval+ / MBPP+ / IFEval Strict** | — | — | **`91.46%` / `77.51%` / `88.35%`** (PASS vs. native `1214`) |
-| **`M6-4` 20-Task Hard Battery** | `16/20` (`531s`) | `17/20` (`359s`) | **`17/20`** (`50.98 tok/s`, `α=0.7557`) |
-| **Prose Decode `c=1` (`T=0.0 / 0.7`)** | `~31 tok/s` | `36.7 / 34.4 tok/s` | **`42.56 / 40.30 tok/s`** |
-| **Code Decode `c=1 / c=4` (`T=0.0`)** | `~31 / ~59 tok/s` | `53.2 / 102.0 tok/s` | **`58.69 / 108.23 tok/s`** (`1.523×` vs. vLLM) |
-| **`32K` / `256K` Cold Prefill** | `1,171` / N/A | `2,457` / `2,153 tok/s` | **`2,372` / `2,138 tok/s`** (`2.025×` vs. vLLM) |
-| **`c=4` Continuous Agentic Soak** | `44.24 tok/s` | `65.64 tok/s` | **`70.71 tok/s`** (`0` errors, **`0.0 MiB` swap growth**) |
-| **Context Window & `256K` Needles** | `131K` max | `1M` (`3/3`) | **`512K`** (`3/3` @ `64K/128K/256K`, `0.55–0.94s` warm TTFT) |
-| **Vision OCR / Boundary Refusals** | Off / Stock | Native / `5/8` | **Native (30s idle unload) / `0/8` (Plan B ON)** |
+| Metric | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.51` (Current)** |
+|---|---:|---:|---:|---:|
+| **Native-1214 Panel KLD** (`246,855` pos) ↓ | — | `0.036054` | `0.015441` | **`0.015441`** (`0-ULP` bit-identical to `V1.5`, `#1` on 2× Spark) |
+| **HumanEval+ / MBPP+ / IFEval Strict** | — | — | `91.46%` / `77.51%` / `88.35%` | **`91.46%` / `77.51%` / `88.35%`** (`0-ULP` parity; `11/11` `TP=2` SHA-256 exact) |
+| **`M6-4` 20-Task Hard Battery** | `16/20` (`531s`) | `17/20` (`359s`) | `17/20` (`50.98 tok/s`) | **`17/20`** (`0-ULP` exact outputs) |
+| **Prose Decode `c=1` (`T=0.0 / T=0.7`)** | `~31 tok/s` | `36.7 / 34.4 tok/s` | `42.56 / 40.30 tok/s` | **`42.64 / 44.52 tok/s`** (`S2-5`; seeded A/B `+2.0%`–`+2.5%` on `T>0`) |
+| **Code Decode `c=1` (`T=0.0 / T=0.7`)** | `~31 tok/s` | `53.2 / — tok/s` | `58.69 / 47.66 tok/s` | **`58.75 / 54.28 tok/s`** (`S2-5`; `c=4`: **`108.37 / 100.94 tok/s`**) |
+| **`S2-5` Mean Decode vs. `vLLM V1`** | `1.000×` | `1.470×` | `1.523×` | **`1.611×`** (Prose `c=4 T=0.7`: **`86.80 tok/s`**) |
+| **`32K` / `256K` Cold Prefill** | `1,171` / N/A | `2,457` / `2,153 tok/s` | `2,372` / `2,138 tok/s` | **`2,398` / `2,138 tok/s`** (`2.047×` vs. vLLM, `0.0 MiB` swap) |
+| **`c=4` Continuous Agentic Soak** | `44.24 tok/s` | `65.64 tok/s` | `70.71 tok/s` | **`70.71+ tok/s`** (`0` errors, **`0.0 MiB` swap growth**) |
+| **CertHead `T > 0` LM Head (`M=6`)** | — | — | BF16 (`3.03–3.11 ms`) | **`1.83–1.90 ms`** (`-37.5%` to `-41.2%`, **`+0.00 MiB/rank`** extra VRAM) |
+| **Context Window / `256K` Needles / Vision** | `131K` / Off | `1M` (`3/3`) / Native | `512K` (`3/3`) / Native (`0/8` ref.) | **`512K` (`3/3`) / Native (30s idle unload) / `0/8` refusals (Plan B ON)** |
 
 ## Version Roadmap
 

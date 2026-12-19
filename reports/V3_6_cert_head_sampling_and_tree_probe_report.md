@@ -79,6 +79,21 @@ Warmed-up 2×GB10 `TP=2` A/B verification (`dsv41-tf-surgical:golden` + `0106` b
 - **Memory & Swap**: `asus` `MemAvail = 7.29 GiB`, `msi` `MemAvail = 7.59 GiB` (`+0.00 MiB/rank` vs `SAMP=0`), **`0.0 MiB` swap growth** on both nodes.
 - **Bandwidth Ceiling Note**: On `golden-v2` (`~55 ms` speculative step), `-1.137 ms / 55 ms = +2.07%` matches the GB10 memory-bandwidth limit between BF16 (`662 MB`) and INT8 (`331 MB`) head weights.
 
+### 2.5 Full Official `S2-5` Physics Throughput Matrix (Live `V1.51` vs. `V1.5`)
+
+Receipt: [`reports/receipts/v3_6/s2_5_throughput_matrix_receipt.json`](receipts/v3_6/s2_5_throughput_matrix_receipt.json) (same `s2_smoke_and_bench.py` harness & prompts as `V1.5`, live `dsv41-tf-surgical:v3-6-cert-t` with Vision sidecar + Plan B ON):
+
+| `S2-5` Cell (`512` tok/stream) | `TensorFold V1.5` | **`TensorFold V1.51`** | Delta |
+|---|---:|---:|---:|
+| Prose `T=0.0` `c=1 / c=2 / c=4` | `42.56 / 57.07 / 85.67 tok/s` | **`42.64 / 57.32 / 85.89 tok/s`** | `+0.2% / +0.4% / +0.3%` |
+| Prose `T=0.7` `c=1 / c=2 / c=4` | `40.30 / 53.51 / 84.08 tok/s` | **`44.52 / 54.45 / 86.80 tok/s`** | **`+10.5% / +1.8% / +3.2%`** |
+| Code `T=0.0` `c=1 / c=2 / c=4` | `58.69 / 75.47 / 108.23 tok/s` | **`58.75 / 75.83 / 108.37 tok/s`** | `+0.1% / +0.5% / +0.1%` |
+| Code `T=0.7` `c=1 / c=2 / c=4` | `47.66 / 72.16 / 97.80 tok/s` | **`54.28 / 84.69 / 100.94 tok/s`** | **`+13.9% / +17.4% / +3.2%`** |
+| `S2-5` Mean Decode vs. `vLLM V1` | `1.523×` | **`1.611×`** | **`+5.8%`** |
+| In-Prompt Code Edit Prediction (`337` lines) | `156.46 tok/s` (`edits_ok=True`) | **`155.44 tok/s`** (`edits_ok=True`) | Parity |
+| Cold Uncached Prefill (`32K` / `256K`) | `2,372 / 2,138 tok/s` (`2.025×`) | **`2,398 / 2,138 tok/s`** (`2.047×`) | `+1.1%` / Parity |
+| Post-`256K` `MemAvailable` & Swap | `asus 5.30 / msi 4.58 GiB`, `0` swap | **`asus 5.71 / msi 5.75 GiB`**, **`0.0 MiB` swap** | **PASS** |
+
 ---
 
 ## 3. Path 1 — Phase 3 `Step 3-0` Tree Attention Pre-Probe & Kill-Gate (`NO-GO`)
