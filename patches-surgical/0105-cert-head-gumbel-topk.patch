@@ -1,0 +1,1393 @@
+From 0180c8234eacd622e52a62df88a393eab75cf7c7 Mon Sep 17 00:00:00 2001
+From: dev <dev@local>
+Date: Sat, 19 Dec 2026 09:30:44 +0800
+Subject: [PATCH] surgical 0105: 0-ULP certified INT8 target LM head for
+ Gumbel-Max and Top-K (K<=64)
+
+---
+ .../cuda/deepseek_v41/release_cert_head.cuh   | 755 +++++++++++++++++-
+ zig/src/families/deepseek_v41/cert_head.zig   |  73 +-
+ .../families/deepseek_v41/kernels_release.zig | 157 +++-
+ .../families/deepseek_v41/sampling_dev.zig    |  24 +
+ .../families/deepseek_v41/sampling_gpu.zig    | 112 ++-
+ .../families/deepseek_v41/surgical_test.zig   |  18 +
+ zig/src/platform/environment_dsv41_rules.zig  |   1 +
+ 7 files changed, 1125 insertions(+), 15 deletions(-)
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+index 66b4384e..c2a047ac 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
++++ b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+@@ -35,7 +35,8 @@ namespace rel_cert {
+ static constexpr size_t OFF_XNORMS = 0;       // [16] f32       =    64 B
+ static constexpr size_t OFF_BEST_LB = 64;     // [16] u64       =   128 B
+ static constexpr size_t OFF_SEED_V = 192;     // [16] u64       =   128 B
+-static constexpr size_t OFF_NSURV = 320;      // [1] i32 + pad  =   192 B
++static constexpr size_t OFF_NSURV = 320;      // [1] i32 + pad  =    64 B
++static constexpr size_t OFF_SEED_MIN = 384;   // [16] u64       =   128 B
+ static constexpr size_t OFF_PART_VAL = 512;   // [16][128] f32  =  8192 B
+ static constexpr size_t OFF_PART_COL = 8704;  // [16][128] i64  = 16384 B -> end 25088 B
+ 
+@@ -173,8 +174,10 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_init(RelCert
+         x_norms[m] = (sm_bad[0] != 0 || !isfinite(nrm))
+                          ? CUDART_INF_F
+                          : nextafterf(static_cast<float>(nrm), CUDART_INF_F);
++        unsigned long long* seed_min = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_SEED_MIN);
+         best_lb[m] = rel_cert::f64_to_ordered_u64(-1e300);
+         seed_v[m] = 0ULL;
++        seed_min[m] = rel_cert::f64_to_ordered_u64(1e300);
+         if (m == 0) n_surv[0] = 0;
+     }
+ }
+@@ -461,7 +464,7 @@ extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_cert_rescore_part
+ 
+     uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
+     const int32_t ns = *reinterpret_cast<const int32_t*>(c + rel_cert::OFF_NSURV);
+-    const bool use_surv = (ns > 0 && ns <= p.v_local);
++    const bool use_surv = (ns > 0 && ns < p.v_local);
+     const int total = use_surv ? ns : p.v_local;
+     const uint32_t full_mask = (p.m >= 32) ? 0xFFFFFFFFu : ((1u << p.m) - 1u);
+ 
+@@ -624,3 +627,751 @@ extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_rescore_merge
+         p.out_cols[m] = (sm_c[0] < p.v_local) ? sm_c[0] : 0LL;
+     }
+ }
++
++// ============================================================================
++// V3-6 (0105): 0-ULP Certified Full-Vocab Keyed Gumbel-Max & Top-K (K <= 64)
++// ============================================================================
++
++struct RelCertGumbelParam {
++    unsigned long long seed;
++    unsigned long long pos;
++    double temp;
++    double min_p;
++};
++static_assert(sizeof(RelCertGumbelParam) == 32, "RelCertGumbelParam ABI");
++
++struct RelCertGumbelPair {
++    double score;
++    unsigned long long key;
++};
++static_assert(sizeof(RelCertGumbelPair) == 16, "RelCertGumbelPair ABI");
++
++struct RelCertSamp {
++    const __nv_bfloat16* x;             // [m, k] BF16, row stride x_ld elements
++    long long x_ld;
++    const __nv_bfloat16* head_w;        // [v_local, k] BF16
++    const int8_t* w_int8;               // [v_local, k] INT8
++    const float* row_scale;             // [v_local] FP32
++    const float* row_bound;             // [v_local] FP32
++    float* coarse_ub;                   // [16, v_local] FP32
++    int32_t* surv_ids;                  // [v_local] INT32
++    int32_t* surv_masks;                // [v_local] INT32
++    void* ctrl;                         // >= 32768 B control & partial reduction scratch
++    const RelCertGumbelParam* params;   // [m] (Gumbel only; null for TopK)
++    void* out_a;                        // Gumbel: RelCertGumbelPair[m]; TopK: float[m, top_k]
++    void* out_b;                        // Gumbel: null; TopK: long long[m, top_k]
++    int m;                              // 1..16
++    int v_local;                        // 64640
++    int k;                              // 5120 (multiple of 128)
++    int id0;                            // vocab shard start offset
++    int top_k;                          // 1..64 for TopK; 0 for Gumbel
++    int part_ctas;                      // 64
++    int max_surv;                       // reserved / diagnostic cap
++    int _pad;
++};
++static_assert(sizeof(RelCertSamp) == 136, "RelCertSamp ABI");
++
++namespace rel_cert {
++
++static constexpr size_t OFF_PART_PAIR = 512;  // [16][64] RelCertGumbelPair = 16384 B -> end 16896 B
++
++__device__ __forceinline__ unsigned long long gb_mix(unsigned long long x) {
++    x ^= x >> 30;
++    x *= 0xBF58476D1CE4E5B9ull;
++    x ^= x >> 27;
++    x *= 0x94D049BB133111EBull;
++    return x ^ (x >> 31);
++}
++
++__device__ __forceinline__ unsigned long long gb_key_base(unsigned long long seed, unsigned long long pos) {
++    unsigned long long x = gb_mix(seed + 0x9E3779B97F4A7C15ull);
++    return gb_mix(x ^ (pos * 0xD1B54A32D192ED03ull));
++}
++
++__device__ __forceinline__ double gb_uniform(unsigned long long base, unsigned long long id) {
++    unsigned long long x = gb_mix(base ^ id);
++    return (double)(x >> 11) * 0x1p-53 + 0x1p-54;
++}
++
++__device__ __forceinline__ unsigned long long gb_logit_key(float v, unsigned int id) {
++    const unsigned int bits = __float_as_uint(v + 0.0f);
++    const unsigned int mono = (bits & 0x80000000u) ? ~bits : (bits | 0x80000000u);
++    return ((unsigned long long)mono << 32) | (0xFFFFFFFFull - (unsigned long long)id);
++}
++
++__device__ __forceinline__ bool gb_better(double sc_a, unsigned long long key_a, bool has_a,
++                                          double sc_b, unsigned long long key_b, bool has_b) {
++    if (!has_a) return false;
++    if (!has_b) return true;
++    return (sc_a > sc_b) || (sc_a == sc_b && key_a > key_b);
++}
++
++// Exact match to dsv41_topk_keys::ukey<uint64_t> (48-bit unique key for C <= 65536).
++__device__ __forceinline__ uint64_t topk_ukey64(float x, int col) {
++    const int b = __float_as_int(x + 0.0f);
++    const int mono = b >= 0 ? b : (b ^ 0x7FFFFFFF);
++    const uint32_t v = static_cast<uint32_t>(mono) ^ 0x80000000u;
++    return (static_cast<uint64_t>(v) << 16) | static_cast<uint32_t>(65535 - col);
++}
++
++}  // namespace rel_cert
++
++// Pass 1 (Gumbel): Tensor-Core INT8 screen + outward-rounded Keyed Gumbel-Max bounds (min_p == 0);
++// grid=((v_local + 63) / 64), block=(64), smem=49152 B.
++extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_screen_gumbel(RelCertSamp p) {
++    extern __shared__ __align__(16) uint8_t smem[];
++    const int tid = threadIdx.x;
++    const int lane = tid & 31;
++    const int warp = tid >> 5;
++    const rel::Lane l = rel::lane_of(lane);
++
++    const int col0 = blockIdx.x * rel_cert::SCREEN_BN;
++    if (col0 >= p.v_local) return;
++    const int cvalid = min(rel_cert::SCREEN_BN, p.v_local - col0);
++    const int valid = min(rel_cert::SCREEN_BM, p.m);
++    const int wcol = warp * 32;
++
++    const long long lda = p.x_ld * 2;
++    const long long ldw = (long long)p.k;
++    const uint8_t* A = reinterpret_cast<const uint8_t*>(p.x);
++    const uint8_t* W = reinterpret_cast<const uint8_t*>(p.w_int8 + (size_t)col0 * p.k);
++
++    const uint32_t base = static_cast<uint32_t>(__cvta_generic_to_shared(smem));
++    const int stages = p.k / rel_cert::SCREEN_KS;
++
++    float acc[4][4] = {};
++
++    auto load_stage = [&](int st) {
++        const int slot = st % rel_cert::SCREEN_ST;
++        const uint32_t sA0 = base + slot * rel_cert::SCREEN_STAGE;
++        const uint32_t sA1 = sA0 + 2048;
++        const uint32_t sW = sA0 + rel_cert::SCREEN_A_BYTES;
++        rel::stage_rows<128>(sA0, A + st * 256, lda, rel_cert::SCREEN_BM, valid, 128, tid, 64);
++        rel::stage_rows<128>(sA1, A + st * 256 + 128, lda, rel_cert::SCREEN_BM, valid, 128, tid, 64);
++        rel::stage_rows<128>(sW, W + st * 128, ldw, rel_cert::SCREEN_BN, cvalid, 128, tid, 64);
++    };
++
++    for (int st = 0; st < rel_cert::SCREEN_ST - 1; ++st) {
++        if (st < stages) load_stage(st);
++        rel::cp_commit();
++    }
++
++    for (int st = 0; st < stages; ++st) {
++        rel::cp_wait<rel_cert::SCREEN_ST - 2>();
++        __syncthreads();
++        const int next = st + rel_cert::SCREEN_ST - 1;
++        if (next < stages) load_stage(next);
++        rel::cp_commit();
++
++        const int slot = st % rel_cert::SCREEN_ST;
++        const uint32_t sA0 = base + slot * rel_cert::SCREEN_STAGE;
++        const uint32_t sA1 = sA0 + 2048;
++        const uint8_t* sW = smem + slot * rel_cert::SCREEN_STAGE + rel_cert::SCREEN_A_BYTES;
++#pragma unroll
++        for (int ks = 0; ks < 8; ++ks) {
++            uint32_t a[4];
++            rel::frag_rows_shared<128>((ks < 4) ? sA0 : sA1, 0, ks & 3, lane, a);
++            const int o0 = 2 * l.t;
++            const int o1 = o0 + 8;
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                const int r = wcol + 8 * j + l.g;
++                const uint8_t* chunk = sW + rel::chunk_at<128>(r, ks);
++                const uint16_t p0 = *reinterpret_cast<const uint16_t*>(chunk + o0);
++                const uint16_t p1 = *reinterpret_cast<const uint16_t*>(chunk + o1);
++                uint32_t b[2];
++                b[0] = rel_cert::i8x2_to_bf16x2(static_cast<int8_t>(p0 & 0xFFu),
++                                                static_cast<int8_t>(p0 >> 8));
++                b[1] = rel_cert::i8x2_to_bf16x2(static_cast<int8_t>(p1 & 0xFFu),
++                                                static_cast<int8_t>(p1 >> 8));
++                rel::mma_bf16(acc[j], a, b);
++            }
++        }
++    }
++    rel::cp_wait<0>();
++    __syncthreads();
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const float* x_norms = reinterpret_cast<const float*>(c + rel_cert::OFF_XNORMS);
++    unsigned long long* best_lb = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_BEST_LB);
++    unsigned long long* seed_v = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_SEED_V);
++
++    double* sm_lb = reinterpret_cast<double*>(smem);                                // [2][16] = 256 B
++    unsigned long long* sm_sv = reinterpret_cast<unsigned long long*>(smem + 256);  // [2][16] = 256 B
++    float* sm_xn = reinterpret_cast<float*>(smem + 512);                            // [16] = 64 B
++    unsigned long long* sm_base = reinterpret_cast<unsigned long long*>(smem + 640);// [16] = 128 B
++    double* sm_tt = reinterpret_cast<double*>(smem + 768);                          // [16] = 128 B
++
++    if (tid < valid) {
++        sm_xn[tid] = x_norms[tid];
++        const RelCertGumbelParam pr = p.params[tid];
++        sm_base[tid] = rel_cert::gb_key_base(pr.seed, pr.pos);
++        sm_tt[tid] = pr.temp > 1e-6 ? pr.temp : 1e-6;
++    }
++    if (tid < 32) {
++        sm_lb[tid] = -1e300;
++        sm_sv[tid] = 0ULL;
++    }
++    __syncthreads();
++
++    // Stash acc[4][4] into free epilogue smem ([64 threads][16 floats] = 4096 B) -> 0 B stack frame, 0 B spill.
++    float* sm_acc = reinterpret_cast<float*>(smem + 1024);
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        sm_acc[tid * 16 + j * 4 + 0] = acc[j][0];
++        sm_acc[tid * 16 + j * 4 + 1] = acc[j][1];
++        sm_acc[tid * 16 + j * 4 + 2] = acc[j][2];
++        sm_acc[tid * 16 + j * 4 + 3] = acc[j][3];
++    }
++
++    double loc_lb_lo = -1e300, loc_lb_hi = -1e300;
++    unsigned long long loc_sv_lo = 0ULL, loc_sv_hi = 0ULL;
++
++    auto eval_half = [&](int half, double& out_lb, unsigned long long& out_sv) {
++        const int row = l.g + 8 * half;
++        if (row >= valid) return;
++        const double xn = (double)sm_xn[row];
++        const unsigned long long rbase = sm_base[row];
++        const double tt = sm_tt[row];
++        double best_l = -1e300;
++        unsigned long long best_s = 0ULL;
++        const int base_off = tid * 16 + 2 * half;
++#pragma unroll 1
++        for (int j = 0; j < 4; ++j) {
++#pragma unroll 1
++            for (int p2 = 0; p2 < 2; ++p2) {
++                const int col = col0 + wcol + 8 * j + 2 * l.t + p2;
++                if (col >= p.v_local) continue;
++                const float raw_acc = sm_acc[base_off + j * 4 + p2];
++                const double sc = (double)__ldg(p.row_scale + col);
++                const double bd = (double)__ldg(p.row_bound + col);
++                const double yhat = (double)raw_acc * sc;
++                const double err = bd * xn;
++                const unsigned long long gid = (unsigned long long)(p.id0 + col);
++                const double g = -log(-log(rel_cert::gb_uniform(rbase, gid)));
++                const double s_lb = __dadd_rd(__ddiv_rd(__dsub_rd(yhat, err), tt), g);
++                const double s_ub = __dadd_ru(__ddiv_ru(__dadd_ru(yhat, err), tt), g);
++                const double s_hat = yhat / tt + g;
++                const bool ok = isfinite(yhat) && isfinite(err) && isfinite(g) && isfinite(s_lb) && isfinite(s_ub);
++                p.coarse_ub[(size_t)row * p.v_local + col] =
++                    ok ? __double2float_ru(s_ub) : CUDART_INF_F;
++                if (ok && s_lb > best_l) best_l = s_lb;
++                if (ok && isfinite(s_hat)) {
++                    const float shf = static_cast<float>(fmin(1e30, fmax(-1e30, s_hat)));
++                    const uint32_t ord = rel_cert::f32_to_ordered_u32(shf);
++                    const unsigned long long sv =
++                        ((unsigned long long)ord << 32) | (unsigned int)col;
++                    if (sv > best_s) best_s = sv;
++                }
++            }
++        }
++        out_lb = best_l;
++        out_sv = best_s;
++    };
++
++    eval_half(0, loc_lb_lo, loc_sv_lo);
++    eval_half(1, loc_lb_hi, loc_sv_hi);
++
++#pragma unroll
++    for (int off = 2; off > 0; off >>= 1) {
++        const double o_lb_lo = __shfl_xor_sync(0xFFFFFFFFu, loc_lb_lo, off);
++        const double o_lb_hi = __shfl_xor_sync(0xFFFFFFFFu, loc_lb_hi, off);
++        const unsigned long long o_sv_lo = __shfl_xor_sync(0xFFFFFFFFu, loc_sv_lo, off);
++        const unsigned long long o_sv_hi = __shfl_xor_sync(0xFFFFFFFFu, loc_sv_hi, off);
++        if (o_lb_lo > loc_lb_lo) loc_lb_lo = o_lb_lo;
++        if (o_lb_hi > loc_lb_hi) loc_lb_hi = o_lb_hi;
++        if (o_sv_lo > loc_sv_lo) loc_sv_lo = o_sv_lo;
++        if (o_sv_hi > loc_sv_hi) loc_sv_hi = o_sv_hi;
++    }
++
++    if (l.t == 0) {
++        if (l.g < valid) {
++            sm_lb[warp * 16 + l.g] = loc_lb_lo;
++            sm_sv[warp * 16 + l.g] = loc_sv_lo;
++        }
++        if (l.g + 8 < valid) {
++            sm_lb[warp * 16 + l.g + 8] = loc_lb_hi;
++            sm_sv[warp * 16 + l.g + 8] = loc_sv_hi;
++        }
++    }
++    __syncthreads();
++
++    if (tid < valid) {
++        const double b_lb = fmax(sm_lb[tid], sm_lb[16 + tid]);
++        const unsigned long long b_sv =
++            (sm_sv[16 + tid] > sm_sv[tid]) ? sm_sv[16 + tid] : sm_sv[tid];
++        if (b_lb > -1e299) atomicMax(best_lb + tid, rel_cert::f64_to_ordered_u64(b_lb));
++        if (b_sv > 0ULL) atomicMax(seed_v + tid, b_sv);
++    }
++}
++
++// Pass 1b (Gumbel): 1-warp-per-row exact BF16 MMA rescore of seed_v[m] to tighten best_lb[m];
++// grid=(m), block=(32).
++extern "C" __global__ void __launch_bounds__(32) tf_dsv41_rel_cert_seed_gumbel(RelCertSamp p) {
++    const int m = blockIdx.x;
++    if (m >= p.m) return;
++    const int lane = threadIdx.x;
++    const rel::Lane l = rel::lane_of(lane);
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    unsigned long long* best_lb = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_BEST_LB);
++    const unsigned long long* seed_v =
++        reinterpret_cast<const unsigned long long*>(c + rel_cert::OFF_SEED_V);
++
++    const unsigned long long sv = seed_v[m];
++    if (sv == 0ULL) return;
++    const int v = static_cast<int>(sv & 0xFFFFFFFFu);
++    if (v < 0 || v >= p.v_local) return;
++
++    const uint8_t* xrow = reinterpret_cast<const uint8_t*>(p.x + (size_t)m * p.x_ld);
++    const uint8_t* wrow = reinterpret_cast<const uint8_t*>(p.head_w + (size_t)v * p.k);
++
++    float acc[4] = {};
++    const int total_bytes = p.k * 2;
++    for (int kb = 0; kb < total_bytes; kb += 32) {
++        uint32_t a[4] = {0u, 0u, 0u, 0u};
++        uint32_t b[2] = {0u, 0u};
++        if (l.g == 0) {
++            const uint8_t* xp = xrow + kb + 4 * l.t;
++            const uint8_t* wp = wrow + kb + 4 * l.t;
++            a[0] = rel::ld32(xp);
++            a[2] = rel::ld32(xp + 16);
++            b[0] = rel::ld32(wp);
++            b[1] = rel::ld32(wp + 16);
++        }
++        rel::mma_bf16(acc, a, b);
++    }
++    if (lane == 0 && isfinite(acc[0])) {
++        const RelCertGumbelParam pr = p.params[m];
++        const double tt = pr.temp > 1e-6 ? pr.temp : 1e-6;
++        const unsigned long long rbase = rel_cert::gb_key_base(pr.seed, pr.pos);
++        const unsigned long long gid = (unsigned long long)(p.id0 + v);
++        const double sc = (double)acc[0] / tt - log(-log(rel_cert::gb_uniform(rbase, gid)));
++        if (isfinite(sc)) {
++            atomicMax(best_lb + m, rel_cert::f64_to_ordered_u64(sc));
++        }
++    }
++}
++
++// Pass 3a (Gumbel): Deduplicated 0-ULP exact rel::mma_bf16 rescore of surviving rows -> per-CTA GumbelPair;
++// grid=(part_ctas), block=(128).
++extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_cert_rescore_gumbel_part(RelCertSamp p) {
++    const int cta = blockIdx.x;
++    if (cta >= p.part_ctas) return;
++    const int tid = threadIdx.x;
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++    const rel::Lane l = rel::lane_of(lane);
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const int32_t ns = *reinterpret_cast<const int32_t*>(c + rel_cert::OFF_NSURV);
++    const bool use_surv = (ns > 0 && ns < p.v_local);
++    const int total = use_surv ? ns : p.v_local;
++    const uint32_t full_mask = (p.m >= 32) ? 0xFFFFFFFFu : ((1u << p.m) - 1u);
++
++    __shared__ unsigned long long sm_base[16];
++    __shared__ double sm_tt[16];
++    if (tid < p.m) {
++        const RelCertGumbelParam pr = p.params[tid];
++        sm_base[tid] = rel_cert::gb_key_base(pr.seed, pr.pos);
++        sm_tt[tid] = pr.temp > 1e-6 ? pr.temp : 1e-6;
++    }
++    __syncthreads();
++
++    const uint8_t* X_bytes = reinterpret_cast<const uint8_t*>(p.x);
++    const uint8_t* W_bytes = reinterpret_cast<const uint8_t*>(p.head_w);
++    const long long lda = p.x_ld * 2;
++    const long long ldw = (long long)p.k * 2;
++    const int total_bytes = p.k * 2;
++
++    const double neg_inf = -__longlong_as_double(0x7FF0000000000000LL);
++    double best_sc_lo = neg_inf, best_sc_hi = neg_inf;
++    unsigned long long best_k_lo = 0ULL, best_k_hi = 0ULL;
++    bool best_h_lo = false, best_h_hi = false;
++
++    const int total_chunks = (total + 7) >> 3;
++    const int stride_warps = p.part_ctas * 4;
++
++    for (int ch = cta * 4 + warp; ch < total_chunks; ch += stride_warps) {
++        const int base = ch * 8;
++        const int cnt = min(8, total - base);
++        const int v_col = (l.g < cnt) ? (use_surv ? p.surv_ids[base + l.g] : (base + l.g)) : 0;
++        const uint32_t m_col =
++            (l.g < cnt) ? (use_surv ? (uint32_t)p.surv_masks[base + l.g] : full_mask) : 0u;
++
++        float acc[4] = {};
++        const uint8_t* w_base = W_bytes + (long long)v_col * ldw + 4 * l.t;
++        for (int kb = 0; kb < total_bytes; kb += 32) {
++            uint32_t a[4];
++            rel::frag_rows_global(X_bytes, lda, p.m, kb, l, a);
++            uint32_t b[2];
++            if (l.g < cnt) {
++                b[0] = rel::ld32(w_base + kb);
++                b[1] = rel::ld32(w_base + kb + 16);
++            } else {
++                b[0] = 0u;
++                b[1] = 0u;
++            }
++            rel::mma_bf16(acc, a, b);
++        }
++
++        const int c0 = 2 * l.t;
++        const int c1 = c0 + 1;
++        const int v0 = __shfl_sync(0xFFFFFFFFu, v_col, c0 * 4);
++        const uint32_t mk0 = __shfl_sync(0xFFFFFFFFu, m_col, c0 * 4);
++        const int v1 = __shfl_sync(0xFFFFFFFFu, v_col, c1 * 4);
++        const uint32_t mk1 = __shfl_sync(0xFFFFFFFFu, m_col, c1 * 4);
++
++        auto upd = [&](int row, float vf0, float vf1, double& bsc, unsigned long long& bk, bool& bh) {
++            if (row >= p.m) return;
++            const unsigned long long rbase = sm_base[row];
++            const double tt = sm_tt[row];
++            if (c0 < cnt && ((mk0 >> row) & 1u)) {
++                const unsigned int gid = (unsigned int)(p.id0 + v0);
++                const double sc = (double)vf0 / tt - log(-log(rel_cert::gb_uniform(rbase, (unsigned long long)gid)));
++                const unsigned long long key = rel_cert::gb_logit_key(vf0, gid);
++                if (rel_cert::gb_better(sc, key, true, bsc, bk, bh)) { bsc = sc; bk = key; bh = true; }
++            }
++            if (c1 < cnt && ((mk1 >> row) & 1u)) {
++                const unsigned int gid = (unsigned int)(p.id0 + v1);
++                const double sc = (double)vf1 / tt - log(-log(rel_cert::gb_uniform(rbase, (unsigned long long)gid)));
++                const unsigned long long key = rel_cert::gb_logit_key(vf1, gid);
++                if (rel_cert::gb_better(sc, key, true, bsc, bk, bh)) { bsc = sc; bk = key; bh = true; }
++            }
++        };
++        upd(l.g, acc[0], acc[1], best_sc_lo, best_k_lo, best_h_lo);
++        upd(l.g + 8, acc[2], acc[3], best_sc_hi, best_k_hi, best_h_hi);
++    }
++
++#pragma unroll
++    for (int off = 2; off > 0; off >>= 1) {
++        const double osc_lo = __shfl_xor_sync(0xFFFFFFFFu, best_sc_lo, off);
++        const unsigned long long ok_lo = __shfl_xor_sync(0xFFFFFFFFu, best_k_lo, off);
++        const int oh_lo = __shfl_xor_sync(0xFFFFFFFFu, best_h_lo ? 1 : 0, off);
++        if (rel_cert::gb_better(osc_lo, ok_lo, oh_lo != 0, best_sc_lo, best_k_lo, best_h_lo)) {
++            best_sc_lo = osc_lo; best_k_lo = ok_lo; best_h_lo = true;
++        }
++        const double osc_hi = __shfl_xor_sync(0xFFFFFFFFu, best_sc_hi, off);
++        const unsigned long long ok_hi = __shfl_xor_sync(0xFFFFFFFFu, best_k_hi, off);
++        const int oh_hi = __shfl_xor_sync(0xFFFFFFFFu, best_h_hi ? 1 : 0, off);
++        if (rel_cert::gb_better(osc_hi, ok_hi, oh_hi != 0, best_sc_hi, best_k_hi, best_h_hi)) {
++            best_sc_hi = osc_hi; best_k_hi = ok_hi; best_h_hi = true;
++        }
++    }
++
++    __shared__ double sm_sc[4][16];
++    __shared__ unsigned long long sm_k[4][16];
++    __shared__ int sm_h[4][16];
++    if (l.t == 0) {
++        sm_sc[warp][l.g] = best_sc_lo;
++        sm_k[warp][l.g] = best_k_lo;
++        sm_h[warp][l.g] = best_h_lo ? 1 : 0;
++        sm_sc[warp][l.g + 8] = best_sc_hi;
++        sm_k[warp][l.g + 8] = best_k_hi;
++        sm_h[warp][l.g + 8] = best_h_hi ? 1 : 0;
++    }
++    __syncthreads();
++
++    if (tid < p.m) {
++        double bsc = sm_sc[0][tid];
++        unsigned long long bk = sm_k[0][tid];
++        bool bh = sm_h[0][tid] != 0;
++#pragma unroll
++        for (int w = 1; w < 4; ++w) {
++            if (rel_cert::gb_better(sm_sc[w][tid], sm_k[w][tid], sm_h[w][tid] != 0, bsc, bk, bh)) {
++                bsc = sm_sc[w][tid];
++                bk = sm_k[w][tid];
++                bh = true;
++            }
++        }
++        RelCertGumbelPair* part_pair = reinterpret_cast<RelCertGumbelPair*>(c + rel_cert::OFF_PART_PAIR);
++        part_pair[tid * p.part_ctas + cta].score = bh ? bsc : neg_inf;
++        part_pair[tid * p.part_ctas + cta].key = bh ? bk : 0ULL;
++    }
++}
++
++// Pass 3b (Gumbel): Final reduction over part_ctas -> RelCertGumbelPair[m] (ABI-identical to dsv41_sampling_gumbel_fin);
++// grid=(m), block=(64).
++extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_rescore_gumbel_merge(RelCertSamp p) {
++    const int m = blockIdx.x;
++    if (m >= p.m) return;
++    const int tid = threadIdx.x;
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const RelCertGumbelPair* part_pair =
++        reinterpret_cast<const RelCertGumbelPair*>(c + rel_cert::OFF_PART_PAIR);
++
++    const double neg_inf = -__longlong_as_double(0x7FF0000000000000LL);
++    double bsc = neg_inf;
++    unsigned long long bk = 0ULL;
++    bool bh = false;
++
++    for (int i = tid; i < p.part_ctas; i += 64) {
++        const RelCertGumbelPair gp = part_pair[m * p.part_ctas + i];
++        const bool has = (gp.key != 0ULL) || (gp.score > neg_inf);
++        if (rel_cert::gb_better(gp.score, gp.key, has, bsc, bk, bh)) {
++            bsc = gp.score;
++            bk = gp.key;
++            bh = true;
++        }
++    }
++
++    __shared__ double sm_sc[64];
++    __shared__ unsigned long long sm_k[64];
++    __shared__ int sm_h[64];
++    sm_sc[tid] = bsc;
++    sm_k[tid] = bk;
++    sm_h[tid] = bh ? 1 : 0;
++    __syncthreads();
++    for (int st = 32; st > 0; st >>= 1) {
++        if (tid < st) {
++            if (rel_cert::gb_better(sm_sc[tid + st], sm_k[tid + st], sm_h[tid + st] != 0,
++                                    sm_sc[tid], sm_k[tid], sm_h[tid] != 0)) {
++                sm_sc[tid] = sm_sc[tid + st];
++                sm_k[tid] = sm_k[tid + st];
++                sm_h[tid] = 1;
++            }
++        }
++        __syncthreads();
++    }
++    if (tid == 0) {
++        RelCertGumbelPair* out = reinterpret_cast<RelCertGumbelPair*>(p.out_a);
++        out[m].score = sm_h[0] ? sm_sc[0] : neg_inf;
++        out[m].key = sm_h[0] ? sm_k[0] : 0ULL;
++    }
++}
++
++// Pass 1b (TopK): Parallel 1-warp-per-(row, seed) exact BF16 MMA rescore -> atomicMin into seed_min[m];
++// grid=(top_k, m), block=(32). Spreads all m*top_k seeds across all SMs.
++extern "C" __global__ void __launch_bounds__(32) tf_dsv41_rel_cert_seed_topk(RelCertSamp p) {
++    const int j = blockIdx.x;
++    const int m = blockIdx.y;
++    if (m >= p.m || j >= p.top_k) return;
++    const int lane = threadIdx.x;
++    const rel::Lane l = rel::lane_of(lane);
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    unsigned long long* seed_min = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_SEED_MIN);
++    const long long col = reinterpret_cast<const long long*>(p.out_b)[(size_t)m * p.top_k + j];
++    if (col < 0 || col >= p.v_local) {
++        if (lane == 0) atomicMin(seed_min + m, rel_cert::f64_to_ordered_u64(-1e300));
++        return;
++    }
++
++    const uint8_t* xrow = reinterpret_cast<const uint8_t*>(p.x + (size_t)m * p.x_ld);
++    const uint8_t* wrow = reinterpret_cast<const uint8_t*>(p.head_w + (size_t)col * p.k);
++    float acc[4] = {};
++    const int total_bytes = p.k * 2;
++    for (int kb = 0; kb < total_bytes; kb += 32) {
++        uint32_t a[4] = {0u, 0u, 0u, 0u};
++        uint32_t b[2] = {0u, 0u};
++        if (l.g == 0) {
++            const uint8_t* xp = xrow + kb + 4 * l.t;
++            const uint8_t* wp = wrow + kb + 4 * l.t;
++            a[0] = rel::ld32(xp);
++            a[2] = rel::ld32(xp + 16);
++            b[0] = rel::ld32(wp);
++            b[1] = rel::ld32(wp + 16);
++        }
++        rel::mma_bf16(acc, a, b);
++    }
++    if (lane == 0) {
++        const double v = isfinite(acc[0]) ? (double)acc[0] : -1e300;
++        atomicMin(seed_min + m, rel_cert::f64_to_ordered_u64(v));
++    }
++}
++
++// Pass 1c (TopK): Commit seed_min[m] -> best_lb[m] (fail-closed -1e300 if untouched); grid=(1), block=(32).
++extern "C" __global__ void __launch_bounds__(32) tf_dsv41_rel_cert_seed_topk_commit(RelCertSamp p) {
++    const int m = threadIdx.x;
++    if (m >= p.m) return;
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const unsigned long long* seed_min = reinterpret_cast<const unsigned long long*>(c + rel_cert::OFF_SEED_MIN);
++    unsigned long long* best_lb = reinterpret_cast<unsigned long long*>(c + rel_cert::OFF_BEST_LB);
++    const double v = rel_cert::ordered_u64_to_f64(seed_min[m]);
++    best_lb[m] = (isfinite(v) && v < 1e299)
++                     ? rel_cert::f64_to_ordered_u64(v)
++                     : rel_cert::f64_to_ordered_u64(-1e300);
++}
++
++// Pass 3a (TopK): Exact BF16 MMA rescore of all deduplicated survivors into compact coarse_ub[m, total];
++// grid=(part_ctas), block=(128).
++extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_cert_rescore_topk_part(RelCertSamp p) {
++    const int cta = blockIdx.x;
++    if (cta >= p.part_ctas) return;
++    const int tid = threadIdx.x;
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++    const rel::Lane l = rel::lane_of(lane);
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const int32_t ns = *reinterpret_cast<const int32_t*>(c + rel_cert::OFF_NSURV);
++    const bool use_surv = (ns > 0 && ns < p.v_local);
++    const int total = use_surv ? ns : p.v_local;
++    const uint32_t full_mask = (p.m >= 32) ? 0xFFFFFFFFu : ((1u << p.m) - 1u);
++
++    const uint8_t* X_bytes = reinterpret_cast<const uint8_t*>(p.x);
++    const uint8_t* W_bytes = reinterpret_cast<const uint8_t*>(p.head_w);
++    const long long lda = p.x_ld * 2;
++    const long long ldw = (long long)p.k * 2;
++    const int total_bytes = p.k * 2;
++
++    const int row_lo = l.g;
++    const int row_hi = l.g + 8;
++    const int total_chunks = (total + 7) >> 3;
++    const int stride_warps = p.part_ctas * 4;
++
++    for (int ch = cta * 4 + warp; ch < total_chunks; ch += stride_warps) {
++        const int base = ch * 8;
++        const int cnt = min(8, total - base);
++        const int v_col = (l.g < cnt) ? (use_surv ? p.surv_ids[base + l.g] : (base + l.g)) : 0;
++        const uint32_t m_col =
++            (l.g < cnt) ? (use_surv ? (uint32_t)p.surv_masks[base + l.g] : full_mask) : 0u;
++
++        float acc[4] = {};
++        const uint8_t* w_base = W_bytes + (long long)v_col * ldw + 4 * l.t;
++        for (int kb = 0; kb < total_bytes; kb += 32) {
++            uint32_t a[4];
++            rel::frag_rows_global(X_bytes, lda, p.m, kb, l, a);
++            uint32_t b[2];
++            if (l.g < cnt) {
++                b[0] = rel::ld32(w_base + kb);
++                b[1] = rel::ld32(w_base + kb + 16);
++            } else {
++                b[0] = 0u;
++                b[1] = 0u;
++            }
++            rel::mma_bf16(acc, a, b);
++        }
++
++        const int c0 = 2 * l.t;
++        const int c1 = c0 + 1;
++        const uint32_t mk0 = __shfl_sync(0xFFFFFFFFu, m_col, c0 * 4);
++        const uint32_t mk1 = __shfl_sync(0xFFFFFFFFu, m_col, c1 * 4);
++
++        if (row_lo < p.m) {
++            if (c0 < cnt) {
++                p.coarse_ub[(size_t)row_lo * total + base + c0] =
++                    ((mk0 >> row_lo) & 1u) ? acc[0] : -CUDART_INF_F;
++            }
++            if (c1 < cnt) {
++                p.coarse_ub[(size_t)row_lo * total + base + c1] =
++                    ((mk1 >> row_lo) & 1u) ? acc[1] : -CUDART_INF_F;
++            }
++        }
++        if (row_hi < p.m) {
++            if (c0 < cnt) {
++                p.coarse_ub[(size_t)row_hi * total + base + c0] =
++                    ((mk0 >> row_hi) & 1u) ? acc[2] : -CUDART_INF_F;
++            }
++            if (c1 < cnt) {
++                p.coarse_ub[(size_t)row_hi * total + base + c1] =
++                    ((mk1 >> row_hi) & 1u) ? acc[3] : -CUDART_INF_F;
++            }
++        }
++    }
++}
++
++// Pass 3b (TopK): Exact 6-pass 48-bit radix top-k select over compact rescored survivors -> out_a (f32), out_b (i64);
++// grid=(m), block=(256). Bit-identical to dsv41_topk_keys::topk_wide_kernel for 1 <= top_k <= 64.
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_topk_select(RelCertSamp p) {
++    const int m = blockIdx.x;
++    if (m >= p.m) return;
++    const int tid = threadIdx.x;
++
++    uint8_t* c = reinterpret_cast<uint8_t*>(p.ctrl);
++    const int32_t ns = *reinterpret_cast<const int32_t*>(c + rel_cert::OFF_NSURV);
++    const bool use_surv = (ns > 0 && ns < p.v_local);
++    const int total = use_surv ? ns : p.v_local;
++    const int k = min(p.top_k, min(64, total));
++    const float* row = p.coarse_ub + (size_t)m * total;
++
++    __shared__ int hist[256];
++    __shared__ uint64_t s_prefix, s_mask;
++    __shared__ int s_need, s_n;
++    __shared__ uint64_t key_sh[64];
++    __shared__ int col_sh[64];
++    __shared__ float val_sh[64];
++
++    if (tid == 0) {
++        s_prefix = 0ULL;
++        s_mask = 0ULL;
++        s_need = k;
++    }
++    __syncthreads();
++
++    for (int shift = 40; shift >= 0; shift -= 8) {
++        hist[tid] = 0;
++        __syncthreads();
++        const uint64_t prefix = s_prefix;
++        const uint64_t mask = s_mask;
++        for (int idx = tid; idx < total; idx += 256) {
++            const int col = use_surv ? p.surv_ids[idx] : idx;
++            const uint64_t u = rel_cert::topk_ukey64(row[idx], col);
++            if ((u & mask) == prefix) atomicAdd(&hist[(u >> shift) & 255u], 1);
++        }
++        __syncthreads();
++        if (tid == 0) {
++            int need = s_need;
++            int d = 255;
++            for (; d > 0 && hist[d] < need; --d) need -= hist[d];
++            s_need = need;
++            s_prefix = prefix | (static_cast<uint64_t>(d) << shift);
++            s_mask = mask | (255ULL << shift);
++        }
++        __syncthreads();
++    }
++
++    const uint64_t kth = s_prefix;
++    if (tid == 0) s_n = 0;
++    __syncthreads();
++
++    for (int idx = tid; idx < total; idx += 256) {
++        const int col = use_surv ? p.surv_ids[idx] : idx;
++        const float val = row[idx];
++        const uint64_t u = rel_cert::topk_ukey64(val, col);
++        if (u >= kth) {
++            const int at = atomicAdd(&s_n, 1);
++            if (at < 64) {
++                key_sh[at] = u;
++                col_sh[at] = col;
++                val_sh[at] = val;
++            }
++        }
++    }
++    __syncthreads();
++
++    int n = 1;
++    while (n < k) n <<= 1;
++    if (tid >= k && tid < n) {
++        key_sh[tid] = 0ULL;
++        col_sh[tid] = -1;
++        val_sh[tid] = -CUDART_INF_F;
++    }
++    __syncthreads();
++
++    for (int size = 2; size <= n; size <<= 1) {
++        for (int stride = size >> 1; stride > 0; stride >>= 1) {
++            if (tid < n) {
++                const int j = tid ^ stride;
++                if (j > tid) {
++                    const bool desc = (tid & size) == 0;
++                    const uint64_t a = key_sh[tid];
++                    const uint64_t b = key_sh[j];
++                    if (desc ? (a < b) : (a > b)) {
++                        key_sh[tid] = b; key_sh[j] = a;
++                        const int tc = col_sh[tid]; col_sh[tid] = col_sh[j]; col_sh[j] = tc;
++                        const float tv = val_sh[tid]; val_sh[tid] = val_sh[j]; val_sh[j] = tv;
++                    }
++                }
++            }
++            __syncthreads();
++        }
++    }
++
++    if (tid < k) {
++        float* out_vals = reinterpret_cast<float*>(p.out_a);
++        long long* out_cols = reinterpret_cast<long long*>(p.out_b);
++        out_vals[(size_t)m * p.top_k + tid] = val_sh[tid];
++        out_cols[(size_t)m * p.top_k + tid] = (long long)col_sh[tid];
++    }
++}
+diff --git a/zig/src/families/deepseek_v41/cert_head.zig b/zig/src/families/deepseek_v41/cert_head.zig
+index 4dd7673f..4257e307 100644
+--- a/zig/src/families/deepseek_v41/cert_head.zig
++++ b/zig/src/families/deepseek_v41/cert_head.zig
+@@ -23,6 +23,7 @@ pub const CertHead = struct {
+     head_w_ptr: u64,
+     v_local: u32,
+     k_dim: u32,
++    samp_enabled: bool = true,
+ 
+     pub fn deinit(x: *CertHead) void {
+         x.ctrl.free();
+@@ -39,6 +40,10 @@ pub const CertHead = struct {
+         return @import("sys").environment.read(bool, "TF_DSV41_CERT_HEAD", false);
+     }
+ 
++    pub fn sampEnabledFromEnv() !bool {
++        return @import("sys").environment.read(bool, "TF_DSV41_CERT_HEAD_SAMP", true);
++    }
++
+     /// Builds certified per-row INT8 table on GPU directly from `head.w` (~20 ms at boot,
+     /// ~0.313 GiB/rank), attaches cleanup to `f`, and enables `f.opts.defer_head = true`.
+     pub fn maybeInit(gpa: std.mem.Allocator, f: *fwd.Forward) !?*CertHead {
+@@ -108,6 +113,7 @@ pub const CertHead = struct {
+             .head_w_ptr = head_w.ptr,
+             .v_local = V,
+             .k_dim = D,
++            .samp_enabled = try sampEnabledFromEnv(),
+         };
+         const Drop = struct {
+             fn run(ptr: *anyopaque) void {
+@@ -122,8 +128,8 @@ pub const CertHead = struct {
+         f.opts.defer_head = true;
+         const total_bytes = w8_bytes + 4 * f32_v_bytes + ub_bytes + ctrl_bytes;
+         std.log.scoped(.dsv41).info(
+-            "cert head: rank {d} built per-row INT8 certified head on GPU (V={d} K={d}, {d:.2} MiB, 0-ULP greedy mode)",
+-            .{ rank, V, D, @as(f64, @floatFromInt(total_bytes)) / (1024.0 * 1024.0) },
++            "cert head: rank {d} built per-row INT8 certified head on GPU (V={d} K={d}, {d:.2} MiB, 0-ULP greedy + samp={})",
++            .{ rank, V, D, @as(f64, @floatFromInt(total_bytes)) / (1024.0 * 1024.0), x.samp_enabled },
+         );
+         return x;
+     }
+@@ -150,6 +156,69 @@ pub const CertHead = struct {
+         });
+     }
+ 
++
++    pub fn hasSamplingKernels(x: *const CertHead, r: *const run.Runner) bool {
++        _ = x;
++        const rel = r.kernels.rel orelse return false;
++        return rel.f.cert_screen_gumbel != null and rel.f.cert_seed_gumbel != null and
++            rel.f.cert_rescore_gumbel_part != null and rel.f.cert_rescore_gumbel_merge != null and
++            rel.f.cert_seed_topk != null and rel.f.cert_seed_topk_commit != null and
++            rel.f.cert_rescore_topk_part != null and rel.f.cert_topk_select != null;
++    }
++
++    pub fn runGumbel(x: *const CertHead, r: *run.Runner, x_ptr: u64, x_ld: i64, m: usize, id0: u32, params_dev: u64, out_pairs: u64) !void {
++        const ops = r.kernels.releaseOps(r.stream);
++        try ops.certGumbel(.{
++            .x = x_ptr,
++            .x_ld = x_ld,
++            .head_w = x.head_w_ptr,
++            .w_int8 = x.w_int8.ptr,
++            .row_scale = x.row_scale.ptr,
++            .row_bound = x.row_bound.ptr,
++            .coarse_ub = x.coarse_ub.ptr,
++            .surv_ids = x.surv_ids.ptr,
++            .surv_masks = x.surv_masks.ptr,
++            .ctrl = x.ctrl.ptr,
++            .params = params_dev,
++            .out_a = out_pairs,
++            .out_b = 0,
++            .m = @intCast(m),
++            .v_local = @intCast(x.v_local),
++            .k = @intCast(x.k_dim),
++            .id0 = @intCast(id0),
++            .top_k = 0,
++            .part_ctas = part_ctas,
++        });
++    }
++
++    pub fn runTopK(x: *const CertHead, r: *run.Runner, x_ptr: u64, x_ld: i64, m: usize, top_k: usize, out_vals: u64, out_cols: u64) !void {
++        const ops = r.kernels.releaseOps(r.stream);
++        const args = @import("dsv41_kernels").release.CertSamp{
++            .x = x_ptr,
++            .x_ld = x_ld,
++            .head_w = x.head_w_ptr,
++            .w_int8 = x.w_int8.ptr,
++            .row_scale = x.row_scale.ptr,
++            .row_bound = x.row_bound.ptr,
++            .coarse_ub = x.coarse_ub.ptr,
++            .surv_ids = x.surv_ids.ptr,
++            .surv_masks = x.surv_masks.ptr,
++            .ctrl = x.ctrl.ptr,
++            .params = 0,
++            .out_a = out_vals,
++            .out_b = out_cols,
++            .m = @intCast(m),
++            .v_local = @intCast(x.v_local),
++            .k = @intCast(x.k_dim),
++            .id0 = 0,
++            .top_k = @intCast(top_k),
++            .part_ctas = part_ctas,
++        };
++        try ops.certTopKPre(args);
++        try r.kernels.others(r.stream).topKeys(x.coarse_ub.ptr, x.v_local, m, x.v_local, top_k, out_vals, out_cols, true);
++        try ops.certTopKPost(args);
++    }
++
+     pub fn materializeBf16(x: *const CertHead, r: *run.Runner, x_ptr: u64, x_ld: i64, m: usize, logits_ptr: u64) !void {
+         const ops = r.kernels.releaseOps(r.stream);
+         try ops.bf16(.{
+diff --git a/zig/src/families/deepseek_v41/kernels_release.zig b/zig/src/families/deepseek_v41/kernels_release.zig
+index b1545a9f..ef5aae8b 100644
+--- a/zig/src/families/deepseek_v41/kernels_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_release.zig
+@@ -106,6 +106,31 @@ pub const CertHead = extern struct {
+ 
+ pub const cert_screen_smem: u32 = 49152;
+ 
++/// Mirrors RelCertSamp (release_cert_head.cuh): 0-ULP certified Gumbel-Max & Top-K (K <= 64) target LM head.
++pub const CertSamp = extern struct {
++    x: u64 = 0,
++    x_ld: i64 = 0,
++    head_w: u64 = 0,
++    w_int8: u64 = 0,
++    row_scale: u64 = 0,
++    row_bound: u64 = 0,
++    coarse_ub: u64 = 0,
++    surv_ids: u64 = 0,
++    surv_masks: u64 = 0,
++    ctrl: u64 = 0,
++    params: u64 = 0,
++    out_a: u64 = 0,
++    out_b: u64 = 0,
++    m: c_int = 1,
++    v_local: c_int = 0,
++    k: c_int = 0,
++    id0: c_int = 0,
++    top_k: c_int = 0,
++    part_ctas: c_int = 64,
++    max_surv: c_int = 0,
++    pad: c_int = 0,
++};
++
+ /// Mirrors RelDsInt4Head (release_ds_int4_head.cuh): Group-32 symmetric INT4 DSpark drafter head.
+ pub const DsInt4Head = extern struct {
+     x: u64 = 0,
+@@ -135,7 +160,7 @@ pub const AblitProj = extern struct {
+ };
+ 
+ comptime {
+-    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
++    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(CertSamp) == 136 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
+ }
+ 
+ /// A staged tile's geometry (release_proj.cu's Cfg): rows and columns a CTA, threads, stages, dynamic shared bytes.
+@@ -189,6 +214,15 @@ pub const Functions = struct {
+     cert_filter: ?cuda.Function = null,
+     cert_rescore_part: ?cuda.Function = null,
+     cert_rescore_merge: ?cuda.Function = null,
++    /// V3-6 (0105) 0-ULP certified Gumbel-Max & Top-K target LM head kernels
++    cert_screen_gumbel: ?cuda.Function = null,
++    cert_seed_gumbel: ?cuda.Function = null,
++    cert_rescore_gumbel_part: ?cuda.Function = null,
++    cert_rescore_gumbel_merge: ?cuda.Function = null,
++    cert_seed_topk: ?cuda.Function = null,
++    cert_seed_topk_commit: ?cuda.Function = null,
++    cert_rescore_topk_part: ?cuda.Function = null,
++    cert_topk_select: ?cuda.Function = null,
+     /// V3-2A-INT4 Group-32 symmetric INT4 DSpark drafter head kernels
+     ds_int4_build: ?cuda.Function = null,
+     ds_int4_head: ?cuda.Function = null,
+@@ -218,6 +252,14 @@ pub const Functions = struct {
+             .cert_filter = proj.function("tf_dsv41_rel_cert_filter") catch null,
+             .cert_rescore_part = proj.function("tf_dsv41_rel_cert_rescore_part") catch null,
+             .cert_rescore_merge = proj.function("tf_dsv41_rel_cert_rescore_merge") catch null,
++            .cert_screen_gumbel = proj.function("tf_dsv41_rel_cert_screen_gumbel") catch null,
++            .cert_seed_gumbel = proj.function("tf_dsv41_rel_cert_seed_gumbel") catch null,
++            .cert_rescore_gumbel_part = proj.function("tf_dsv41_rel_cert_rescore_gumbel_part") catch null,
++            .cert_rescore_gumbel_merge = proj.function("tf_dsv41_rel_cert_rescore_gumbel_merge") catch null,
++            .cert_seed_topk = proj.function("tf_dsv41_rel_cert_seed_topk") catch null,
++            .cert_seed_topk_commit = proj.function("tf_dsv41_rel_cert_seed_topk_commit") catch null,
++            .cert_rescore_topk_part = proj.function("tf_dsv41_rel_cert_rescore_topk_part") catch null,
++            .cert_topk_select = proj.function("tf_dsv41_rel_cert_topk_select") catch null,
+             .ds_int4_build = proj.function("tf_dsv41_rel_ds_int4_build") catch null,
+             .ds_int4_head = proj.function("tf_dsv41_rel_ds_int4_head") catch null,
+             .ablit_proj = glue.function("tf_dsv41_rel_ablit_proj") catch null,
+@@ -229,6 +271,9 @@ pub const Functions = struct {
+         if (f.cert_screen) |fun| {
+             if (cert_screen_smem > 48 * 1024) try fun.allowDynamicShared(cert_screen_smem);
+         }
++        if (f.cert_screen_gumbel) |fun| {
++            if (cert_screen_smem > 48 * 1024) try fun.allowDynamicShared(cert_screen_smem);
++        }
+         return f;
+     }
+ };
+@@ -387,6 +432,116 @@ pub const Ops = struct {
+         try cuda.launch.launch(f_merge, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 64 } }, o.s, &args);
+     }
+ 
++    pub fn certGumbel(o: Ops, a: CertSamp) !void {
++        if (a.m <= 0 or a.m > 16 or a.v_local <= 0 or a.k <= 0 or @rem(a.k, 128) != 0 or a.x_ld < a.k) return error.Shape;
++        if (a.x == 0 or a.head_w == 0 or a.w_int8 == 0 or a.row_scale == 0 or a.row_bound == 0) return error.Shape;
++        if (a.coarse_ub == 0 or a.surv_ids == 0 or a.surv_masks == 0 or a.ctrl == 0 or a.params == 0 or a.out_a == 0) return error.Shape;
++        const f_init = o.f.cert_init orelse return error.Unsupported;
++        const f_screen = o.f.cert_screen_gumbel orelse return error.Unsupported;
++        const f_seed = o.f.cert_seed_gumbel orelse return error.Unsupported;
++        const f_filter = o.f.cert_filter orelse return error.Unsupported;
++        const f_part = o.f.cert_rescore_gumbel_part orelse return error.Unsupported;
++        const f_merge = o.f.cert_rescore_gumbel_merge orelse return error.Unsupported;
++        const h: CertHead = .{
++            .x = a.x,
++            .x_ld = a.x_ld,
++            .head_w = a.head_w,
++            .w_int8 = a.w_int8,
++            .row_scale = a.row_scale,
++            .row_bound = a.row_bound,
++            .coarse_ub = a.coarse_ub,
++            .surv_ids = a.surv_ids,
++            .surv_masks = a.surv_masks,
++            .ctrl = a.ctrl,
++            .m = a.m,
++            .v_local = a.v_local,
++            .k = a.k,
++            .part_ctas = a.part_ctas,
++        };
++        var hargs: cuda.Args = .{};
++        hargs.add(h);
++        var sargs: cuda.Args = .{};
++        sargs.add(a);
++        const m_u32: u32 = @intCast(a.m);
++        const v_u32: u32 = @intCast(a.v_local);
++        try cuda.launch.launch(f_init, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 256 } }, o.s, &hargs);
++        try cuda.launch.launch(f_screen, .{ .grid = .{ .x = (v_u32 + 63) / 64 }, .block = .{ .x = 64 }, .shared = cert_screen_smem }, o.s, &sargs);
++        try cuda.launch.launch(f_seed, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 32 } }, o.s, &sargs);
++        try cuda.launch.launch(f_filter, .{ .grid = .{ .x = (v_u32 + 255) / 256 }, .block = .{ .x = 256 } }, o.s, &hargs);
++        try cuda.launch.launch(f_part, .{ .grid = .{ .x = @intCast(a.part_ctas) }, .block = .{ .x = 128 } }, o.s, &sargs);
++        try cuda.launch.launch(f_merge, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 64 } }, o.s, &sargs);
++    }
++
++    pub fn certTopKPre(o: Ops, a: CertSamp) !void {
++        if (a.m <= 0 or a.m > 16 or a.v_local <= 0 or a.k <= 0 or @rem(a.k, 128) != 0 or a.x_ld < a.k) return error.Shape;
++        if (a.top_k <= 0 or a.top_k > 64) return error.Shape;
++        if (a.x == 0 or a.head_w == 0 or a.w_int8 == 0 or a.row_scale == 0 or a.row_bound == 0) return error.Shape;
++        if (a.coarse_ub == 0 or a.surv_ids == 0 or a.surv_masks == 0 or a.ctrl == 0) return error.Shape;
++        const f_init = o.f.cert_init orelse return error.Unsupported;
++        const f_screen = o.f.cert_screen orelse return error.Unsupported;
++        const h: CertHead = .{
++            .x = a.x,
++            .x_ld = a.x_ld,
++            .head_w = a.head_w,
++            .w_int8 = a.w_int8,
++            .row_scale = a.row_scale,
++            .row_bound = a.row_bound,
++            .coarse_ub = a.coarse_ub,
++            .surv_ids = a.surv_ids,
++            .surv_masks = a.surv_masks,
++            .ctrl = a.ctrl,
++            .m = a.m,
++            .v_local = a.v_local,
++            .k = a.k,
++            .part_ctas = a.part_ctas,
++        };
++        var hargs: cuda.Args = .{};
++        hargs.add(h);
++        const m_u32: u32 = @intCast(a.m);
++        const v_u32: u32 = @intCast(a.v_local);
++        try cuda.launch.launch(f_init, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 256 } }, o.s, &hargs);
++        try cuda.launch.launch(f_screen, .{ .grid = .{ .x = (v_u32 + 63) / 64 }, .block = .{ .x = 64 }, .shared = cert_screen_smem }, o.s, &hargs);
++    }
++
++    pub fn certTopKPost(o: Ops, a: CertSamp) !void {
++        if (a.m <= 0 or a.m > 16 or a.v_local <= 0 or a.k <= 0 or @rem(a.k, 128) != 0 or a.x_ld < a.k) return error.Shape;
++        if (a.top_k <= 0 or a.top_k > 64) return error.Shape;
++        if (a.out_a == 0 or a.out_b == 0) return error.Shape;
++        const f_seed = o.f.cert_seed_topk orelse return error.Unsupported;
++        const f_commit = o.f.cert_seed_topk_commit orelse return error.Unsupported;
++        const f_filter = o.f.cert_filter orelse return error.Unsupported;
++        const f_part = o.f.cert_rescore_topk_part orelse return error.Unsupported;
++        const f_sel = o.f.cert_topk_select orelse return error.Unsupported;
++        const h: CertHead = .{
++            .x = a.x,
++            .x_ld = a.x_ld,
++            .head_w = a.head_w,
++            .w_int8 = a.w_int8,
++            .row_scale = a.row_scale,
++            .row_bound = a.row_bound,
++            .coarse_ub = a.coarse_ub,
++            .surv_ids = a.surv_ids,
++            .surv_masks = a.surv_masks,
++            .ctrl = a.ctrl,
++            .m = a.m,
++            .v_local = a.v_local,
++            .k = a.k,
++            .part_ctas = a.part_ctas,
++        };
++        var hargs: cuda.Args = .{};
++        hargs.add(h);
++        var sargs: cuda.Args = .{};
++        sargs.add(a);
++        const m_u32: u32 = @intCast(a.m);
++        const v_u32: u32 = @intCast(a.v_local);
++        const k_u32: u32 = @intCast(a.top_k);
++        try cuda.launch.launch(f_seed, .{ .grid = .{ .x = k_u32, .y = m_u32 }, .block = .{ .x = 32 } }, o.s, &sargs);
++        try cuda.launch.launch(f_commit, .{ .grid = .{ .x = 1 }, .block = .{ .x = 32 } }, o.s, &sargs);
++        try cuda.launch.launch(f_filter, .{ .grid = .{ .x = (v_u32 + 255) / 256 }, .block = .{ .x = 256 } }, o.s, &hargs);
++        try cuda.launch.launch(f_part, .{ .grid = .{ .x = @intCast(a.part_ctas) }, .block = .{ .x = 128 } }, o.s, &sargs);
++        try cuda.launch.launch(f_sel, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 256 } }, o.s, &sargs);
++    }
++
+     pub fn dsInt4Build(o: Ops, a: DsInt4Head) !void {
+         if (a.v_local <= 0 or a.k <= 0 or @rem(a.k, 256) != 0) return error.Shape;
+         if (a.head_w == 0 or a.w_int4 == 0 or a.s_int4 == 0) return error.Shape;
+diff --git a/zig/src/families/deepseek_v41/sampling_dev.zig b/zig/src/families/deepseek_v41/sampling_dev.zig
+index ee2ade56..169bb8f5 100644
+--- a/zig/src/families/deepseek_v41/sampling_dev.zig
++++ b/zig/src/families/deepseek_v41/sampling_dev.zig
+@@ -22,6 +22,17 @@ pub const Gpu = struct {
+     split: bool,
+     /// top-k keys of every fp32 bit (topk_keys.cu's wide kernel), else of bf16-valued logits
+     wide: bool,
++    /// V3-6 (0105): active certified INT8 Top-K (1 <= k <= 64) hook bypassing BF16 head materialization
++    cert_topk: ?CertTopKHook = null,
++
++    pub const CertTopKHook = struct {
++        ch: *const @import("cert_head.zig").CertHead,
++        r: *@import("run.zig").Runner,
++        x_base: u64,
++        lg_base: u64,
++        x_ld: i64,
++        v_local: u64,
++    };
+ 
+     /// `wide`: the logits keep every fp32 bit (the release: Kernels.wideLogits), else bf16-valued (EXL3's kit).
+     pub fn init(d: *const cuda.Driver, stream: cuda.Stream, kernels: *const dk.Kernels, wide: bool) !Gpu {
+@@ -59,6 +70,19 @@ pub const Gpu = struct {
+         const g = self_(p);
+         const vals = try scratch(p, 5, 4 * n * k);
+         const cols = try scratch(p, 6, 8 * n * k);
++        if (g.cert_topk) |hk| {
++            if (k >= 1 and k <= 64 and n >= 1 and n <= 16 and C == hk.v_local and lg >= hk.lg_base) {
++                const row_bytes = 4 * hk.v_local;
++                const diff = lg - hk.lg_base;
++                if (diff % row_bytes == 0) {
++                    const row0 = diff / row_bytes;
++                    const x_span = hk.x_base + 2 * row0 * @as(u64, @intCast(hk.x_ld));
++                    try hk.ch.runTopK(hk.r, x_span, hk.x_ld, n, k, vals, cols);
++                    try g.fns.pack(g.stream, vals, cols, n, k, id0, out);
++                    return;
++                }
++            }
++        }
+         try g.kernels.others(g.stream).topKeys(lg, C, n, C, k, vals, cols, g.wide);
+         try g.fns.pack(g.stream, vals, cols, n, k, id0, out);
+     }
+diff --git a/zig/src/families/deepseek_v41/sampling_gpu.zig b/zig/src/families/deepseek_v41/sampling_gpu.zig
+index 08133fee..7c325664 100644
+--- a/zig/src/families/deepseek_v41/sampling_gpu.zig
++++ b/zig/src/families/deepseek_v41/sampling_gpu.zig
+@@ -120,11 +120,24 @@ pub const GpuSampler = struct {
+         return any;
+     }
+ 
++    fn hasGrammarMask(f: *const fwd.Forward, row0: u32, n: u32) bool {
++        if (f.grammar) |g| {
++            return if (g.hasMasked) |hm| hm(g.ptr, row0, n) else true;
++        }
++        return false;
++    }
++
++    fn hasGrammarMaskSegs(f: *const fwd.Forward, segs: []const pipe.Pipe.Seg) bool {
++        for (segs) |sg| {
++            if (hasGrammarMask(f, sg.row0, sg.n)) return true;
++        }
++        return false;
++    }
++
+     fn runSegments(x: *GpuSampler, segs: []const pipe.Pipe.Seg, pos0: []const ?u64, emc_active: bool) !void {
+         const f = x.f;
+-        try f.materializeHead();
+         const lg = f.runner.addressOf("w.logits") orelse return error.Unbound;
+-        if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
++        const has_mask = hasGrammarMaskSegs(f, segs);
+         x.cur = null; // the single call's hook stays off: the segments' own below
+         x.seg_pos0 = pos0;
+         defer x.seg_pos0 = &.{};
+@@ -137,7 +150,7 @@ pub const GpuSampler = struct {
+                     break;
+                 }
+             }
+-            if (all_gumbel) return x.runGumbelSegments(lg, segs, pos0, emc_active);
++            if (all_gumbel) return x.runGumbelSegments(lg, segs, pos0, emc_active, has_mask);
+         }
+         if (x.gpu.fns.gpu_pick != null) {
+             var all_nuc = true;
+@@ -150,8 +163,47 @@ pub const GpuSampler = struct {
+                     break;
+                 }
+             }
+-            if (all_nuc) return x.runNucleusSegments(lg, segs, pos0, emc_active);
++            if (all_nuc) {
++                try f.materializeHead();
++                if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
++                return x.runNucleusSegments(lg, segs, pos0, emc_active);
++            }
++        }
++        var all_cert_topk = (!has_mask and !emc_active and f.cert_head != null and !f.logits_valid and x.p.V <= (1 << 16));
++        if (all_cert_topk) {
++            const ch = f.cert_head.?;
++            if (!ch.samp_enabled or !ch.hasSamplingKernels(f.runner)) {
++                all_cert_topk = false;
++            } else {
++                const r0: usize = segs[0].row0;
++                var end: usize = r0;
++                for (segs) |sg| {
++                    end = @max(end, @as(usize, sg.row0) + sg.n);
++                    if (!isCertTopKRow(sg.s) or !x.p.batchable(sg.s)) {
++                        all_cert_topk = false;
++                        break;
++                    }
++                }
++                if (end - r0 > 16 or end > f.head_pending_rows) all_cert_topk = false;
++            }
+         }
++        if (all_cert_topk) {
++            const w_out = f.runner.addressOf("w.out") orelse return error.Unbound;
++            x.gpu.cert_topk = .{
++                .ch = f.cert_head.?,
++                .r = f.runner,
++                .x_base = w_out,
++                .lg_base = lg,
++                .x_ld = f.cfg.hidden,
++                .v_local = x.p.V,
++            };
++            defer x.gpu.cert_topk = null;
++            try x.p.chooseSegments(x.gpu.device(), lg, segs, .{ .ctx = x, .run = segGather });
++            if (x.p.whole_rows > 0) std.log.scoped(.dsv41).debug("sampling: {d} rows taken whole ({d} segments)", .{ x.p.whole_rows, segs.len });
++            return;
++        }
++        try f.materializeHead();
++        if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
+         try x.p.chooseSegments(x.gpu.device(), lg, segs, .{ .ctx = x, .run = segGather });
+         if (x.p.whole_rows > 0) std.log.scoped(.dsv41).debug("sampling: {d} rows taken whole ({d} segments)", .{ x.p.whole_rows, segs.len });
+     }
+@@ -296,7 +348,7 @@ pub const GpuSampler = struct {
+         return x.emc_gath.?.ptr; // rank 0's slice is identical on every rank
+     }
+ 
+-    fn runGumbelSegments(x: *GpuSampler, lg: u64, segs: []const pipe.Pipe.Seg, pos0: []const ?u64, emc_active: bool) !void {
++    fn runGumbelSegments(x: *GpuSampler, lg: u64, segs: []const pipe.Pipe.Seg, pos0: []const ?u64, emc_active: bool, has_mask: bool) !void {
+         const f = x.f;
+         const r = f.runner;
+         const stream = r.stream;
+@@ -326,7 +378,20 @@ pub const GpuSampler = struct {
+         }
+         try cuda.DeviceBuffer.uploadAsync(x.params_dev.?, 0, std.mem.sliceAsBytes(hp), stream.handle);
+         const span = lg + 4 * @as(u64, r0) * V;
+-        if (emc_active and !any_minp and x.gpu.fns.emc != null) {
++        const use_cert_gumbel = (!has_mask and !emc_active and !any_minp and f.cert_head != null and !f.logits_valid and
++            end <= f.head_pending_rows and n <= 16 and V <= (1 << 16) and
++            f.cert_head.?.samp_enabled and f.cert_head.?.hasSamplingKernels(r));
++        if (use_cert_gumbel) {
++            const w_out = r.addressOf("w.out") orelse return error.Unbound;
++            const x_span = w_out + 2 * @as(u64, r0) * @as(u64, f.cfg.hidden);
++            const local_best = try x.gpuScratch(1, 16 * n);
++            const gathered_best = try x.gpuScratch(2, 16 * W * n);
++            try f.cert_head.?.runGumbel(r, x_span, f.cfg.hidden, n, id0, x.params_dev.?.ptr, local_best);
++            try f.comm.allGather(local_best, gathered_best, 2 * n, .f64, stream.handle);
++            try x.gpu.fns.gumbelMerge(stream, gathered_best, W, n, x.chosen.?.ptr);
++        } else if (emc_active and !any_minp and x.gpu.fns.emc != null) {
++            try f.materializeHead();
++            if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
+             const emc_dev = try x.stageEmc(segs, r0, n);
+             const chunks = std.math.divCeil(usize, V, @import("dsv41_kernels").sampling.Functions.chunk) catch unreachable;
+             const pmax = try x.gpuScratch(0, 4 * n * chunks);
+@@ -342,6 +407,8 @@ pub const GpuSampler = struct {
+             try f.comm.allGather(local_best, gathered_best, 2 * n, .f64, stream.handle);
+             try x.gpu.fns.gumbelMerge(stream, gathered_best, W, n, x.chosen.?.ptr);
+         } else {
++            try f.materializeHead();
++            if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
+             var gmax_dev: u64 = 0;
+             if (any_minp) {
+                 const pmax = try x.gpuScratch(0, @import("dsv41_kernels").sampling.Functions.splitScratch(n, V));
+@@ -595,11 +662,10 @@ pub const GpuSampler = struct {
+ 
+     fn run(x: *GpuSampler, row0: u32, n: u32, s: Sampling, draws: ?[]const u64, out: []u32, pos0: ?u64, emc: ?[]const @import("draft/iface.zig").EmcProposal, emc_active: bool) !void {
+         const f = x.f;
+-        try f.materializeHead();
+         const V: u64 = x.p.V;
+         const lg_base = f.runner.addressOf("w.logits") orelse return error.Unbound;
+         const lg = lg_base + 4 * V * row0;
+-        if (f.grammar) |g| try g.apply(g.ptr, row0, n);
++        const has_mask = hasGrammarMask(f, row0, n);
+         x.cur = .{ .row0 = row0, .s = s, .pos0 = pos0 };
+         defer x.cur = null;
+         x.note(s, false);
+@@ -607,14 +673,36 @@ pub const GpuSampler = struct {
+             const one_seg = [_]pipe.Pipe.Seg{.{ .row0 = row0, .n = n, .s = s, .positions = draws, .out = out, .emc = emc }};
+             const one_pos = [_]?u64{p0};
+             if (isFullGumbel(s) and x.canGpuGumbel()) {
+-                return x.runGumbelSegments(lg_base, &one_seg, &one_pos, emc_active);
++                return x.runGumbelSegments(lg_base, &one_seg, &one_pos, emc_active, has_mask);
+             }
+             const cnt = pipe.countOf(s, x.p.vocab, x.p.nucleus);
+             const k = @min(cnt, x.p.min_cols);
+             if (isNucleusRow(s) and x.gpu.fns.gpu_pick != null and x.p.batchable(s) and @as(usize, f.comm.world()) * k <= 2048) {
++                try f.materializeHead();
++                if (f.grammar) |g| try g.apply(g.ptr, row0, n);
+                 return x.runNucleusSegments(lg_base, &one_seg, &one_pos, emc_active);
+             }
+         }
++        const use_cert_topk = (!has_mask and !emc_active and isCertTopKRow(s) and x.p.batchable(s) and
++            f.cert_head != null and !f.logits_valid and @as(usize, row0) + n <= f.head_pending_rows and
++            n <= 16 and V <= (1 << 16) and f.cert_head.?.samp_enabled and f.cert_head.?.hasSamplingKernels(f.runner));
++        if (use_cert_topk) {
++            const w_out = f.runner.addressOf("w.out") orelse return error.Unbound;
++            x.gpu.cert_topk = .{
++                .ch = f.cert_head.?,
++                .r = f.runner,
++                .x_base = w_out,
++                .lg_base = lg_base,
++                .x_ld = f.cfg.hidden,
++                .v_local = V,
++            };
++            defer x.gpu.cert_topk = null;
++            try x.p.choose(x.gpu.device(), lg, n, s, draws, out);
++            if (x.p.whole_rows > 0) std.log.scoped(.dsv41).debug("sampling: {d} of {d} rows taken whole", .{ x.p.whole_rows, n });
++            return;
++        }
++        try f.materializeHead();
++        if (f.grammar) |g| try g.apply(g.ptr, row0, n);
+         try x.p.choose(x.gpu.device(), lg, n, s, draws, out);
+         if (x.p.whole_rows > 0) std.log.scoped(.dsv41).debug("sampling: {d} of {d} rows taken whole", .{ x.p.whole_rows, n });
+     }
+@@ -672,7 +760,11 @@ pub const GpuSampler = struct {
+         return s.temperature > 0 and s.top_k == 0 and s.top_p > 0 and s.top_p < 1;
+     }
+ 
+-    fn isFullGumbel(s: Sampling) bool {
++    pub fn isFullGumbel(s: Sampling) bool {
+         return s.temperature > 0 and s.top_k == 0 and !(s.top_p > 0 and s.top_p < 1);
+     }
++
++    pub fn isCertTopKRow(s: Sampling) bool {
++        return s.temperature > 0 and s.top_k > 0 and s.top_k <= 64 and !(s.top_p > 0 and s.top_p < 1) and s.min_p == 0;
++    }
+ };
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 58b8b282..0ae2f2e9 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -483,3 +483,21 @@ test "surgical 0104: runtime rank-2 abliteration emits ablit_proj only on active
+         try testing.expectEqual(@as(usize, 2), count);
+     }
+ }
++
++
++test "surgical 0105: CertSamp ABI and Gumbel/TopK gating rules" {
++    const krel = @import("dsv41_kernels").release;
++    try testing.expectEqual(@as(usize, 136), @sizeOf(krel.CertSamp));
++    const sgpu = @import("sampling_gpu.zig").GpuSampler;
++    // Full-vocab Gumbel-Max (T>0, top_k=0, top_p>=1)
++    try testing.expect(sgpu.isFullGumbel(.{ .seed = 0, .temperature = 0.7, .top_k = 0, .top_p = 1.0, .min_p = 0.0 }));
++    try testing.expect(!sgpu.isFullGumbel(.{ .seed = 0, .temperature = 0.7, .top_k = 0, .top_p = 0.9, .min_p = 0.0 }));
++    try testing.expect(!sgpu.isFullGumbel(.{ .seed = 0, .temperature = 0.0, .top_k = 0, .top_p = 1.0, .min_p = 0.0 }));
++    // Certified Top-K (T>0, 1<=top_k<=64, top_p>=1, min_p==0)
++    try testing.expect(sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.7, .top_k = 10, .top_p = 1.0, .min_p = 0.0 }));
++    try testing.expect(sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 1.0, .top_k = 64, .top_p = 1.0, .min_p = 0.0 }));
++    try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.7, .top_k = 65, .top_p = 1.0, .min_p = 0.0 }));
++    try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.7, .top_k = 40, .top_p = 0.9, .min_p = 0.0 }));
++    try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.7, .top_k = 40, .top_p = 1.0, .min_p = 0.05 }));
++    try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.0, .top_k = 40, .top_p = 1.0, .min_p = 0.0 }));
++}
+diff --git a/zig/src/platform/environment_dsv41_rules.zig b/zig/src/platform/environment_dsv41_rules.zig
+index 75ae207b..633f6f4b 100644
+--- a/zig/src/platform/environment_dsv41_rules.zig
++++ b/zig/src/platform/environment_dsv41_rules.zig
+@@ -51,6 +51,7 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_DSV41_DSPARK_SVD_HEAD", .scope = .dsv41, .kind = .path, .forms = "directory or file path to rank-256 Int8 SVD drafter head (svd-head-r<rank>.bin)" },
+     .{ .name = "TF_DSV41_DSPARK_SVD_TOPK", .scope = .dsv41, .kind = .u32, .min = 64, .max = 2048, .forms = "64..2048 shortlist rows rescored in exact BF16 by DSpark SVD head (default 512)" },
+     .{ .name = "TF_DSV41_CERT_HEAD", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables per-row INT8 certified 0-ULP exact target LM head on greedy decode windows; default 0)" },
++    .{ .name = "TF_DSV41_CERT_HEAD_SAMP", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables 0-ULP CertHead on full-vocab Gumbel-Max and top_k<=64 when TF_DSV41_CERT_HEAD=1; default 1)" },
+     .{ .name = "TF_DSV41_PF_DENSE_FP8", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+     .{ .name = "TF_DSV41_DRAFT_ATTN_SPLIT_ROWS", .scope = .dsv41, .kind = .u32, .min = 1, .max = 16, .forms = "a whole row count from 1 to 16" },
+     .{ .name = "TF_DSV41_DRAFT_CHAIN_CUDA", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
+-- 
+2.43.0
+

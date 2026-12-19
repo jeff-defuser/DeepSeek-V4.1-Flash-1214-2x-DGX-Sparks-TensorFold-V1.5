@@ -1,0 +1,886 @@
+From 8de68a2f2d970fb7af2e2e3857a20c3e8c3890d3 Mon Sep 17 00:00:00 2001
+From: dev <dev@local>
+Date: Sat, 19 Dec 2026 10:11:10 +0800
+Subject: [PATCH] 0106: CertHead 0-ULP certified Nucleus (top_p + min_p)
+ sampling
+
+---
+ .../cuda/deepseek_v41/release_cert_head.cuh   | 482 +++++++++++++++++-
+ zig/src/families/deepseek_v41/cert_head.zig   |  93 ++++
+ .../families/deepseek_v41/kernels_release.zig |  59 ++-
+ .../families/deepseek_v41/sampling_gpu.zig    |  66 ++-
+ .../families/deepseek_v41/surgical_test.zig   |  11 +-
+ 5 files changed, 694 insertions(+), 17 deletions(-)
+
+diff --git a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+index c2a047ac..2e463dbf 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
++++ b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+@@ -660,6 +660,7 @@ struct RelCertSamp {
+     const RelCertGumbelParam* params;   // [m] (Gumbel only; null for TopK)
+     void* out_a;                        // Gumbel: RelCertGumbelPair[m]; TopK: float[m, top_k]
+     void* out_b;                        // Gumbel: null; TopK: long long[m, top_k]
++    float* rescore_buf;                 // Optional [16, v_local] scratch (null -> reuse coarse_ub)
+     int m;                              // 1..16
+     int v_local;                        // 64640
+     int k;                              // 5120 (multiple of 128)
+@@ -669,7 +670,7 @@ struct RelCertSamp {
+     int max_surv;                       // reserved / diagnostic cap
+     int _pad;
+ };
+-static_assert(sizeof(RelCertSamp) == 136, "RelCertSamp ABI");
++static_assert(sizeof(RelCertSamp) == 144, "RelCertSamp ABI");
+ 
+ namespace rel_cert {
+ 
+@@ -1215,6 +1216,7 @@ extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_cert_rescore_topk
+     const long long ldw = (long long)p.k * 2;
+     const int total_bytes = p.k * 2;
+ 
++    float* dst_buf = (p.rescore_buf != nullptr) ? p.rescore_buf : p.coarse_ub;
+     const int row_lo = l.g;
+     const int row_hi = l.g + 8;
+     const int total_chunks = (total + 7) >> 3;
+@@ -1250,21 +1252,21 @@ extern "C" __global__ void __launch_bounds__(128) tf_dsv41_rel_cert_rescore_topk
+ 
+         if (row_lo < p.m) {
+             if (c0 < cnt) {
+-                p.coarse_ub[(size_t)row_lo * total + base + c0] =
++                dst_buf[(size_t)row_lo * total + base + c0] =
+                     ((mk0 >> row_lo) & 1u) ? acc[0] : -CUDART_INF_F;
+             }
+             if (c1 < cnt) {
+-                p.coarse_ub[(size_t)row_lo * total + base + c1] =
++                dst_buf[(size_t)row_lo * total + base + c1] =
+                     ((mk1 >> row_lo) & 1u) ? acc[1] : -CUDART_INF_F;
+             }
+         }
+         if (row_hi < p.m) {
+             if (c0 < cnt) {
+-                p.coarse_ub[(size_t)row_hi * total + base + c0] =
++                dst_buf[(size_t)row_hi * total + base + c0] =
+                     ((mk0 >> row_hi) & 1u) ? acc[2] : -CUDART_INF_F;
+             }
+             if (c1 < cnt) {
+-                p.coarse_ub[(size_t)row_hi * total + base + c1] =
++                dst_buf[(size_t)row_hi * total + base + c1] =
+                     ((mk1 >> row_hi) & 1u) ? acc[3] : -CUDART_INF_F;
+             }
+         }
+@@ -1283,7 +1285,8 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_topk_select(
+     const bool use_surv = (ns > 0 && ns < p.v_local);
+     const int total = use_surv ? ns : p.v_local;
+     const int k = min(p.top_k, min(64, total));
+-    const float* row = p.coarse_ub + (size_t)m * total;
++    const float* src_buf = (p.rescore_buf != nullptr) ? p.rescore_buf : p.coarse_ub;
++    const float* row = src_buf + (size_t)m * total;
+ 
+     __shared__ int hist[256];
+     __shared__ uint64_t s_prefix, s_mask;
+@@ -1375,3 +1378,470 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_topk_select(
+         out_cols[(size_t)m * p.top_k + tid] = (long long)col_sh[tid];
+     }
+ }
++
++// ============================================================================
++// V3-6 Stage 2 (0106): 0-ULP Certified Nucleus (0 < top_p < 1) via Interval
++// Softmax + Exact Per-Rank Top-64 Prefix + Gumbel-First Certification
++// ============================================================================
++
++struct RelCertNucParam {
++    unsigned long long seed;
++    unsigned long long pos;
++    double temp;
++    double top_p;
++    double min_p;
++    int count;
++    int pad_;
++};
++static_assert(sizeof(RelCertNucParam) == 48, "RelCertNucParam ABI");
++
++struct RelCertNucRow {
++    float vals[64];
++    uint32_t gids[64];
++    double m_local;
++    double z_lo;
++    double z_hi;
++    double pad_;
++};
++static_assert(sizeof(RelCertNucRow) == 544, "RelCertNucRow ABI");
++
++struct RelCertNuc {
++    const float* coarse_ub;          // [m, v_local] intact outward-rounded upper bounds
++    const float* row_bound;          // [v_local] certified per-row B_v
++    const void* ctrl;                // CertHead ctrl (reads OFF_XNORMS)
++    const float* top_vals;           // [m, k] exact BF16 top-k values
++    const long long* top_cols;       // [m, k] exact local column indices
++    const RelCertNucParam* params;   // [m]
++    double* psum;                    // [m, chunks, 2] partial (tail_lo, tail_hi)
++    RelCertNucRow* local_out;        // [m] packed local row for single RoCE allGather
++    const RelCertNucRow* gathered;   // [world, m] gathered rows
++    long long* out_dev;              // [m] chosen token id
++    long long* out_status;           // [m] chosen token id if certified, else -1
++    int m;                           // 1..16
++    int v_local;                     // 64640
++    int id0;                         // vocab shard start offset
++    int k;                           // 1..64 (typically 64)
++    int world;                       // TP world (2)
++    int chunks;                      // number of tail_chunk blocks per row (e.g. 32)
++    int chunk_sz;                    // columns per chunk (e.g. 2048)
++    int pad_;
++};
++static_assert(sizeof(RelCertNuc) == 120, "RelCertNuc ABI");
++
++namespace rel_cert {
++
++__device__ __forceinline__ float f32_prev_finite(float x) {
++    if (x > 0.0f) return __uint_as_float(__float_as_uint(x) - 1u);
++    if (x == 0.0f) return -__uint_as_float(1u);
++    return __uint_as_float(__float_as_uint(x) + 1u);
++}
++
++__device__ __forceinline__ float gb_key_val_f32(unsigned long long k) {
++    const unsigned int mono = (unsigned int)(k >> 32);
++    return __uint_as_float((mono & 0x80000000u) ? (mono & 0x7FFFFFFFu) : ~mono);
++}
++
++}  // namespace rel_cert
++
++// Pass 4a (Nucleus): Outward-rounded tail softmax interval [tail_lo, tail_hi] excluding exact Top-k;
++// grid=(chunks, m), block=(256).
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_nuc_tail_chunk(RelCertNuc p) {
++    const int chunk_idx = blockIdx.x;
++    const int r = blockIdx.y;
++    if (r >= p.m || chunk_idx >= p.chunks) return;
++    const int tid = threadIdx.x;
++    const int lane = tid & 31;
++    const int warp = tid >> 5;
++
++    __shared__ int sm_top_cols[64];
++    __shared__ double sm_lo[8];
++    __shared__ double sm_hi[8];
++    __shared__ int sm_bad[8];
++
++    const int k = min(p.k, 64);
++    if (tid < k) {
++        sm_top_cols[tid] = static_cast<int>(p.top_cols[(size_t)r * p.k + tid]);
++    }
++    __syncthreads();
++
++    const uint8_t* c = reinterpret_cast<const uint8_t*>(p.ctrl);
++    const float x_norm = reinterpret_cast<const float*>(c + rel_cert::OFF_XNORMS)[r];
++    const float m_local = p.top_vals[(size_t)r * p.k];
++    const float v_cut = p.top_vals[(size_t)r * p.k + (k - 1)];
++    const RelCertNucParam pr = p.params[r];
++    const double tt = pr.temp > 1e-6 ? pr.temp : 1e-6;
++
++    const int c0 = chunk_idx * p.chunk_sz;
++    const int c1 = min(p.v_local, c0 + p.chunk_sz);
++
++    double sum_lo = 0.0;
++    double sum_hi = 0.0;
++    int bad = (!isfinite(x_norm) || !isfinite(m_local) || !isfinite(v_cut)) ? 1 : 0;
++
++    if (bad == 0) {
++        const float* ub_row = p.coarse_ub + (size_t)r * p.v_local;
++        const double xn_d = (double)x_norm;
++        const double ml_d = (double)m_local;
++        for (int v = c0 + tid; v < c1; v += 256) {
++            const float ub_f = ub_row[v];
++            if (!isfinite(ub_f)) {
++                bad = 1;
++                break;
++            }
++            if (ub_f >= v_cut) {
++                bool is_top = false;
++                for (int j = 0; j < k; ++j) {
++                    if (sm_top_cols[j] == v) {
++                        is_top = true;
++                        break;
++                    }
++                }
++                if (is_top) continue;
++            }
++            const double err = (double)__ldg(p.row_bound + v) * xn_d;
++            const float ub_prev = rel_cert::f32_prev_finite(ub_f);
++            const double lb_d = __dsub_rd((double)ub_prev, __dmul_ru(2.0, err));
++
++            const float d_lo = __double2float_rd(__ddiv_rd(__dsub_rd(lb_d, ml_d), tt));
++            const float d_hi = __double2float_ru(__ddiv_ru(__dsub_ru((double)ub_f, ml_d), tt));
++            const float e_lo = expf(d_lo);
++            const float e_hi = expf(d_hi);
++            if (!isfinite(e_hi)) {
++                bad = 1;
++                break;
++            }
++            sum_lo += (double)e_lo;
++            sum_hi += (double)e_hi;
++        }
++    }
++
++#pragma unroll
++    for (int off = 16; off > 0; off >>= 1) {
++        sum_lo += __shfl_xor_sync(0xFFFFFFFFu, sum_lo, off);
++        sum_hi += __shfl_xor_sync(0xFFFFFFFFu, sum_hi, off);
++        bad |= __shfl_xor_sync(0xFFFFFFFFu, bad, off);
++    }
++    if (lane == 0) {
++        sm_lo[warp] = sum_lo;
++        sm_hi[warp] = sum_hi;
++        sm_bad[warp] = bad;
++    }
++    __syncthreads();
++
++    if (tid == 0) {
++        double tot_lo = 0.0;
++        double tot_hi = 0.0;
++        int any_bad = 0;
++        for (int w = 0; w < 8; ++w) {
++            tot_lo += sm_lo[w];
++            tot_hi += sm_hi[w];
++            any_bad |= sm_bad[w];
++        }
++        const size_t out_idx = ((size_t)r * p.chunks + chunk_idx) * 2;
++        if (any_bad != 0 || !isfinite(tot_lo) || !isfinite(tot_hi)) {
++            p.psum[out_idx + 0] = 0.0;
++            p.psum[out_idx + 1] = CUDART_INF;
++        } else {
++            p.psum[out_idx + 0] = tot_lo;
++            p.psum[out_idx + 1] = tot_hi;
++        }
++    }
++}
++
++// Pass 4b (Nucleus): Exact FP64 Z_top + outward-margined Z_tail -> packed RelCertNucRow[m] (544 B/row);
++// grid=(m), block=(64).
++extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_nuc_pack(RelCertNuc p) {
++    const int r = blockIdx.x;
++    if (r >= p.m) return;
++    const int tid = threadIdx.x;
++    const int k = min(p.k, 64);
++
++    const float m_local = p.top_vals[(size_t)r * p.k];
++    const RelCertNucParam pr = p.params[r];
++    const double tt = pr.temp > 1e-6 ? pr.temp : 1e-6;
++
++    RelCertNucRow* dst = p.local_out + r;
++    double w_top = 0.0;
++    if (tid < k) {
++        const float vf = p.top_vals[(size_t)r * p.k + tid];
++        const long long col = p.top_cols[(size_t)r * p.k + tid];
++        dst->vals[tid] = vf;
++        dst->gids[tid] = (col >= 0) ? static_cast<uint32_t>(p.id0 + (int)col) : 0xFFFFFFFFu;
++        if (isfinite(vf) && isfinite(m_local)) {
++            w_top = exp(((double)vf - (double)m_local) / tt);
++        } else {
++            w_top = CUDART_NAN;
++        }
++    } else {
++        dst->vals[tid] = -CUDART_INF_F;
++        dst->gids[tid] = 0xFFFFFFFFu;
++    }
++
++    __shared__ double sm_w[64];
++    sm_w[tid] = w_top;
++    __syncthreads();
++    for (int st = 32; st > 0; st >>= 1) {
++        if (tid < st) sm_w[tid] += sm_w[tid + st];
++        __syncthreads();
++    }
++
++    if (tid == 0) {
++        double tail_lo = 0.0;
++        double tail_hi = 0.0;
++        for (int j = 0; j < p.chunks; ++j) {
++            const size_t idx = ((size_t)r * p.chunks + j) * 2;
++            tail_lo += p.psum[idx + 0];
++            tail_hi += p.psum[idx + 1];
++        }
++        const double z_top = sm_w[0];
++        // Outward 1e-4 margin strictly bounds FP32 expf (<2.4e-7 rel err) on tail terms only; z_top is exact FP64.
++        const double z_lo = z_top + tail_lo * (1.0 - 1e-4);
++        const double z_hi = z_top + tail_hi * (1.0 + 1e-4);
++        dst->m_local = (double)m_local;
++        if (isfinite(m_local) && isfinite(z_top) && isfinite(z_lo) && isfinite(z_hi) && z_lo > 0.0 && z_hi >= z_lo) {
++            dst->z_lo = z_lo;
++            dst->z_hi = z_hi;
++        } else {
++            dst->z_lo = 0.0;
++            dst->z_hi = CUDART_INF;
++        }
++        dst->pad_ = 0.0;
++    }
++}
++
++// Pass 5 (Nucleus): Merge gathered [W][m] Top-64 + [Z_lo, Z_hi], certify via Condition A (k_min==k_max)
++// or Condition B (Gumbel-First: j_star < k_min); else fail-closed out_status[r] = -1.
++// grid=(m), block=(256).
++extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_nuc_choose(RelCertNuc p) {
++    const int r = blockIdx.x;
++    if (r >= p.m) return;
++    const int t = threadIdx.x;
++    const int W = p.world;
++    const int k = min(p.k, 64);
++    const int C = W * k;
++    if (C > 256 || k <= 0) {
++        if (t == 0) { p.out_dev[r] = 0; p.out_status[r] = -1; }
++        return;
++    }
++
++    __shared__ unsigned long long keys[256];
++    __shared__ double s_w[256];
++    __shared__ double s_z_lo, s_z_hi, s_s0;
++    __shared__ int s_cert, s_k_min, s_k_max, s_ok_init;
++    __shared__ unsigned long long s_cut;
++    __shared__ double s_sc[8];
++    __shared__ int s_idx[8];
++
++    int m_pow = 1;
++    while (m_pow < C) m_pow <<= 1;
++
++    if (t < C) {
++        const int w = t / k;
++        const int j = t - w * k;
++        const RelCertNucRow* row = p.gathered + ((size_t)w * p.m + r);
++        const uint32_t gid = row->gids[j];
++        const unsigned long long kk = (gid != 0xFFFFFFFFu) ? rel_cert::gb_logit_key(row->vals[j], gid) : 0ULL;
++        if (W == 2 && (k & (k - 1)) == 0) {
++            keys[w == 0 ? j : (2 * k - 1 - j)] = kk;
++        } else {
++            keys[t] = kk;
++        }
++    } else if (t < m_pow) {
++        keys[t] = 0ULL;
++    }
++    __syncthreads();
++
++    if (W == 2 && (k & (k - 1)) == 0) {
++        for (int stride = k; stride > 0; stride >>= 1) {
++            if (t < 2 * k) {
++                const int j = t ^ stride;
++                if (j > t) {
++                    const unsigned long long a = keys[t], b = keys[j];
++                    if (a < b) { keys[t] = b; keys[j] = a; }
++                }
++            }
++            __syncthreads();
++        }
++    } else {
++        for (int size = 2; size <= m_pow; size <<= 1) {
++            for (int stride = size >> 1; stride > 0; stride >>= 1) {
++                if (t < m_pow) {
++                    const int j = t ^ stride;
++                    if (j > t) {
++                        const bool desc = (t & size) == 0;
++                        const unsigned long long a = keys[t], b = keys[j];
++                        if (desc ? (a < b) : (a > b)) { keys[t] = b; keys[j] = a; }
++                    }
++                }
++                __syncthreads();
++            }
++        }
++    }
++
++    const RelCertNucParam pr = p.params[r];
++    const double tt = pr.temp > 1e-6 ? pr.temp : 1e-6;
++    const double neg_inf = -__longlong_as_double(0x7FF0000000000000LL);
++
++    if (t == 0) {
++        double max_m = neg_inf;
++        unsigned long long cut = 0ULL;
++        bool valid_z = (pr.top_p > 0.0 && pr.top_p < 1.0 && isfinite(pr.top_p));
++        for (int w = 0; w < W; ++w) {
++            const RelCertNucRow* wrow = p.gathered + ((size_t)w * p.m + r);
++            if (!isfinite(wrow->m_local) || !isfinite(wrow->z_lo) || !isfinite(wrow->z_hi) ||
++                wrow->z_lo <= 0.0 || wrow->z_hi < wrow->z_lo) {
++                valid_z = false;
++            }
++            if (wrow->m_local > max_m) max_m = wrow->m_local;
++            const uint32_t lgid = wrow->gids[k - 1];
++            if (lgid != 0xFFFFFFFFu) {
++                const unsigned long long wk = rel_cert::gb_logit_key(wrow->vals[k - 1], lgid);
++                if (wk > cut) cut = wk;
++            }
++        }
++        double z_lo = 0.0, z_hi = 0.0;
++        if (valid_z) {
++            for (int w = 0; w < W; ++w) {
++                const RelCertNucRow* wrow = p.gathered + ((size_t)w * p.m + r);
++                const double sh = exp(wrow->m_local / tt - max_m / tt);
++                z_lo += wrow->z_lo * sh;
++                z_hi += wrow->z_hi * sh;
++            }
++            // Outward 1e-9 guard absorbs FP64 exp/division summation order vs canonical GpuSampler/wholeRow.
++            z_lo *= (1.0 - 1e-9);
++            z_hi *= (1.0 + 1e-9);
++        }
++        int lo = 0, hi = C;
++        while (lo < hi) {
++            const int mid = (lo + hi) >> 1;
++            if (keys[mid] != 0ULL && keys[mid] >= cut) lo = mid + 1;
++            else hi = mid;
++        }
++        const int cert = lo;
++        const double top = (cert > 0) ? (double)rel_cert::gb_key_val_f32(keys[0]) : neg_inf;
++        s_cert = cert;
++        s_cut = cut;
++        if (valid_z && cert >= 1 && isfinite(top) && isfinite(z_lo) && isfinite(z_hi) &&
++            z_lo > 0.0 && z_hi >= z_lo && top == max_m) {
++            s_z_lo = z_lo;
++            s_z_hi = z_hi;
++            s_s0 = top / tt;
++            s_ok_init = 1;
++        } else {
++            s_ok_init = 0;
++            s_k_min = -1;
++            s_k_max = -1;
++        }
++    }
++    __syncthreads();
++
++    if (s_ok_init) {
++        const double s0 = s_s0;
++        const int cert = s_cert;
++        if (t < cert) {
++            const double x = (double)rel_cert::gb_key_val_f32(keys[t]) / tt;
++            s_w[t] = exp(x - s0);
++        }
++        __syncthreads();
++        if (t == 0) {
++            const double z_lo = s_z_lo;
++            const double z_hi = s_z_hi;
++            double cum_hi = 0.0;
++            double cum_lo = 0.0;
++            int k_min = -1;
++            int k_max = -1;
++            for (int j = 0; j < cert; ++j) {
++                cum_hi += s_w[j] / z_lo;
++                cum_lo += s_w[j] / z_hi;
++                if (k_min < 0 && cum_hi >= pr.top_p) k_min = j + 1;
++                if (k_max < 0 && cum_lo >= pr.top_p) {
++                    k_max = j + 1;
++                    break;
++                }
++            }
++            if (k_min > 0 && k_max < 0 && s_cut == 0ULL) {
++                k_max = cert;
++            }
++            if (k_min > 0 && k_max >= k_min) {
++                if (pr.min_p > 0.0) {
++                    const double floor_val = s0 + log(pr.min_p);
++                    int okc = 0;
++                    for (int j = 0; j < k_max; ++j) {
++                        if ((double)rel_cert::gb_key_val_f32(keys[j]) / tt >= floor_val) okc++;
++                        else break;
++                    }
++                    if (okc < k_min) k_min = okc;
++                    if (okc < k_max) k_max = okc;
++                }
++                if (k_min < 1) k_min = 1;
++                if (k_max < 1) k_max = 1;
++                if (k_min > k_max) k_min = k_max;
++                s_k_min = k_min;
++                s_k_max = k_max;
++            } else {
++                s_k_min = -1;
++                s_k_max = -1;
++            }
++        }
++    }
++    __syncthreads();
++
++    const int k_min = s_k_min;
++    const int k_max = s_k_max;
++    if (k_min < 1 || k_max < k_min) {
++        if (t == 0) {
++            p.out_dev[r] = (long long)(0xFFFFFFFFull - (keys[0] & 0xFFFFFFFFull));
++            p.out_status[r] = -1;
++        }
++        return;
++    }
++
++    // Exact Gumbel-Max over [0, k_max): certified iff winner j* < k_min (covers Condition A and Condition B).
++    const unsigned long long base = rel_cert::gb_key_base(pr.seed, pr.pos);
++    double best_sc = neg_inf;
++    int best_j = k_max;
++    if (t < k_max) {
++        const unsigned long long kk = keys[t];
++        const unsigned long long id = 0xFFFFFFFFull - (kk & 0xFFFFFFFFull);
++        const double sc = (double)rel_cert::gb_key_val_f32(kk) / tt - log(-log(rel_cert::gb_uniform(base, id)));
++        best_sc = sc;
++        best_j = t;
++    }
++#pragma unroll
++    for (int o = 16; o > 0; o >>= 1) {
++        const double osc = __shfl_xor_sync(0xFFFFFFFFu, best_sc, o);
++        const int oj = __shfl_xor_sync(0xFFFFFFFFu, best_j, o);
++        if (oj < k_max && (best_j == k_max || osc > best_sc || (osc == best_sc && oj < best_j))) {
++            best_sc = osc;
++            best_j = oj;
++        }
++    }
++    const int lane = t & 31;
++    const int warp = t >> 5;
++    if (lane == 0) { s_sc[warp] = best_sc; s_idx[warp] = best_j; }
++    __syncthreads();
++
++    if (warp == 0) {
++        double wsc = (lane < 8) ? s_sc[lane] : neg_inf;
++        int wj = (lane < 8) ? s_idx[lane] : k_max;
++#pragma unroll
++        for (int o = 16; o > 0; o >>= 1) {
++            const double osc = __shfl_xor_sync(0xFFFFFFFFu, wsc, o);
++            const int oj = __shfl_xor_sync(0xFFFFFFFFu, wj, o);
++            if (oj < k_max && (wj == k_max || osc > wsc || (osc == wsc && oj < wj))) {
++                wsc = osc;
++                wj = oj;
++            }
++        }
++        if (lane == 0) {
++            if (wj < k_min) {
++                const long long tok = (long long)(0xFFFFFFFFull - (keys[wj] & 0xFFFFFFFFull));
++                p.out_dev[r] = tok;
++                p.out_status[r] = tok;
++            } else {
++                p.out_dev[r] = (long long)(0xFFFFFFFFull - (keys[0] & 0xFFFFFFFFull));
++                p.out_status[r] = -1;
++            }
++        }
++    }
++}
+diff --git a/zig/src/families/deepseek_v41/cert_head.zig b/zig/src/families/deepseek_v41/cert_head.zig
+index 4257e307..9ebbefe2 100644
+--- a/zig/src/families/deepseek_v41/cert_head.zig
++++ b/zig/src/families/deepseek_v41/cert_head.zig
+@@ -219,6 +219,99 @@ pub const CertHead = struct {
+         try ops.certTopKPost(args);
+     }
+ 
++    pub fn hasNucleusKernels(x: *const CertHead, r: *const run.Runner) bool {
++        if (!x.hasSamplingKernels(r)) return false;
++        const rel = r.kernels.rel orelse return false;
++        return rel.f.cert_nuc_tail_chunk != null and rel.f.cert_nuc_pack != null and rel.f.cert_nuc_choose != null;
++    }
++
++    pub fn runNucleusLocal(
++        x: *const CertHead,
++        r: *run.Runner,
++        x_ptr: u64,
++        x_ld: i64,
++        rescore_buf: u64,
++        m: usize,
++        id0: u32,
++        k: usize,
++        params_dev: u64,
++        top_vals: u64,
++        top_cols: u64,
++        psum: u64,
++        local_out: u64,
++    ) !void {
++        const krel = @import("dsv41_kernels").release;
++        const ops = r.kernels.releaseOps(r.stream);
++        const sargs = krel.CertSamp{
++            .x = x_ptr,
++            .x_ld = x_ld,
++            .head_w = x.head_w_ptr,
++            .w_int8 = x.w_int8.ptr,
++            .row_scale = x.row_scale.ptr,
++            .row_bound = x.row_bound.ptr,
++            .coarse_ub = x.coarse_ub.ptr,
++            .surv_ids = x.surv_ids.ptr,
++            .surv_masks = x.surv_masks.ptr,
++            .ctrl = x.ctrl.ptr,
++            .params = 0,
++            .out_a = top_vals,
++            .out_b = top_cols,
++            .rescore_buf = rescore_buf,
++            .m = @intCast(m),
++            .v_local = @intCast(x.v_local),
++            .k = @intCast(x.k_dim),
++            .id0 = @intCast(id0),
++            .top_k = @intCast(k),
++            .part_ctas = part_ctas,
++        };
++        try ops.certTopKPre(sargs);
++        try r.kernels.others(r.stream).topKeys(x.coarse_ub.ptr, x.v_local, m, x.v_local, k, top_vals, top_cols, true);
++        try ops.certTopKPost(sargs);
++
++        const chunk_sz: usize = @intCast(krel.cert_nuc_chunk_sz);
++        const chunks: usize = (x.v_local + chunk_sz - 1) / chunk_sz;
++        try ops.certNucTailAndPack(.{
++            .coarse_ub = x.coarse_ub.ptr,
++            .row_bound = x.row_bound.ptr,
++            .ctrl = x.ctrl.ptr,
++            .top_vals = top_vals,
++            .top_cols = top_cols,
++            .params = params_dev,
++            .psum = psum,
++            .local_out = local_out,
++            .m = @intCast(m),
++            .v_local = @intCast(x.v_local),
++            .id0 = @intCast(id0),
++            .k = @intCast(k),
++            .chunks = @intCast(chunks),
++            .chunk_sz = krel.cert_nuc_chunk_sz,
++        });
++    }
++
++    pub fn runNucleusChoose(
++        x: *const CertHead,
++        r: *run.Runner,
++        m: usize,
++        k: usize,
++        world: usize,
++        params_dev: u64,
++        gathered: u64,
++        out_dev: u64,
++        out_status: u64,
++    ) !void {
++        const ops = r.kernels.releaseOps(r.stream);
++        try ops.certNucChoose(.{
++            .params = params_dev,
++            .gathered = gathered,
++            .out_dev = out_dev,
++            .out_status = out_status,
++            .m = @intCast(m),
++            .v_local = @intCast(x.v_local),
++            .k = @intCast(k),
++            .world = @intCast(world),
++        });
++    }
++
+     pub fn materializeBf16(x: *const CertHead, r: *run.Runner, x_ptr: u64, x_ld: i64, m: usize, logits_ptr: u64) !void {
+         const ops = r.kernels.releaseOps(r.stream);
+         try ops.bf16(.{
+diff --git a/zig/src/families/deepseek_v41/kernels_release.zig b/zig/src/families/deepseek_v41/kernels_release.zig
+index ef5aae8b..136e5402 100644
+--- a/zig/src/families/deepseek_v41/kernels_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_release.zig
+@@ -121,6 +121,7 @@ pub const CertSamp = extern struct {
+     params: u64 = 0,
+     out_a: u64 = 0,
+     out_b: u64 = 0,
++    rescore_buf: u64 = 0,
+     m: c_int = 1,
+     v_local: c_int = 0,
+     k: c_int = 0,
+@@ -131,6 +132,33 @@ pub const CertSamp = extern struct {
+     pad: c_int = 0,
+ };
+ 
++pub const cert_nuc_row_bytes: usize = 544;
++pub const cert_nuc_row_f64: usize = 68;
++pub const cert_nuc_chunk_sz: c_int = 2048;
++
++/// Mirrors RelCertNuc (release_cert_head.cuh): 0-ULP certified Nucleus (0 < top_p < 1) via Interval Softmax + Gumbel-First.
++pub const CertNuc = extern struct {
++    coarse_ub: u64 = 0,
++    row_bound: u64 = 0,
++    ctrl: u64 = 0,
++    top_vals: u64 = 0,
++    top_cols: u64 = 0,
++    params: u64 = 0,
++    psum: u64 = 0,
++    local_out: u64 = 0,
++    gathered: u64 = 0,
++    out_dev: u64 = 0,
++    out_status: u64 = 0,
++    m: c_int = 1,
++    v_local: c_int = 0,
++    id0: c_int = 0,
++    k: c_int = 64,
++    world: c_int = 2,
++    chunks: c_int = 32,
++    chunk_sz: c_int = cert_nuc_chunk_sz,
++    pad: c_int = 0,
++};
++
+ /// Mirrors RelDsInt4Head (release_ds_int4_head.cuh): Group-32 symmetric INT4 DSpark drafter head.
+ pub const DsInt4Head = extern struct {
+     x: u64 = 0,
+@@ -160,7 +188,7 @@ pub const AblitProj = extern struct {
+ };
+ 
+ comptime {
+-    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(CertSamp) == 136 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
++    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(CertSamp) == 144 and @sizeOf(CertNuc) == 120 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
+ }
+ 
+ /// A staged tile's geometry (release_proj.cu's Cfg): rows and columns a CTA, threads, stages, dynamic shared bytes.
+@@ -223,6 +251,10 @@ pub const Functions = struct {
+     cert_seed_topk_commit: ?cuda.Function = null,
+     cert_rescore_topk_part: ?cuda.Function = null,
+     cert_topk_select: ?cuda.Function = null,
++    /// V3-6 Stage 2 (0106) 0-ULP certified Nucleus (0 < top_p < 1) kernels
++    cert_nuc_tail_chunk: ?cuda.Function = null,
++    cert_nuc_pack: ?cuda.Function = null,
++    cert_nuc_choose: ?cuda.Function = null,
+     /// V3-2A-INT4 Group-32 symmetric INT4 DSpark drafter head kernels
+     ds_int4_build: ?cuda.Function = null,
+     ds_int4_head: ?cuda.Function = null,
+@@ -260,6 +292,9 @@ pub const Functions = struct {
+             .cert_seed_topk_commit = proj.function("tf_dsv41_rel_cert_seed_topk_commit") catch null,
+             .cert_rescore_topk_part = proj.function("tf_dsv41_rel_cert_rescore_topk_part") catch null,
+             .cert_topk_select = proj.function("tf_dsv41_rel_cert_topk_select") catch null,
++            .cert_nuc_tail_chunk = proj.function("tf_dsv41_rel_cert_nuc_tail_chunk") catch null,
++            .cert_nuc_pack = proj.function("tf_dsv41_rel_cert_nuc_pack") catch null,
++            .cert_nuc_choose = proj.function("tf_dsv41_rel_cert_nuc_choose") catch null,
+             .ds_int4_build = proj.function("tf_dsv41_rel_ds_int4_build") catch null,
+             .ds_int4_head = proj.function("tf_dsv41_rel_ds_int4_head") catch null,
+             .ablit_proj = glue.function("tf_dsv41_rel_ablit_proj") catch null,
+@@ -542,6 +577,28 @@ pub const Ops = struct {
+         try cuda.launch.launch(f_sel, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 256 } }, o.s, &sargs);
+     }
+ 
++    pub fn certNucTailAndPack(o: Ops, a: CertNuc) !void {
++        if (a.m <= 0 or a.m > 16 or a.v_local <= 0 or a.k <= 0 or a.k > 64 or a.chunks <= 0 or a.chunk_sz <= 0) return error.Shape;
++        if (a.coarse_ub == 0 or a.row_bound == 0 or a.ctrl == 0 or a.top_vals == 0 or a.top_cols == 0 or a.params == 0 or a.psum == 0 or a.local_out == 0) return error.Shape;
++        const f_tail = o.f.cert_nuc_tail_chunk orelse return error.Unsupported;
++        const f_pack = o.f.cert_nuc_pack orelse return error.Unsupported;
++        var args: cuda.Args = .{};
++        args.add(a);
++        const m_u32: u32 = @intCast(a.m);
++        const ch_u32: u32 = @intCast(a.chunks);
++        try cuda.launch.launch(f_tail, .{ .grid = .{ .x = ch_u32, .y = m_u32 }, .block = .{ .x = 256 } }, o.s, &args);
++        try cuda.launch.launch(f_pack, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 64 } }, o.s, &args);
++    }
++
++    pub fn certNucChoose(o: Ops, a: CertNuc) !void {
++        if (a.m <= 0 or a.m > 16 or a.k <= 0 or a.k > 64 or a.world <= 0 or a.world * a.k > 256) return error.Shape;
++        if (a.params == 0 or a.gathered == 0 or a.out_dev == 0 or a.out_status == 0) return error.Shape;
++        const f_choose = o.f.cert_nuc_choose orelse return error.Unsupported;
++        var args: cuda.Args = .{};
++        args.add(a);
++        try cuda.launch.launch(f_choose, .{ .grid = .{ .x = @intCast(a.m) }, .block = .{ .x = 256 } }, o.s, &args);
++    }
++
+     pub fn dsInt4Build(o: Ops, a: DsInt4Head) !void {
+         if (a.v_local <= 0 or a.k <= 0 or @rem(a.k, 256) != 0) return error.Shape;
+         if (a.head_w == 0 or a.w_int4 == 0 or a.s_int4 == 0) return error.Shape;
+diff --git a/zig/src/families/deepseek_v41/sampling_gpu.zig b/zig/src/families/deepseek_v41/sampling_gpu.zig
+index 7c325664..4522a43d 100644
+--- a/zig/src/families/deepseek_v41/sampling_gpu.zig
++++ b/zig/src/families/deepseek_v41/sampling_gpu.zig
+@@ -163,11 +163,7 @@ pub const GpuSampler = struct {
+                     break;
+                 }
+             }
+-            if (all_nuc) {
+-                try f.materializeHead();
+-                if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
+-                return x.runNucleusSegments(lg, segs, pos0, emc_active);
+-            }
++            if (all_nuc) return x.runNucleusSegments(lg, segs, pos0, emc_active, has_mask);
+         }
+         var all_cert_topk = (!has_mask and !emc_active and f.cert_head != null and !f.logits_valid and x.p.V <= (1 << 16));
+         if (all_cert_topk) {
+@@ -443,7 +439,7 @@ pub const GpuSampler = struct {
+         }
+     }
+ 
+-    fn runNucleusSegments(x: *GpuSampler, lg: u64, segs: []const pipe.Pipe.Seg, pos0: []const ?u64, emc_active: bool) !void {
++    fn runNucleusSegments(x: *GpuSampler, lg: u64, segs: []const pipe.Pipe.Seg, pos0: []const ?u64, emc_active: bool, has_mask: bool) !void {
+         const f = x.f;
+         const r = f.runner;
+         const stream = r.stream;
+@@ -479,6 +475,60 @@ pub const GpuSampler = struct {
+         }
+         try cuda.DeviceBuffer.uploadAsync(x.params_dev.?, 0, std.mem.sliceAsBytes(hp), stream.handle);
+ 
++        // V3-6 Stage 2 (0106): 0-ULP CertHead Nucleus fast path (Interval Softmax + exact per-rank Top-64 + Gumbel-First).
++        // Both ranks receive identical gathered_nuc and make symmetric certify vs fail-closed fallback decisions.
++        const cert_k: usize = @min(k, 64);
++        const use_cert_nuc = (!has_mask and !emc_active and f.cert_head != null and !f.logits_valid and
++            end <= f.head_pending_rows and n <= 16 and cert_k >= 1 and W * cert_k <= 256 and V <= (1 << 16) and
++            f.cert_head.?.samp_enabled and f.cert_head.?.hasNucleusKernels(r));
++        if (use_cert_nuc) {
++            const krel = @import("dsv41_kernels").release;
++            const w_out = r.addressOf("w.out") orelse return error.Unbound;
++            const x_span = w_out + 2 * @as(u64, r0) * @as(u64, f.cfg.hidden);
++            const id0: u32 = x.p.lo orelse @intCast(f.comm.rank() * V);
++            const chunk_sz: usize = @intCast(krel.cert_nuc_chunk_sz);
++            const chunks: usize = (V + chunk_sz - 1) / chunk_sz;
++            const local_nuc = try vt.scratch(dev.ptr, 0, krel.cert_nuc_row_bytes * n);
++            const gath_nuc = try vt.scratch(dev.ptr, 1, krel.cert_nuc_row_bytes * W * n);
++            const top_vals = try vt.scratch(dev.ptr, 2, 4 * n * cert_k);
++            const top_cols = try vt.scratch(dev.ptr, 3, 8 * n * cert_k);
++            const psum = try vt.scratch(dev.ptr, 4, 16 * n * chunks);
++            try f.cert_head.?.runNucleusLocal(r, x_span, f.cfg.hidden, span, n, id0, cert_k, x.params_dev.?.ptr, top_vals, top_cols, psum, local_nuc);
++            try f.comm.allGather(local_nuc, gath_nuc, krel.cert_nuc_row_f64 * n, .f64, stream.handle);
++            try f.cert_head.?.runNucleusChoose(r, n, cert_k, W, x.params_dev.?.ptr, gath_nuc, x.chosen.?.ptr, x.status_dev.?.ptr);
++            const st_host_c: []i64 = @alignCast(std.mem.bytesAsSlice(i64, x.pinned.?.bytes[cho_off..][0 .. 8 * n]));
++            try r.d.check(r.d.api.cuMemcpyDtoHAsync_v2(@ptrCast(st_host_c.ptr), x.status_dev.?.ptr, 8 * n, stream.handle), "cuMemcpyDtoHAsync");
++            try x.done.?.record(stream);
++            try x.done.?.synchronize();
++            var all_cert_c = true;
++            for (segs) |g| {
++                const a = g.row0 - r0;
++                for (0..g.n) |i| {
++                    if (st_host_c[a + i] < 0) {
++                        all_cert_c = false;
++                        break;
++                    }
++                }
++                if (!all_cert_c) break;
++            }
++            if (all_cert_c) {
++                if (f.after_sample) |h| {
++                    for (segs) |g| {
++                        const a = g.row0 - r0;
++                        try h.run(h.ctx, g.row0, g.n, x.chosen.?.ptr + 8 * @as(u64, a), sampleInfoOf(g.s));
++                    }
++                }
++                x.p.whole_rows = 0;
++                for (segs) |g| {
++                    const a = g.row0 - r0;
++                    for (0..g.n) |i| g.out[i] = @intCast(st_host_c[a + i]);
++                }
++                return;
++            }
++        }
++        try f.materializeHead();
++        if (f.grammar) |g| for (segs) |sg| try g.apply(g.ptr, sg.row0, sg.n);
++
+         const use_fast = x.gpu.fns.nuc_fast != null and k <= 128;
+         const use_emc_nuc = emc_active and use_fast and x.gpu.fns.emc != null;
+         const nuc_compact = use_fast and !x.gpu.wide and W == 2 and k == 64 and x.p.stride <= 65536 and x.p.min_cols >= 64 and x.gpu.fns.nuc_fast.?.top_part_bf16 != null and x.gpu.fns.nuc_fast.?.top_merge_bf16 != null and (@import("sys").environment.read(bool, "TF_DSV41_NUC_COMPACT", true) catch true);
+@@ -678,9 +728,7 @@ pub const GpuSampler = struct {
+             const cnt = pipe.countOf(s, x.p.vocab, x.p.nucleus);
+             const k = @min(cnt, x.p.min_cols);
+             if (isNucleusRow(s) and x.gpu.fns.gpu_pick != null and x.p.batchable(s) and @as(usize, f.comm.world()) * k <= 2048) {
+-                try f.materializeHead();
+-                if (f.grammar) |g| try g.apply(g.ptr, row0, n);
+-                return x.runNucleusSegments(lg_base, &one_seg, &one_pos, emc_active);
++                return x.runNucleusSegments(lg_base, &one_seg, &one_pos, emc_active, has_mask);
+             }
+         }
+         const use_cert_topk = (!has_mask and !emc_active and isCertTopKRow(s) and x.p.batchable(s) and
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index 0ae2f2e9..b4976cc7 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -487,7 +487,7 @@ test "surgical 0104: runtime rank-2 abliteration emits ablit_proj only on active
+ 
+ test "surgical 0105: CertSamp ABI and Gumbel/TopK gating rules" {
+     const krel = @import("dsv41_kernels").release;
+-    try testing.expectEqual(@as(usize, 136), @sizeOf(krel.CertSamp));
++    try testing.expectEqual(@as(usize, 144), @sizeOf(krel.CertSamp));
+     const sgpu = @import("sampling_gpu.zig").GpuSampler;
+     // Full-vocab Gumbel-Max (T>0, top_k=0, top_p>=1)
+     try testing.expect(sgpu.isFullGumbel(.{ .seed = 0, .temperature = 0.7, .top_k = 0, .top_p = 1.0, .min_p = 0.0 }));
+@@ -501,3 +501,12 @@ test "surgical 0105: CertSamp ABI and Gumbel/TopK gating rules" {
+     try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.7, .top_k = 40, .top_p = 1.0, .min_p = 0.05 }));
+     try testing.expect(!sgpu.isCertTopKRow(.{ .seed = 0, .temperature = 0.0, .top_k = 40, .top_p = 1.0, .min_p = 0.0 }));
+ }
++
++
++test "surgical 0106: CertNuc ABI and compact row layout invariants" {
++    const krel = @import("dsv41_kernels").release;
++    try testing.expectEqual(@as(usize, 120), @sizeOf(krel.CertNuc));
++    try testing.expectEqual(@as(usize, 544), krel.cert_nuc_row_bytes);
++    try testing.expectEqual(@as(usize, 68), krel.cert_nuc_row_f64);
++    try testing.expectEqual(krel.cert_nuc_row_bytes, krel.cert_nuc_row_f64 * 8);
++}
+-- 
+2.43.0
+

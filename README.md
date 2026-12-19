@@ -1,4 +1,4 @@
-# DeepSeek-V4.1-Flash-1214 (763B) on Two NVIDIA DGX Sparks — Custom TensorFold Engine (`V1.5`)
+# DeepSeek-V4.1-Flash-1214 (763B) on Two NVIDIA DGX Sparks — Custom TensorFold Engine (`V1.51`)
 
 <p align="center">
   <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
@@ -6,12 +6,12 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.5%20(Golden--v2)-goldenrod.svg" alt="Version: TensorFold V1.5">
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.51%20(CertHead%20T%3E0)-goldenrod.svg" alt="Version: TensorFold V1.51">
   <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
   <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
 </p>
 
-**Clean-room Apache-2.0 custom `TensorFold` inference engine (`V1.5 / Golden-v2`) for hosting [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (`763.2B` parameters, `475.25 GiB` native) on `2× NVIDIA DGX Spark` (`GB10 sm_121a`, `2× 128 GiB` Unified RAM, dual-rail `200GbE` ConnectX-7 RoCEv2).**
+**Clean-room Apache-2.0 custom `TensorFold` inference engine (`V1.51`, image `dsv41-tf-surgical:v3-6-cert-t`) for hosting [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (`763.2B` parameters, `475.25 GiB` native) on `2× NVIDIA DGX Spark` (`GB10 sm_121a`, `2× 128 GiB` Unified RAM, dual-rail `200GbE` ConnectX-7 RoCEv2).**
 
 - **Self-Learning Engineering Course (Why, How, Roadmap & Metrics):**
   - [English Course (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
@@ -25,11 +25,12 @@
 
 1. **Base Engine:** [`ashhart/TensorFold`](https://github.com/ashhart/TensorFold) (`Zig 0.17.0` + native `sm_121a` CUDA, zero Python runtime, `O_DIRECT`, `io_uring` NVMe Engram, FP8 MLA KV pool, `ROUND_GRAPH=1`, `xgrammar`).
 2. **Stability & Concurrency Hardening:** [`MiaAI-Lab v1.4.2`](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) (`92` upstream Apache-2.0 patches `0001..0093`: `PREFILL_PIECES=1` chunked prefill, `SSE_PACE=1`, `SESSION_MARKS=1`, multi-stream CUDA race fixes, isolated lazy Vision sidecar).
-3. **Our `11` Surgical Patches (`patches-surgical/0094..0104`):**
+3. **Our `13` Surgical Patches (`patches-surgical/0094..0106`):**
    - `0094`–`0097`: Mixed-precision engine (`100%` lossless `MXFP8/BF16` spine + `1,520` lossless `MXFP4` hot experts + `13,840` Hessian `w2+1b` `MUL1` experts + 3L lossless `DSpark` inside `ROUND_GRAPH=1`, `51/51` `0 B`-spill kernels).
    - `0098`: Native `TP=2` `logprobs` + opt-in zero-spill `EXPERT_TOPP` kernel (`1.0` default).
    - `0099`–`0103`: `DSPARK_INT4_HEAD` (`0101`), `0-ULP` certified INT8 target LM head `CERT_HEAD` (`0100`), `x3ld` `L2::evict_first` + 32-warp greedy draft chain (`0102`), 4-weight dynamic draft-depth model (`0103`). (`0099` Rank-256 SVD drafter head retired under kill-gate.)
    - `0104`: **Plan B** runtime rank-2 refusal-subspace projection (`0` on-disk weight edits, `40 KiB` GPU, `0.254 ms/step`, reversible via `ABLIT_SCALE=0`).
+   - `0105`–`0106` *(New in `V1.51`)*: **`0-ULP` Certified INT8 LM Head for `T > 0` Sampling** — Keyed Gumbel-Max & `Top-K <= 64` (`0105`) + Interval-Softmax / Gumbel-First Nucleus `top_p` & `min_p` (`0106`), **`+0.00 MiB/rank` extra VRAM**, `11/11` new kernels `0 B` stack/spill, `0` sanitizer errors, **`11/11` live `TP=2` cases 100% SHA-256 bit-identical**, saving **`1.14–1.28 ms/step`** (`-37.5%` to `-41.2%` LM head+sampling latency, **`+2.0%`–`+2.5%`** net `T > 0` decode speedup; reversible via `TF_DSV41_CERT_HEAD_SAMP=0`). See [`reports/V3_6_cert_head_sampling_and_tree_probe_report.md`](reports/V3_6_cert_head_sampling_and_tree_probe_report.md).
 
 ## Headline Verified Metrics (`V1.5` vs. `V1` vs. `vLLM V1`)
 
@@ -49,14 +50,14 @@
 
 - **`vLLM V1`** → [`DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1) (First 2×Spark bring-up; frozen after hitting PyTorch/NCCL/UMA walls)
 - **`TensorFold V1`** (`S0–S4`, `:golden-s4`) → Native Zig/CUDA hybrid-precision engine beating vLLM across every axis
-- **`TensorFold V1.5`** (`V3-0–V3-5`, **this repo**) → Concurrency smoothness (`0.513s`), dual-head acceleration (`-4.9 ms/round`), `Stage-C C1-A` (`#1` KLD `0.015441`), Plan B runtime abliteration
-- **`TensorFold V1.6`** *(In Development)* → Extending `0-ULP` `CERT_HEAD` to non-greedy sampling (`T > 0`: Keyed Gumbel-Max & Top-K `K<=64`)
+- **`TensorFold V1.5`** (`V3-0–V3-5`, `:golden`) → Concurrency smoothness (`0.513s`), dual-head acceleration (`-4.9 ms/round`), `Stage-C C1-A` (`#1` KLD `0.015441`), Plan B runtime abliteration
+- **`TensorFold V1.51`** (`V3-6`, `:v3-6-cert-t`, **this release**) → `0-ULP` `CERT_HEAD` extended to all `T > 0` sampling modes (`0105` Gumbel-Max & Top-K `<=64` + `0106` Nucleus `top_p`/`min_p`, `+0.00 MiB/rank`, **`11/11` live `TP=2` SHA-256 bit-identical**, **`+2.0%`–`+2.5%`** net `T > 0` speedup); Single-Forward Tree Attention pre-probed on 2×GB10 and stopped cleanly under the `+8%` Kill-Gate (`+1.1%`–`+1.8%` net ceiling on sparse 256-expert MoE)
 
 ## Quick Commands
 
 ```bash
 # Switch cluster mode (1-command 3-way systemd switcher)
-bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.5 (:18402 + Vision :18950, Plan B ON)
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.51 (:18402 + Vision :18950, Plan B + CertHead T>0 ON)
 bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
 bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi idle)
 bash scripts/switch_cluster_mode.sh status     # Dual-node health, RAM, Swap & GPU telemetry

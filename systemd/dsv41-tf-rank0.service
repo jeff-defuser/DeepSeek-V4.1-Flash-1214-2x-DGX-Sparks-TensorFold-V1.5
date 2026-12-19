@@ -1,14 +1,15 @@
-# TensorFold-Surgical Golden — Rank 0 (Head / API on asus :18402)
+# TensorFold-Surgical V1.51 — Rank 0 (Head / API on asus :18402)
 # Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Install on asus: ~/.config/systemd/user/dsv41-tf-rank0.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
-# Golden-v2 defaults: Stage-C C1-A hybrid weights, 512K ctx, Plan B runtime abliteration ON (scale=1.0),
-# EXPERT_TOPP unset (1.0 unpruned), TOPK unset (stock 6), zero silent fallbacks.
+# V1.51 defaults: dsv41-tf-surgical:v3-6-cert-t (0105+0106 0-ULP CertHead T>0 Gumbel/TopK/Nucleus;
+# rollback baseline: dsv41-tf-surgical:golden), Stage-C C1-A hybrid weights, 512K ctx, Plan B runtime
+# abliteration ON (scale=1.0), EXPERT_TOPP unset (1.0 unpruned), TOPK unset (stock 6), zero silent fallbacks.
 
 [Unit]
-Description=TensorFold-Surgical Golden-v2 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B TP=2 Rank 0 Head on asus :18402)
+Description=TensorFold-Surgical V1.51 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B + CertHead T>0 TP=2 Rank 0 Head on asus :18402)
 Conflicts=qwen4-35b-fp8.service dsv41-surgical-v3-rank0.service
 After=network-online.target docker.service
 Wants=network-online.target
@@ -180,6 +181,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e TF_DSV41_SESSION_MARKS=1 \
   -e TF_DSV41_DSPARK_INT4_HEAD=1 \
   -e TF_DSV41_CERT_HEAD=1 \
+  -e TF_DSV41_CERT_HEAD_SAMP=1 \
   -e TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt \
   -e TF_DSV41_ABLIT_PATH=/assets/ablit_piecrust_1214.bin \
   -e TF_DSV41_ABLIT_SCALE=1.0 \
@@ -193,7 +195,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e NCCL_CUMEM_HOST_ENABLE=0 \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
-  dsv41-tf-surgical:golden \
+  dsv41-tf-surgical:v3-6-cert-t \
   tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 524288 --parallel 4 --max-tokens 32768 --reasoning-effort high --metrics-open
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf

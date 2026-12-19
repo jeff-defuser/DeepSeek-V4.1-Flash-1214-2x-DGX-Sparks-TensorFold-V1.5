@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:golden}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v3-6-cert-t}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -52,6 +52,7 @@ SESSION_MARKS="${SESSION_MARKS:-1}"
 # V3-2/V3-3 golden-v2 head/drafter/depth defaults
 DSPARK_INT4_HEAD="${DSPARK_INT4_HEAD:-1}"
 CERT_HEAD="${CERT_HEAD:-1}"
+CERT_HEAD_SAMP="${CERT_HEAD_SAMP:-1}"
 CONF_FEAT="${CONF_FEAT:-/assets/conf_feat_v33.txt}"
 # V3-4 Plan B runtime rank-2 refusal-subspace abliteration (default ON; set ABLIT_SCALE=0 for stock 0-ULP path)
 ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"
@@ -265,6 +266,9 @@ build_engine_env() {
   fi
   if [[ -n "$CERT_HEAD" ]]; then
     _arr+=("TF_DSV41_CERT_HEAD=${CERT_HEAD}")
+  fi
+  if [[ -n "$CERT_HEAD_SAMP" ]]; then
+    _arr+=("TF_DSV41_CERT_HEAD_SAMP=${CERT_HEAD_SAMP}")
   fi
   if [[ -n "$CONF_FEAT" ]]; then
     _arr+=("TF_DSV41_CONF_FEAT=${CONF_FEAT}")
