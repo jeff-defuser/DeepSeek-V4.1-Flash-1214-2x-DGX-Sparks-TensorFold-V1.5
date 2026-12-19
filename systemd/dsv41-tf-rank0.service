@@ -1,15 +1,15 @@
-# TensorFold-Surgical V1.51 — Rank 0 (Head / API on asus :18402)
+# TensorFold-Surgical V1.52 — Rank 0 (Head / API on asus :18402)
 # Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Install on asus: ~/.config/systemd/user/dsv41-tf-rank0.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
-# V1.51 defaults: dsv41-tf-surgical:v3-6-cert-t (0105+0106 0-ULP CertHead T>0 Gumbel/TopK/Nucleus;
-# rollback baseline: dsv41-tf-surgical:golden), Stage-C C1-A hybrid weights, 512K ctx, Plan B runtime
-# abliteration ON (scale=1.0), EXPERT_TOPP unset (1.0 unpruned), TOPK unset (stock 6), zero silent fallbacks.
+# V1.52 defaults: dsv41-tf-surgical:v1.52-lean (0107 CE1..CE9 formal hardening, ablit_proj & CertNucleus
+# kernel opts, 68.1%-pruned upstream build; rollback: dsv41-tf-surgical:v3-6-cert-t & :golden), Stage-C
+# C1-A hybrid weights, 512K ctx, Plan B runtime abliteration ON (scale=1.0), zero silent fallbacks.
 
 [Unit]
-Description=TensorFold-Surgical V1.51 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B + CertHead T>0 TP=2 Rank 0 Head on asus :18402)
+Description=TensorFold-Surgical V1.52 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B + Hardened CertHead TP=2 Rank 0 Head on asus :18402)
 Conflicts=qwen4-35b-fp8.service dsv41-surgical-v3-rank0.service
 After=network-online.target docker.service
 Wants=network-online.target
@@ -195,7 +195,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e NCCL_CUMEM_HOST_ENABLE=0 \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
-  dsv41-tf-surgical:v3-6-cert-t \
+  dsv41-tf-surgical:v1.52-lean \
   tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 524288 --parallel 4 --max-tokens 32768 --reasoning-effort high --metrics-open
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf

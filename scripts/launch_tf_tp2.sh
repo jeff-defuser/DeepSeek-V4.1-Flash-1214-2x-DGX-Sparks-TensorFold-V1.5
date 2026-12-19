@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v3-6-cert-t}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.52-lean}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -329,12 +329,19 @@ start_all() {
   stop_all
   ensure_secrets_and_dirs
 
-  # Verify identical image digest on both nodes
+  # Verify identical image digest or exact engine binary SHA-256 parity on both nodes
   local img_asus img_msi
   img_asus="$(ssh_asus "docker image inspect --format '{{.Id}}' '${IMAGE}'")" || die "Image ${IMAGE} missing on ${ASUS_HOST}"
   img_msi="$(ssh_msi   "docker image inspect --format '{{.Id}}' '${IMAGE}'")" || die "Image ${IMAGE} missing on ${MSI_HOST}"
-  [[ "$img_asus" == "$img_msi" ]] || die "Image digest mismatch: asus=${img_asus} vs msi=${img_msi}"
-  log "Verified identical image digest on both Sparks: ${img_asus}"
+  if [[ "$img_asus" == "$img_msi" ]]; then
+    log "Verified identical image digest on both Sparks: ${img_asus}"
+  else
+    local sha_asus sha_msi
+    sha_asus="$(ssh_asus "docker run --rm --entrypoint sh '${IMAGE}' -c 'sha256sum /opt/tensorfold/bin/tensorfold-dsv41 /opt/tensorfold/bin/tf-dsv41'")"
+    sha_msi="$(ssh_msi   "docker run --rm --entrypoint sh '${IMAGE}' -c 'sha256sum /opt/tensorfold/bin/tensorfold-dsv41 /opt/tensorfold/bin/tf-dsv41'")"
+    [[ "$sha_asus" == "$sha_msi" ]] || die "Binary SHA-256 mismatch between ${ASUS_HOST} and ${MSI_HOST} for ${IMAGE}"
+    log "Verified identical engine binary SHA-256 on both Sparks (image IDs differ due to per-node build timestamps)"
+  fi
 
   # Evict prepared layer images from page cache before boot so neither Spark triggers kswapd
   log "Evicting prepared layer page cache (POSIX_FADV_DONTNEED) on ${ASUS_HOST} and ${MSI_HOST}"

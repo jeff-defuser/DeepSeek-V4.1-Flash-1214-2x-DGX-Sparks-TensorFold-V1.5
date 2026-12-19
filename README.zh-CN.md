@@ -1,4 +1,4 @@
-# 两台 NVIDIA DGX Spark 本地运行 DeepSeek-V4.1-Flash-1214（763B）— 定制 TensorFold 引擎（`V1.51`）
+# 两台 NVIDIA DGX Spark 本地运行 DeepSeek-V4.1-Flash-1214（763B）— 定制 TensorFold 引擎（`V1.52`）
 
 <p align="center">
   <a href="README.md">English</a> | <strong>简体中文</strong> | <a href="README.zh-TW.md">繁體中文</a>
@@ -6,12 +6,12 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.51%20(CertHead%20T%3E0)-goldenrod.svg" alt="Version: TensorFold V1.51">
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.52%20(Hardened%20%26%20Lean)-goldenrod.svg" alt="Version: TensorFold V1.52">
   <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
   <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
 </p>
 
-**面向两台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 统一内存、双轨 `200GbE` ConnectX-7 RoCEv2）的 Apache-2.0 洁净定制 `TensorFold` 推理引擎（`V1.51`，镜像 `dsv41-tf-surgical:v3-6-cert-t`），用于本地部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 参数，原生 `475.25 GiB`）。**
+**面向两台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 统一内存、双轨 `200GbE` ConnectX-7 RoCEv2）的 Apache-2.0 洁净定制 `TensorFold` 推理引擎（`V1.52`，镜像 `dsv41-tf-surgical:v1.52-lean`），用于本地部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 参数，原生 `475.25 GiB`）。**
 
 - **完整自学工程教程（原理、路线图、取舍与实测指标）：**
   - [English (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
@@ -25,16 +25,17 @@
 
 1. **原生极速底盘（[`ashhart/TensorFold`](https://github.com/ashhart/TensorFold)）**：Zig `0.17.0` + 原生 `sm_121a` CUDA，零 Python 运行时、`O_DIRECT` 加载、`io_uring` NVMe Engram、FP8 MLA KV 池、`ROUND_GRAPH=1` 整轮入图、`xgrammar`。
 2. **双机并发稳定化（[`MiaAI-Lab v1.4.2`](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)）**：合入 `92` 个上游 Apache-2.0 补丁（`0001..0093`），开启 `PREFILL_PIECES=1` 分片预填充、`SSE_PACE=1`、`SESSION_MARKS=1`、多流 CUDA 竞态修复与独立视觉侧车。
-3. **自研 `13` 个手术级补丁（`patches-surgical/0094..0106`）**：
+3. **自研 `13` 个有效定制补丁（`patches-surgical/0094..0107`，已移除淘汰的 `0099`）**：
    - `0094`–`0097`：混合精度核心（100% 无损 `MXFP8/BF16` 主干 + `1,520` 无损 `MXFP4` 热点专家 + `13,840` Hessian `w2+1b` `MUL1` 专家 + 3 层无损 `DSpark` 全入 CUDA Graph，`51/51` 内核 `0 B` 寄存器溢出）。
    - `0098`：`TP=2` 原生 `logprobs` 接口 + 零溢出 `EXPERT_TOPP` 内核（默认关闭 `1.0`）。
-   - `0099`–`0103`：`DSPARK_INT4_HEAD`（`0101`）、0-ULP 精确认证目标输出头 `CERT_HEAD`（`0100`）、`x3ld` `L2::evict_first` + 32-Warp 快速贪心链（`0102`）、4 权重动态草稿深度模型（`0103`）。（`0099` SVD 草稿头经实测淘汰关闭。）
-   - `0104`：**Plan B** 运行时 Rank-2 去拒绝投影（零磁盘权重改动、`40 KiB` 显存、`0.254 ms/步`，设 `ABLIT_SCALE=0` 随时恢复原生）。
-   - `0105`–`0106` *（`V1.51` 新增）*：**0-ULP 精确认证输出头扩展至 `T > 0` 全采样模式** —— Keyed Gumbel-Max 与 `Top-K <= 64`（`0105`）+ 区间 Softmax / Gumbel-First Nucleus `top_p` 与 `min_p`（`0106`），**新增显存 `+0.00 MiB/rank`**，11 个新内核全部 `0 B` stack/spill、`0` sanitizer 报错，**11/11 在线 `TP=2` 用例 100% SHA-256 逐字节一致**，单步节省 **`1.14–1.28 ms`**（输出头与采样耗时降 **`37.5%`–`41.2%`**，`T > 0` 净提速 **`+2.0%`–`+2.5%`**；设 `TF_DSV41_CERT_HEAD_SAMP=0` 可随时回退）。详见 [`reports/V3_6_cert_head_sampling_and_tree_probe_report.md`](reports/V3_6_cert_head_sampling_and_tree_probe_report.md)。
+   - `0100`–`0103`：`DSPARK_INT4_HEAD`（`0101`）、0-ULP 精确认证目标输出头 `CERT_HEAD`（`0100`）、`x3ld` `L2::evict_first` + 32-Warp 快速贪心链（`0102`）、4 权重动态草稿深度模型（`0103`）。（`0099` SVD 草稿头已在 `V1.52` 删除。）
+   - `0104`：**Plan B** 运行时 Rank-2 去拒绝投影（零磁盘权重改动、`40 KiB` 显存，`V1.52` 在 `M=1` 降至 `0.158 ms/步`，启动校验 `Q^T Q == I` 正交性，设 `ABLIT_SCALE=0` 随时恢复原生）。
+   - `0105`–`0106`：**0-ULP 精确认证输出头扩展至 `T > 0` 全采样模式** —— Keyed Gumbel-Max 与 `Top-K <= 64`（`0105`）+ 区间 Softmax / Gumbel-First Nucleus `top_p` 与 `min_p`（`0106`），新增显存 `+0.00 MiB/rank`，`0 B` 寄存器溢出，11/11 在线 `TP=2` 用例 SHA-256 一致，`T > 0` 净提速 `+2.0%`–`+2.5%`。
+   - `0107` *（`V1.52` 新增）*：**Z3 形式化加固（`CE1..CE9`）、内核优化与代码精简（上游裁剪 `68.1%`）** —— 修复 Z3 发现的全部 9 个 V1.51 边界缺陷（`gb_uniform` 取 `1.0` 奇点、`nuc_pack` 突破 `1e-9` 误差界、筛选四舍五入方向、`topk_ukey64` 16 位溢出、NaN 比较顺序、`f32_prev_finite(-FLT_MAX)`、`topp_prune` 边界、`RuntimeAblit` 缺少正交性校验、`RecordMap` 末槽死循环）；优化 `ablit_proj` 提速 **`1.26×–1.61×`**、`CertNucleus` 降耗 **`33–130 µs`**（`M=16` 节省 `33.9%`）、离线 GPU 探针提速 **`1.50×`**；上游代码裁剪 **`68.1%`**（删减 `188` 万行）并清理 16 个过时文件；新增 `52/52` pytest（含 21 项 Z3 与 19 项 Hypothesis 历史缺陷属性测试）及 `75/75` Zig 单元测试。详见 [`reports/V1_52_hardening_pruning_and_speed_report.md`](reports/V1_52_hardening_pruning_and_speed_report.md)。
 
-## 核心实测指标对比（`V1.51` vs. `V1.5` vs. `V1` vs. `vLLM V1`）
+## 核心实测指标对比（`V1.52` vs. `V1.5` vs. `V1` vs. `vLLM V1`）
 
-| 指标 | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.51`（当前线上）** |
+| 指标 | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.52`（当前线上）** |
 |---|---:|---:|---:|---:|
 | **原生 `1214` 面板 KLD**（`246,855` 位置）↓ | — | `0.036054` | `0.015441` | **`0.015441`**（与 `V1.5` 0-ULP 逐字节一致，**2×Spark 第一**） |
 | **HumanEval+ / MBPP+ / IFEval Strict** | — | — | `91.46%` / `77.51%` / `88.35%` | **`91.46%` / `77.51%` / `88.35%`**（0-ULP 无损；`11/11` `TP=2` SHA-256 一致） |
@@ -44,7 +45,9 @@
 | **`S2-5` 平均 Decode 倍率（vs. `vLLM V1`）** | `1.000×` | `1.470×` | `1.523×` | **`1.611×`**（散文 `c=4 T=0.7`：**`86.80 tok/s`**） |
 | **`32K` / `256K` 冷启动 Prefill** | `1,171` / N/A | `2,457` / `2,153 tok/s` | `2,372` / `2,138 tok/s` | **`2,398` / `2,138 tok/s`**（达 vLLM `2.047×`，`0.0 MiB` Swap） |
 | **`c=4` 连续 Agentic 压测** | `44.24 tok/s` | `65.64 tok/s` | `70.71 tok/s` | **`70.71+ tok/s`**（`0` 错误，**`0.0 MiB` Swap 增长**） |
-| **CertHead `T > 0` 输出头耗时（`M=6`）** | — | — | BF16 (`3.03–3.11 ms`) | **`1.83–1.90 ms`**（降 `37.5%`–`41.2%`，**`+0.00 MiB/rank`** 显存） |
+| **CertHead `T > 0` 输出头耗时（`M=6` / `M=16`）** | — | — | BF16 (`3.03–3.11 ms`) | **`1.855 ms`（`M=6`）/ `2.046 ms`（`M=16`，降 `33.9%`）**（`+0.00 MiB/rank`） |
+| **Plan B `ablit_proj`（62 矩阵/步，`M=1`）** | — | — | `0.254 ms` | **`0.158 ms`（`1.61×`）**（启动验证 `Q^T Q == I`） |
+| **形式化证明与属性测试** | — | — | `9` 项 Z3 测试 | **`10` 项 Z3 证明、`9/9` 反例修复、`52/52` pytest、`75/75` Zig** |
 | **上下文 / `256K` 捞针 / 视觉 / 拒绝率** | `131K` / 关闭 | `1M` (`3/3`) / 原生 | `512K` (`3/3`) / 原生 / `0/8` | **`512K` (`3/3`) / 原生（30s 自动卸载）/ `0/8`（Plan B 开启）** |
 
 ## 版本演进路线
@@ -52,13 +55,14 @@
 - **`vLLM V1`** → [`DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1`](https://github.com/jeff-defuser/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks-vLLM-V1)（首次跑通双机 `763B`；撞上 PyTorch/NCCL/UMA 墙后冻结归档）
 - **`TensorFold V1`**（`S0–S4`，`:golden-s4`）→ 原生 Zig/CUDA 混合精度引擎，全维度击败 vLLM
 - **`TensorFold V1.5`**（`V3-0–V3-5`，`:golden`）→ 并发平滑（`0.513s`）、双头提速（省 `4.9 ms/轮`）、`Stage-C C1-A` 登顶精度（`0.015441`）、Plan B 运行时去拒绝
-- **`TensorFold V1.51`**（`V3-6`，`:v3-6-cert-t`，**当前版本**）→ 将 0-ULP `CERT_HEAD` 完整扩展至全部 `T > 0` 采样模式（`0105` Gumbel-Max & Top-K `<=64` + `0106` Nucleus `top_p`/`min_p`，`+0.00 MiB/rank`，**11/11 在线 `TP=2` SHA-256 比特一致**，净提速 **`+2.0%`–`+2.5%`**）；完成单次前向树状注意力双机实测探针并按 `+8%` Kill-Gate 止损（256 专家稀疏 MoE 下净收益上限仅 `+1.1%`–`+1.8%`）
+- **`TensorFold V1.51`**（`V3-6`，`:v3-6-cert-t`）→ 将 0-ULP `CERT_HEAD` 完整扩展至全部 `T > 0` 采样模式（`0105` + `0106`，`+0.00 MiB/rank`，11/11 在线 `TP=2` SHA-256 一致，净提速 `+2.0%`–`+2.5%`）；完成树状注意力探针并按 `+8%` Kill-Gate 止损
+- **`TensorFold V1.52`**（`:v1.52-lean`，**当前版本**）→ Z3 形式化证明（`I1..I10`）与全部 9 个 V1.51 反例修复（`0107`），全量历史缺陷 Hypothesis + Zig 属性测试（`52/52` pytest、`75/75` Zig），**上游引擎裁剪 `68.1%`**（删减 `188` 万行）并删除 16 个过时文件，`ablit_proj` 提速 `1.26×–1.61×`、`CertNucleus` 省 `33–130 µs`、GPU 探针提速 `1.50×`，双机实测单流最高 `61.99 tok/s`、`c=4/8` 达 `95.95–98.43 tok/s`，Swap 增长 `0.0 MiB`
 
 ## 常用运维命令
 
 ```bash
 # 一键切换三路集群模式
-bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.51 (:18402 + Vision :18950, Plan B + CertHead T>0 开启)
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.52 (:18402 + Vision :18950, Plan B + 加固版 CertHead 开启)
 bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
 bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi 空闲)
 bash scripts/switch_cluster_mode.sh status     # 查看双机服务、内存、Swap 与 GPU 状态

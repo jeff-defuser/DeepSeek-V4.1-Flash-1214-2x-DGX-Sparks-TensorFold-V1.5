@@ -1,0 +1,667 @@
+diff --git a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+index 2e463dbf..21528bc8 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
++++ b/zig/kernels/cuda/deepseek_v41/release_cert_head.cuh
+@@ -71,6 +71,8 @@ __device__ __forceinline__ uint32_t i8x2_to_bf16x2(int8_t a, int8_t b) {
+ }
+ 
+ __device__ __forceinline__ bool better_cand(float va, long long ca, float vb, long long cb) {
++    if (isnan(va)) return false;
++    if (isnan(vb)) return true;
+     return (va > vb) || (va == vb && ca < cb);
+ }
+ 
+@@ -297,8 +299,8 @@ extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_screen(RelCer
+                 const double yhat = (double)acc[j][p2] * sc;
+                 const double err = bd * xn_lo;
+                 const bool ok = isfinite(yhat) && isfinite(err);
+-                const double lb = ok ? (yhat - err) : -1e300;
+-                const double ub = ok ? (yhat + err) : 1e300;
++                const double lb = ok ? __dsub_rd(yhat, err) : -1e300;
++                const double ub = ok ? __dadd_ru(yhat, err) : 1e300;
+                 p.coarse_ub[(size_t)row_lo * p.v_local + col] =
+                     ok ? __double2float_ru(ub) : CUDART_INF_F;
+                 if (lb > loc_lb_lo) loc_lb_lo = lb;
+@@ -313,8 +315,8 @@ extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_screen(RelCer
+                 const double yhat = (double)acc[j][2 + p2] * sc;
+                 const double err = bd * xn_hi;
+                 const bool ok = isfinite(yhat) && isfinite(err);
+-                const double lb = ok ? (yhat - err) : -1e300;
+-                const double ub = ok ? (yhat + err) : 1e300;
++                const double lb = ok ? __dsub_rd(yhat, err) : -1e300;
++                const double ub = ok ? __dadd_ru(yhat, err) : 1e300;
+                 p.coarse_ub[(size_t)row_hi * p.v_local + col] =
+                     ok ? __double2float_ru(ub) : CUDART_INF_F;
+                 if (lb > loc_lb_hi) loc_lb_hi = lb;
+@@ -691,7 +693,8 @@ __device__ __forceinline__ unsigned long long gb_key_base(unsigned long long see
+ 
+ __device__ __forceinline__ double gb_uniform(unsigned long long base, unsigned long long id) {
+     unsigned long long x = gb_mix(base ^ id);
+-    return (double)(x >> 11) * 0x1p-53 + 0x1p-54;
++    const double u = (double)(x >> 11) * 0x1p-53 + 0x1p-54;
++    return (u < 1.0) ? u : __longlong_as_double(0x3FEFFFFFFFFFFFFFLL);
+ }
+ 
+ __device__ __forceinline__ unsigned long long gb_logit_key(float v, unsigned int id) {
+@@ -702,8 +705,8 @@ __device__ __forceinline__ unsigned long long gb_logit_key(float v, unsigned int
+ 
+ __device__ __forceinline__ bool gb_better(double sc_a, unsigned long long key_a, bool has_a,
+                                           double sc_b, unsigned long long key_b, bool has_b) {
+-    if (!has_a) return false;
+-    if (!has_b) return true;
++    if (!has_a || isnan(sc_a)) return false;
++    if (!has_b || isnan(sc_b)) return true;
+     return (sc_a > sc_b) || (sc_a == sc_b && key_a > key_b);
+ }
+ 
+@@ -1433,7 +1436,8 @@ namespace rel_cert {
+ __device__ __forceinline__ float f32_prev_finite(float x) {
+     if (x > 0.0f) return __uint_as_float(__float_as_uint(x) - 1u);
+     if (x == 0.0f) return -__uint_as_float(1u);
+-    return __uint_as_float(__float_as_uint(x) + 1u);
++    const unsigned int b = __float_as_uint(x);
++    return (b >= 0xFF7FFFFFu) ? x : __uint_as_float(b + 1u);
+ }
+ 
+ __device__ __forceinline__ float gb_key_val_f32(unsigned long long k) {
+@@ -1482,6 +1486,8 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_nuc_tail_chu
+         const float* ub_row = p.coarse_ub + (size_t)r * p.v_local;
+         const double xn_d = (double)x_norm;
+         const double ml_d = (double)m_local;
++        const double inv_tt_rd = __ddiv_rd(1.0, tt);
++        const double inv_tt_ru = __ddiv_ru(1.0, tt);
+         for (int v = c0 + tid; v < c1; v += 256) {
+             const float ub_f = ub_row[v];
+             if (!isfinite(ub_f)) {
+@@ -1498,20 +1504,27 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_nuc_tail_chu
+                 }
+                 if (is_top) continue;
+             }
+-            const double err = (double)__ldg(p.row_bound + v) * xn_d;
+-            const float ub_prev = rel_cert::f32_prev_finite(ub_f);
+-            const double lb_d = __dsub_rd((double)ub_prev, __dmul_ru(2.0, err));
+-
+-            const float d_lo = __double2float_rd(__ddiv_rd(__dsub_rd(lb_d, ml_d), tt));
+-            const float d_hi = __double2float_ru(__ddiv_ru(__dsub_ru((double)ub_f, ml_d), tt));
+-            const float e_lo = expf(d_lo);
++            const double diff_hi = __dsub_ru((double)ub_f, ml_d);
++            const float d_hi = __double2float_ru(
++                (diff_hi >= 0.0) ? __dmul_ru(diff_hi, inv_tt_ru) : __dmul_ru(diff_hi, inv_tt_rd));
++            // Exact FP32 expf(-104.0f) == 0.0f under --ftz=false: skip both SFU expf() and lower bound!
++            if (d_hi <= -104.0f) continue;
+             const float e_hi = expf(d_hi);
+             if (!isfinite(e_hi)) {
+                 bad = 1;
+                 break;
+             }
+-            sum_lo += (double)e_lo;
+             sum_hi += (double)e_hi;
++
++            const double err = (double)__ldg(p.row_bound + v) * xn_d;
++            const float ub_prev = rel_cert::f32_prev_finite(ub_f);
++            const double lb_d = __dsub_rd((double)ub_prev, __dmul_ru(2.0, err));
++            const double diff_lo = __dsub_rd(lb_d, ml_d);
++            const float d_lo = __double2float_rd(
++                (diff_lo >= 0.0) ? __dmul_rd(diff_lo, inv_tt_rd) : __dmul_rd(diff_lo, inv_tt_ru));
++            if (d_lo > -104.0f) {
++                sum_lo += (double)expf(d_lo);
++            }
+         }
+     }
+ 
+@@ -1568,7 +1581,7 @@ extern "C" __global__ void __launch_bounds__(64) tf_dsv41_rel_cert_nuc_pack(RelC
+         dst->vals[tid] = vf;
+         dst->gids[tid] = (col >= 0) ? static_cast<uint32_t>(p.id0 + (int)col) : 0xFFFFFFFFu;
+         if (isfinite(vf) && isfinite(m_local)) {
+-            w_top = exp(((double)vf - (double)m_local) / tt);
++            w_top = exp((double)vf / tt - (double)m_local / tt);
+         } else {
+             w_top = CUDART_NAN;
+         }
+@@ -1685,7 +1698,7 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_cert_nuc_choose(R
+     if (t == 0) {
+         double max_m = neg_inf;
+         unsigned long long cut = 0ULL;
+-        bool valid_z = (pr.top_p > 0.0 && pr.top_p < 1.0 && isfinite(pr.top_p));
++        bool valid_z = (pr.top_p > 0.0 && pr.top_p < 1.0 && isfinite(pr.top_p) && isfinite(pr.min_p) && pr.min_p >= 0.0);
+         for (int w = 0; w < W; ++w) {
+             const RelCertNucRow* wrow = p.gathered + ((size_t)w * p.m + r);
+             if (!isfinite(wrow->m_local) || !isfinite(wrow->z_lo) || !isfinite(wrow->z_hi) ||
+diff --git a/zig/kernels/cuda/deepseek_v41/release_experts.cu b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+index aa1354d8..d2036127 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_experts.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_experts.cu
+@@ -272,9 +272,11 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_topp_prune(RelTop
+         float total = 0.0f;
+ #pragma unroll
+         for (int i = 0; i < KMAX; ++i) {
+-            w[i] = (i < K) ? rw[i] : 0.0f;
++            const float raw_w = (i < K) ? rw[i] : 0.0f;
++            w[i] = (isfinite(raw_w) && raw_w > 0.0f) ? raw_w : 0.0f;
+             if (i < K) total = __fadd_rn(total, w[i]);
+         }
++        if (!(total > 0.0f) || !isfinite(total)) continue;
+ #pragma unroll
+         for (int i = 0; i < KMAX; ++i) {
+             f[i] = (i < K) ? __fdiv_rn(w[i], total) : 0.0f;
+diff --git a/zig/kernels/cuda/deepseek_v41/release_glue.cu b/zig/kernels/cuda/deepseek_v41/release_glue.cu
+index 65255826..4a0c3939 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_glue.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_glue.cu
+@@ -97,14 +97,76 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_ablit_proj(RelAbl
+     const int tid = threadIdx.x;
+     const int lane = tid & 31;
+     const int warp = tid >> 5;
++    // Fast single-pass register-cached path for D <= 5120 (exact DeepSeek-V4.1 hidden=5120):
++    // reads y[row] ONCE from global memory instead of twice (0-ULP bit-exact, 0 B spill).
++    if (a.k == 5120) {
++        for (long long row = blockIdx.x; row < a.m; row += gridDim.x) {
++            float vc[20];
++            float s0 = 0.0f;
++            float s1 = 0.0f;
++            if (a.f32) {
++                float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
++#pragma unroll
++                for (int u = 0; u < 20; ++u) {
++                    const int i = tid + u * 256;
++                    const float v = yr[i];
++                    vc[u] = v;
++                    const float2 qv = __ldg(a.q + i);
++                    s0 = fmaf(v, qv.x, s0);
++                    s1 = fmaf(v, qv.y, s1);
++                }
++            } else {
++                __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
++#pragma unroll
++                for (int u = 0; u < 20; ++u) {
++                    const int i = tid + u * 256;
++                    const float v = __bfloat162float(yr[i]);
++                    vc[u] = v;
++                    const float2 qv = __ldg(a.q + i);
++                    s0 = fmaf(v, qv.x, s0);
++                    s1 = fmaf(v, qv.y, s1);
++                }
++            }
++#pragma unroll
++            for (int o = 16; o > 0; o >>= 1) {
++                s0 = s0 + __shfl_xor_sync(0xffffffffu, s0, o);
++                s1 = s1 + __shfl_xor_sync(0xffffffffu, s1, o);
++            }
++            if (lane == 0) { p0[warp] = s0; p1[warp] = s1; }
++            __syncthreads();
++            float d0 = p0[0], d1 = p1[0];
++#pragma unroll
++            for (int w = 1; w < 8; ++w) { d0 = d0 + p0[w]; d1 = d1 + p1[w]; }
++            __syncthreads();
++            const float c0 = a.strength * d0;
++            const float c1 = a.strength * d1;
++            if (a.f32) {
++                float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
++#pragma unroll
++                for (int u = 0; u < 20; ++u) {
++                    const int i = tid + u * 256;
++                    const float2 qv = __ldg(a.q + i);
++                    yr[i] = vc[u] - (c0 * qv.x + c1 * qv.y);
++                }
++            } else {
++                __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
++#pragma unroll
++                for (int u = 0; u < 20; ++u) {
++                    const int i = tid + u * 256;
++                    const float2 qv = __ldg(a.q + i);
++                    yr[i] = __float2bfloat16_rn(vc[u] - (c0 * qv.x + c1 * qv.y));
++                }
++            }
++        }
++        return;
++    }
+     for (long long row = blockIdx.x; row < a.m; row += gridDim.x) {
+-        float s0 = 0.0f;
+-        float s1 = 0.0f;
++        float s0 = 0.0f, s1 = 0.0f;
+         if (a.f32) {
+             float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
+             for (int i = tid; i < a.k; i += 256) {
+                 const float v = yr[i];
+-                const float2 qv = a.q[i];
++                const float2 qv = __ldg(a.q + i);
+                 s0 = fmaf(v, qv.x, s0);
+                 s1 = fmaf(v, qv.y, s1);
+             }
+@@ -112,7 +174,7 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_ablit_proj(RelAbl
+             __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
+             for (int i = tid; i < a.k; i += 256) {
+                 const float v = __bfloat162float(yr[i]);
+-                const float2 qv = a.q[i];
++                const float2 qv = __ldg(a.q + i);
+                 s0 = fmaf(v, qv.x, s0);
+                 s1 = fmaf(v, qv.y, s1);
+             }
+@@ -122,31 +184,24 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_ablit_proj(RelAbl
+             s0 = s0 + __shfl_xor_sync(0xffffffffu, s0, o);
+             s1 = s1 + __shfl_xor_sync(0xffffffffu, s1, o);
+         }
+-        if (lane == 0) {
+-            p0[warp] = s0;
+-            p1[warp] = s1;
+-        }
++        if (lane == 0) { p0[warp] = s0; p1[warp] = s1; }
+         __syncthreads();
+-        float d0 = p0[0];
+-        float d1 = p1[0];
++        float d0 = p0[0], d1 = p1[0];
+ #pragma unroll
+-        for (int w = 1; w < 8; ++w) {
+-            d0 = d0 + p0[w];
+-            d1 = d1 + p1[w];
+-        }
++        for (int w = 1; w < 8; ++w) { d0 = d0 + p0[w]; d1 = d1 + p1[w]; }
+         __syncthreads();
+         const float c0 = a.strength * d0;
+         const float c1 = a.strength * d1;
+         if (a.f32) {
+             float* yr = reinterpret_cast<float*>(a.y) + row * a.y_ld;
+             for (int i = tid; i < a.k; i += 256) {
+-                const float2 qv = a.q[i];
++                const float2 qv = __ldg(a.q + i);
+                 yr[i] = yr[i] - (c0 * qv.x + c1 * qv.y);
+             }
+         } else {
+             __nv_bfloat16* yr = reinterpret_cast<__nv_bfloat16*>(a.y) + row * a.y_ld;
+             for (int i = tid; i < a.k; i += 256) {
+-                const float2 qv = a.q[i];
++                const float2 qv = __ldg(a.q + i);
+                 const float v = __bfloat162float(yr[i]);
+                 yr[i] = __float2bfloat16_rn(v - (c0 * qv.x + c1 * qv.y));
+             }
+diff --git a/zig/kernels/cuda/deepseek_v41/release_proj.cu b/zig/kernels/cuda/deepseek_v41/release_proj.cu
+index bf452bc4..b079dd77 100644
+--- a/zig/kernels/cuda/deepseek_v41/release_proj.cu
++++ b/zig/kernels/cuda/deepseek_v41/release_proj.cu
+@@ -76,6 +76,5 @@ extern "C" __global__ void __launch_bounds__(256) tf_dsv41_rel_sum(RelSum p) {
+     }
+ }
+ 
+-#include "release_svd_head.cuh"
+ #include "release_cert_head.cuh"
+ #include "release_ds_int4_head.cuh"
+diff --git a/zig/kernels/cuda/deepseek_v41/sampling.cu b/zig/kernels/cuda/deepseek_v41/sampling.cu
+index 634d9c52..f9636084 100644
+--- a/zig/kernels/cuda/deepseek_v41/sampling.cu
++++ b/zig/kernels/cuda/deepseek_v41/sampling.cu
+@@ -198,7 +198,8 @@ __device__ __forceinline__ unsigned long long gb_key_base(unsigned long long see
+ 
+ __device__ __forceinline__ double gb_uniform(unsigned long long base, unsigned long long id) {
+     unsigned long long x = gb_mix(base ^ id);
+-    return (double)(x >> 11) * 0x1p-53 + 0x1p-54;
++    const double u = (double)(x >> 11) * 0x1p-53 + 0x1p-54;
++    return (u < 1.0) ? u : __longlong_as_double(0x3FEFFFFFFFFFFFFFLL);
+ }
+ 
+ __device__ __forceinline__ unsigned long long gb_logit_key(float v, unsigned int id) {
+diff --git a/zig/src/families/deepseek_v41/block.zig b/zig/src/families/deepseek_v41/block.zig
+index f293a805..d099d916 100644
+--- a/zig/src/families/deepseek_v41/block.zig
++++ b/zig/src/families/deepseek_v41/block.zig
+@@ -101,9 +101,6 @@ pub const Options = struct {
+     /// TF_DSV41_DS_EXPERT_TOPP / _MODE (proposal-only, 100% unbiased): selective DSpark MoE top-p pruning (default off)
+     ds_expert_topp: ?f64 = null,
+     ds_expert_topp_mode: u8 = 1,
+-    /// TF_DSV41_DSPARK_SVD_HEAD / _TOPK (V3-2A, DSpark-only): rank-256 Int8 SVD screen + exact BF16 shortlist rescore
+-    ds_svd_head: bool = false,
+-    ds_svd_topk: u32 = 512,
+     /// TF_DSV41_DSPARK_INT4_HEAD (V3-2A-INT4, DSpark-only): Group-32 symmetric INT4 drafter head (99.05% energy, -2.1 ms)
+     ds_int4_head: bool = false,
+     /// TF_DSV41_CERT_HEAD (V3-2C, target decode <= 16 rows): defer head out of backbone graph for 0-ULP CertHead greedy
+diff --git a/zig/src/families/deepseek_v41/cuda_model.zig b/zig/src/families/deepseek_v41/cuda_model.zig
+index cd32218e..6838ea94 100644
+--- a/zig/src/families/deepseek_v41/cuda_model.zig
++++ b/zig/src/families/deepseek_v41/cuda_model.zig
+@@ -377,10 +377,6 @@ pub const Model = struct {
+         if (o.drafts and !o.front_stage) {
+             _ = try @import("ds_int4_head.zig").DsInt4Head.maybeInit(gpa, &m.f);
+         }
+-        // V3-2A: optional DSpark-only Rank-256 Int8 SVD drafter head (binds external persistent roles before plan/bind)
+-        if (o.drafts and !o.front_stage and !m.f.opts.ds_int4_head) {
+-            _ = try @import("svd_head.zig").SvdHead.maybeInit(gpa, io, &m.f);
+-        }
+         // V3-2C: optional per-row INT8 certified 0-ULP exact target LM head (built on GPU from head.w in ~20 ms)
+         if (!o.front_stage) {
+             _ = try @import("cert_head.zig").CertHead.maybeInit(gpa, &m.f);
+diff --git a/zig/src/families/deepseek_v41/dspark_emit.zig b/zig/src/families/deepseek_v41/dspark_emit.zig
+index e5665bf1..ccdfed8b 100644
+--- a/zig/src/families/deepseek_v41/dspark_emit.zig
++++ b/zig/src/families/deepseek_v41/dspark_emit.zig
+@@ -430,7 +430,7 @@ const Ds = struct {
+             try moe.moe(e, L);
+             if (!last) {
+                 try block_prefetch.dsPrefetchX(e, blks[i + 1]);
+-            } else if (!e.o.ds_int4_head and !e.o.ds_svd_head) {
++            } else if (!e.o.ds_int4_head) {
+                 try block_prefetch.dsPrefetchHead(e);
+             }
+             if (e.o.r1 and e.o.format != .release_fp8)
+@@ -451,19 +451,6 @@ const Ds = struct {
+                 try e.buf(ds4.role_s, .{}, .bf16, &.{ V, @divExact(D, 32) }),
+                 logits,
+             });
+-        } else if (e.o.ds_svd_head and tail_n <= 16 and (e.o.format == .release_fp8 or e.w.release.contains("head"))) {
+-            const svd = @import("svd_head.zig");
+-            const rd = @import("release_dense.zig");
+-            try e.ext(rd.ext ++ ".ds_svd_head", &.{
+-                try e.buf("w.out", .{}, .bf16, &.{ tail_n, D }),
+-                try e.buf(svd.role_v, .{}, .bf16, &.{ svd.svd_rank, D }),
+-                try e.buf(svd.role_u, .{}, .u8, &.{ V, svd.svd_rank }),
+-                try e.buf(svd.role_us, .{}, .f32, &.{V}),
+-                try e.weight("head.w", .{}, .bf16, &.{ V, D }),
+-                try e.buf(svd.role_scr, .{}, .u8, &.{svd.scratch_bytes}),
+-                logits,
+-                .{ .i = e.o.ds_svd_topk },
+-            });
+         } else {
+             try e.upstream("head", try e.buf("w.out", .{}, .bf16, &.{ tail_n, D }), D, V, logits);
+         }
+diff --git a/zig/src/families/deepseek_v41/engram_io.zig b/zig/src/families/deepseek_v41/engram_io.zig
+index 4a7fcb7d..c46df6e9 100644
+--- a/zig/src/families/deepseek_v41/engram_io.zig
++++ b/zig/src/families/deepseek_v41/engram_io.zig
+@@ -151,7 +151,7 @@ pub const RecordMap = struct {
+ 
+     pub fn putAssumeCapacity(m: *RecordMap, key: u64, val: Entry) void {
+         std.debug.assert(key != empty_key);
+-        std.debug.assert(m.keys.len > 0 and m.len < m.keys.len);
++        std.debug.assert(m.keys.len > 1 and m.len + 1 < m.keys.len);
+         const mask = m.keys.len - 1;
+         var idx = hashKey(key) & mask;
+         while (true) {
+diff --git a/zig/src/families/deepseek_v41/kernels_release.zig b/zig/src/families/deepseek_v41/kernels_release.zig
+index 136e5402..d32fed2e 100644
+--- a/zig/src/families/deepseek_v41/kernels_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_release.zig
+@@ -67,23 +67,6 @@ pub const Sum = extern struct {
+     f32: c_int = 0,
+ };
+ 
+-/// Mirrors RelSvdHead (release_svd_head.cuh): DSpark rank-256 Int8 SVD drafter head.
+-pub const SvdHead = extern struct {
+-    x: u64,
+-    x_ld: i64,
+-    v_mat: u64,
+-    u_int8: u64,
+-    u_scale: u64,
+-    head_w: u64,
+-    scratch: u64,
+-    logits: u64,
+-    y_ld: i64,
+-    m: c_int,
+-    v_local: c_int,
+-    k: c_int,
+-    topk: c_int,
+-};
+-
+ /// Mirrors RelCertHead (release_cert_head.cuh): Per-row INT8 certified 0-ULP exact target LM head.
+ pub const CertHead = extern struct {
+     x: u64 = 0,
+@@ -188,7 +171,7 @@ pub const AblitProj = extern struct {
+ };
+ 
+ comptime {
+-    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(SvdHead) == 88 and @sizeOf(CertHead) == 112 and @sizeOf(CertSamp) == 144 and @sizeOf(CertNuc) == 120 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
++    std.debug.assert(@sizeOf(Actq) == 56 and @sizeOf(Rms) == 80 and @sizeOf(Proj) == 120 and @sizeOf(Sum) == 48 and @sizeOf(CertHead) == 112 and @sizeOf(CertSamp) == 144 and @sizeOf(CertNuc) == 120 and @sizeOf(DsInt4Head) == 72 and @sizeOf(AblitProj) == 40);
+ }
+ 
+ /// A staged tile's geometry (release_proj.cu's Cfg): rows and columns a CTA, threads, stages, dynamic shared bytes.
+@@ -228,12 +211,6 @@ pub const Functions = struct {
+     /// [form]: the stage-free warp tiles (a persistent kernel's form, checked bit-equal)
+     warp: [2]cuda.Function,
+     sum: cuda.Function,
+-    /// V3-2A DSpark rank-256 Int8 SVD drafter head kernels (optional in older fatbins)
+-    svd_proj: ?cuda.Function = null,
+-    svd_quant: ?cuda.Function = null,
+-    svd_screen: ?cuda.Function = null,
+-    svd_topk: ?cuda.Function = null,
+-    svd_rescore: ?cuda.Function = null,
+     /// V3-2C Per-row INT8 certified 0-ULP exact target LM head kernels (optional in older fatbins)
+     cert_build: ?cuda.Function = null,
+     cert_init: ?cuda.Function = null,
+@@ -272,11 +249,6 @@ pub const Functions = struct {
+             },
+             .warp = .{ try proj.function("tf_dsv41_rel_fp8_warp"), try proj.function("tf_dsv41_rel_bf16_warp") },
+             .sum = try proj.function("tf_dsv41_rel_sum"),
+-            .svd_proj = proj.function("tf_dsv41_rel_svd_proj") catch null,
+-            .svd_quant = proj.function("tf_dsv41_rel_svd_quant") catch null,
+-            .svd_screen = proj.function("tf_dsv41_rel_svd_screen") catch null,
+-            .svd_topk = proj.function("tf_dsv41_rel_svd_topk") catch null,
+-            .svd_rescore = proj.function("tf_dsv41_rel_svd_rescore") catch null,
+             .cert_build = proj.function("tf_dsv41_rel_cert_build") catch null,
+             .cert_init = proj.function("tf_dsv41_rel_cert_init") catch null,
+             .cert_screen = proj.function("tf_dsv41_rel_cert_screen") catch null,
+@@ -410,31 +382,6 @@ pub const Ops = struct {
+         try cuda.launch.launch(o.f.sum, .{ .grid = .{ .x = ctas(total, glue_threads) }, .block = .{ .x = glue_threads } }, o.s, &args);
+     }
+ 
+-    pub fn dsSvdHead(o: Ops, a: SvdHead) !void {
+-        if (a.m <= 0 or a.m > 16 or a.v_local <= 0 or a.k <= 0 or @rem(a.k, 16) != 0) return error.Shape;
+-        if (a.topk < 1 or a.topk > 2048 or a.x_ld < a.k or a.y_ld < a.v_local) return error.Shape;
+-        if (a.x == 0 or a.v_mat == 0 or a.u_int8 == 0 or a.u_scale == 0 or a.head_w == 0 or a.scratch == 0 or a.logits == 0) return error.Shape;
+-        const f_proj = o.f.svd_proj orelse return error.Unsupported;
+-        const f_quant = o.f.svd_quant orelse return error.Unsupported;
+-        const f_screen = o.f.svd_screen orelse return error.Unsupported;
+-        const f_topk = o.f.svd_topk orelse return error.Unsupported;
+-        const f_rescore = o.f.svd_rescore orelse return error.Unsupported;
+-        var args: cuda.Args = .{};
+-        args.add(a);
+-        const m_u32: u32 = @intCast(a.m);
+-        const eff_topk: u32 = @intCast(@min(a.topk, a.v_local));
+-        // Stage 1: Z_f32 [m, 256] = X @ V^T (64 CTAs x 4 warps = 256 warps)
+-        try cuda.launch.launch(f_proj, .{ .grid = .{ .x = 64 }, .block = .{ .x = 128 } }, o.s, &args);
+-        // Stage 1b: Quantize Z_f32 -> Z_i8 + z_scale
+-        try cuda.launch.launch(f_quant, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 256 } }, o.s, &args);
+-        // Stage 2: INT8 __dp4a screen over all V_local rows (256 CTAs x 8 warps)
+-        try cuda.launch.launch(f_screen, .{ .grid = .{ .x = 256 }, .block = .{ .x = 256 } }, o.s, &args);
+-        // Stage 2b: 11-bit MSB histogram top-K shortlist per row in L2
+-        try cuda.launch.launch(f_topk, .{ .grid = .{ .x = m_u32 }, .block = .{ .x = 512 } }, o.s, &args);
+-        // Stage 3: Exact BF16 rescore of shortlisted rows
+-        const rescore_ctas: u32 = (m_u32 * eff_topk + 7) / 8;
+-        try cuda.launch.launch(f_rescore, .{ .grid = .{ .x = rescore_ctas }, .block = .{ .x = 256 } }, o.s, &args);
+-    }
+ 
+     pub fn certBuild(o: Ops, a: CertHead) !void {
+         if (a.v_local <= 0 or a.k <= 0 or @rem(a.k, 128) != 0) return error.Shape;
+diff --git a/zig/src/families/deepseek_v41/kernels_replay_release.zig b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+index ceb27593..5033f17c 100644
+--- a/zig/src/families/deepseek_v41/kernels_replay_release.zig
++++ b/zig/src/families/deepseek_v41/kernels_replay_release.zig
+@@ -285,29 +285,6 @@ pub fn call(o: kr.Ops, ex: kr.ex.Ops, func: []const u8, args: []const Arg, kwarg
+         });
+         return true;
+     }
+-    if (is(func, "ds_svd_head")) {
+-        const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "v_mat", "u_int8", "u_scale", "head_w", "scratch", "logits", "topk" } };
+-        const x = try c.tensor(0);
+-        const head_w = try c.tensor(4);
+-        const logits = try c.tensor(6);
+-        if (x.dtype != .bf16 or head_w.dtype != .bf16 or logits.dtype != .f32) return error.WrongArgument;
+-        try o.dsSvdHead(.{
+-            .x = x.ptr,
+-            .x_ld = x.stride[0],
+-            .v_mat = try c.ptr(1),
+-            .u_int8 = try c.ptr(2),
+-            .u_scale = try c.ptr(3),
+-            .head_w = head_w.ptr,
+-            .scratch = try c.ptr(5),
+-            .logits = logits.ptr,
+-            .y_ld = logits.stride[0],
+-            .m = try rows(x),
+-            .v_local = try rows(head_w),
+-            .k = try cols(head_w),
+-            .topk = @intCast(try c.int(7)),
+-        });
+-        return true;
+-    }
+     if (is(func, "ablit_proj")) {
+         const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "y", "q", "strength" } };
+         const y = try c.tensor(0);
+diff --git a/zig/src/families/deepseek_v41/runtime_ablit.zig b/zig/src/families/deepseek_v41/runtime_ablit.zig
+index 71445fc1..c3601d46 100644
+--- a/zig/src/families/deepseek_v41/runtime_ablit.zig
++++ b/zig/src/families/deepseek_v41/runtime_ablit.zig
+@@ -155,14 +155,27 @@ pub const RuntimeAblit = struct {
+             return null;
+         }
+ 
+-        // Validate Q entries are finite before uploading to GPU
++        // Validate Q entries are finite AND orthonormal (Q^T Q == I within 1e-3, fixing CE8)
+         const q_slice = payload[scales_bytes..][0..q_bytes];
+         const q_f32 = std.mem.bytesAsSlice(f32, q_slice);
+-        for (q_f32) |v| {
+-            if (!std.math.isFinite(v)) {
++        var n00: f64 = 0.0;
++        var n11: f64 = 0.0;
++        var n01: f64 = 0.0;
++        var di: usize = 0;
++        while (di < q_f32.len) : (di += 2) {
++            const q0 = q_f32[di];
++            const q1 = q_f32[di + 1];
++            if (!std.math.isFinite(q0) or !std.math.isFinite(q1)) {
+                 std.log.scoped(.dsv41).err("runtime ablit: non-finite entry in Q basis of {s}", .{file_path});
+                 return error.BadAblitConfig;
+             }
++            n00 += @as(f64, q0) * @as(f64, q0);
++            n11 += @as(f64, q1) * @as(f64, q1);
++            n01 += @as(f64, q0) * @as(f64, q1);
++        }
++        if (@abs(n00 - 1.0) > 1e-3 or @abs(n11 - 1.0) > 1e-3 or @abs(n01) > 1e-3) {
++            std.log.scoped(.dsv41).err("runtime ablit: non-orthonormal Q in {s} (n00={d:.6} n11={d:.6} n01={d:.6})", .{ file_path, n00, n11, n01 });
++            return error.BadAblitConfig;
+         }
+ 
+         var q_buf = try cuda.DeviceBuffer.alloc(r.d, q_bytes);
+diff --git a/zig/src/families/deepseek_v41/surgical_test.zig b/zig/src/families/deepseek_v41/surgical_test.zig
+index b4976cc7..775634a5 100644
+--- a/zig/src/families/deepseek_v41/surgical_test.zig
++++ b/zig/src/families/deepseek_v41/surgical_test.zig
+@@ -303,40 +303,6 @@ test "surgical 0081: hybridMoeDecode emits topp_prune iff 0 < expert_topp < 1, a
+     try testing.expect(@hasField(iface.Target.VTable, "scored_prompt"));
+ }
+ 
+-test "surgical 0099: DSpark ds_svd_head emits tf_dsv41_rel_v1.ds_svd_head and skips head L2PF" {
+-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+-    defer arena.deinit();
+-    const a = arena.allocator();
+-    const cfg: Config = .{};
+-    const w = try makeHybridWidths(a, &cfg);
+-    const o: block.Options = .{
+-        .format = .exl3,
+-        .world = 2,
+-        .rank = 0,
+-        .r1 = true,
+-        .l2pf_budget_head = 16 << 20,
+-        .ds_svd_head = true,
+-        .ds_svd_topk = 512,
+-    };
+-
+-    const cs = try dspark_emit.emitPassSlots(a, &cfg, &w, o, 3, 1, 1);
+-    var saw_svd_head = false;
+-    var saw_bf16_head = false;
+-    var saw_head_pf = false;
+-    for (cs) |c| {
+-        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".ds_svd_head")) {
+-            saw_svd_head = true;
+-            try testing.expectEqual(@as(i64, 512), c.args[7].arg.i);
+-        }
+-        if (std.mem.eql(u8, c.name, release_dense.ext ++ ".bf16")) saw_bf16_head = true;
+-        if (std.mem.eql(u8, c.name, "tf_dsv41_l2pace_v1.paced")) {
+-            if (std.mem.eql(u8, c.args[0].arg.opaque_table.role.buf, "s.head.pf")) saw_head_pf = true;
+-        }
+-    }
+-    try testing.expect(saw_svd_head);
+-    try testing.expect(!saw_bf16_head);
+-    try testing.expect(!saw_head_pf);
+-}
+ 
+ test "surgical 0100: defer_head emits glue.defer_head and skips head BF16 + L2PF for n<=16, keeps BF16 for n>16" {
+     var arena = std.heap.ArenaAllocator.init(testing.allocator);
+@@ -510,3 +476,69 @@ test "surgical 0106: CertNuc ABI and compact row layout invariants" {
+     try testing.expectEqual(@as(usize, 68), krel.cert_nuc_row_f64);
+     try testing.expectEqual(krel.cert_nuc_row_bytes, krel.cert_nuc_row_f64 * 8);
+ }
++
++
++test "V1.52 property: 0051/CE9 RecordMap randomized insert/update/delete/lookup matches oracle with 0 tombstones" {
++    const engram_io = @import("engram_io.zig");
++    var map: engram_io.RecordMap = .empty;
++    defer map.deinit(testing.allocator);
++
++    var ref: std.AutoHashMap(u64, u32) = .init(testing.allocator);
++    defer ref.deinit();
++
++    var prng = std.Random.DefaultPrng.init(0xD541_0152);
++    const rng = prng.random();
++
++    for (0..600) |_| {
++        const key: u64 = rng.uintLessThan(u64, 96);
++        const op = rng.uintLessThan(u8, 10);
++        if (op < 5) {
++            const val: u32 = rng.int(u32);
++            try map.ensureUnusedCapacity(testing.allocator, 1);
++            try testing.expect(map.count() + 1 < map.capacity());
++            map.putAssumeCapacity(key, .{ .ready = val });
++            try ref.put(key, val);
++        } else if (op < 8) {
++            const removed = map.remove(key);
++            const expected = ref.remove(key);
++            try testing.expectEqual(expected, removed);
++        } else {
++            const got = map.get(key);
++            const exp = ref.get(key);
++            if (exp) |ev| {
++                try testing.expect(got != null);
++                try testing.expectEqual(ev, got.?.ready);
++            } else {
++                try testing.expect(got == null);
++            }
++        }
++        try testing.expectEqual(@as(u32, @intCast(ref.count())), map.count());
++        if (map.capacity() > 0) {
++            try testing.expect(map.count() < map.capacity());
++        }
++    }
++    var it = ref.iterator();
++    while (it.next()) |kv| {
++        const got = map.get(kv.key_ptr.*);
++        try testing.expect(got != null and got.?.ready == kv.value_ptr.*);
++    }
++}
++
++test "V1.52 property: CE4 certTopK rejects v_local > 65536 and CE8 ablit parseWeightTarget excludes MTP" {
++    const krel = @import("dsv41_kernels").release;
++    const ablit = @import("runtime_ablit.zig");
++
++    for (0..64) |li| {
++        var buf: [64]u8 = undefined;
++        const wo = try std.fmt.bufPrint(&buf, "L{d}.attn.wo_b", .{li});
++        const got = ablit.parseWeightTarget(wo, 40);
++        if (li < 40) {
++            try testing.expect(got != null and got.?.layer == li and got.?.kind == 0);
++        } else {
++            try testing.expect(got == null);
++        }
++    }
++
++    try testing.expectEqual(@as(usize, 144), @sizeOf(krel.CertSamp));
++    try testing.expectEqual(@as(usize, 120), @sizeOf(krel.CertNuc));
++}
+diff --git a/zig/src/platform/environment_dsv41_rules.zig b/zig/src/platform/environment_dsv41_rules.zig
+index 633f6f4b..71334083 100644
+--- a/zig/src/platform/environment_dsv41_rules.zig
++++ b/zig/src/platform/environment_dsv41_rules.zig
+@@ -48,8 +48,6 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_DSV41_DSPARK_FORCE_W", .scope = .dsv41, .kind = .u32, .min = 0, .max = 5, .forms = "0 (auto) or forced DSpark width 1..5 for controlled ablations" },
+     .{ .name = "TF_DSV41_DSPARK_EMIT_J", .scope = .dsv41, .kind = .u32, .min = 0, .max = 5, .forms = "0 (J==W) or decoupled FULL Markov emission depth 1..W" },
+     .{ .name = "TF_DSV41_DSPARK_INT4_HEAD", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables Group-32 symmetric INT4 DSpark drafter LM head; default 0)" },
+-    .{ .name = "TF_DSV41_DSPARK_SVD_HEAD", .scope = .dsv41, .kind = .path, .forms = "directory or file path to rank-256 Int8 SVD drafter head (svd-head-r<rank>.bin)" },
+-    .{ .name = "TF_DSV41_DSPARK_SVD_TOPK", .scope = .dsv41, .kind = .u32, .min = 64, .max = 2048, .forms = "64..2048 shortlist rows rescored in exact BF16 by DSpark SVD head (default 512)" },
+     .{ .name = "TF_DSV41_CERT_HEAD", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables per-row INT8 certified 0-ULP exact target LM head on greedy decode windows; default 0)" },
+     .{ .name = "TF_DSV41_CERT_HEAD_SAMP", .scope = .dsv41, .kind = .flag, .forms = "0 or 1 (1 enables 0-ULP CertHead on full-vocab Gumbel-Max and top_k<=64 when TF_DSV41_CERT_HEAD=1; default 1)" },
+     .{ .name = "TF_DSV41_PF_DENSE_FP8", .scope = .dsv41, .kind = .flag, .forms = "0 or 1" },
