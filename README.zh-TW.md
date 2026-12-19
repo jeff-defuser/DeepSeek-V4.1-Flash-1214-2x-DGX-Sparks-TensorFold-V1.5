@@ -74,7 +74,6 @@ pytest tests -v
 
 - **[TensorFold (`ashhart/TensorFold`)](https://github.com/ashhart/TensorFold)**（`Apache-2.0`）—— 提供零 Python 的 Zig + 原生 CUDA 極速推理底盤。
 - **[MiaAI-Lab (`MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks`)](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)**（`Apache-2.0`）—— 提供 `v1.4.2`（`0001..0093`）2× DGX Spark 併發平滑（`PREFILL_PIECES`、`SSE_PACE`）、`SESSION_MARKS`、多流 CUDA 競態修復與獨立視覺側車方案。
-- **[vLLM (`vllm-project/vllm`)](https://github.com/vllm-project/vllm)**（`Apache-2.0`）—— 支撐了分支一（`vLLM V1`）基線與單機 `Qwen4-35B` 引擎，其 CUPTI 實測剖析直接確立了 `TensorFold` 架構方向。
 - **[DeepSeek-AI (`DeepSeek-V4.1-Flash-1214`)](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)**（`MIT`），以及社群貢獻者 **Avifenesh**（`EXL3 2.8bpw` / `drinkme`）、**sudoingx**（`dgx-spark-deepseek-v41`）、**nickharris808**（`certhead`）、**knapcio**（`ds41-fast`）、**Piecrust**（`abliteration`）、**ExLlamaV3**（`MUL1`）與 **xgrammar**。
 
 ## 授權條款
