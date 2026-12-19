@@ -1,4 +1,4 @@
-# `DeepSeek-V4.1-DGX-Spark-TensorFold-V1.5`
+# 两台 NVIDIA DGX Spark 本地运行 DeepSeek-V4.1-Flash-1214（763B）— 定制 TensorFold 引擎（`V1.5`）
 
 <p align="center">
   <a href="README.md">English</a> | <strong>简体中文</strong> | <a href="README.zh-TW.md">繁體中文</a>
@@ -67,6 +67,15 @@ ABLIT_SCALE=0 bash scripts/launch_tf_tp2.sh restart
 # 运行许可证防火墙 + Z3 形式化证明 + 单元测试（< 1s）
 pytest tests -v
 ```
+
+## 致谢（Credits）
+
+本项目建立在以下优秀开源项目的基础之上（全部严格采用 Apache-2.0 / MIT / BSD 宽松协议，完整版本与提交哈希见 [`NOTICE`](NOTICE)）：
+
+- **[TensorFold (`ashhart/TensorFold`)](https://github.com/ashhart/TensorFold)**（`Apache-2.0`）—— 提供零 Python 的 Zig + 原生 CUDA 极速推理底座。
+- **[MiaAI-Lab (`MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks`)](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)**（`Apache-2.0`）—— 提供 `v1.4.2`（`0001..0093`）2× DGX Spark 并发平滑（`PREFILL_PIECES`、`SSE_PACE`）、`SESSION_MARKS`、多流 CUDA 竞态修复与独立视觉侧车方案。
+- **[vLLM (`vllm-project/vllm`)](https://github.com/vllm-project/vllm)**（`Apache-2.0`）—— 支撑了分支一（`vLLM V1`）基线与单机 `Qwen4-35B` 引擎，其 CUPTI 实测剖析直接确立了 `TensorFold` 架构方向。
+- **[DeepSeek-AI (`DeepSeek-V4.1-Flash-1214`)](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)**（`MIT`），以及社区贡献者 **Avifenesh**（`EXL3 2.8bpw` / `drinkme`）、**sudoingx**（`dgx-spark-deepseek-v41`）、**nickharris808**（`certhead`）、**knapcio**（`ds41-fast`）、**Piecrust**（`abliteration`）、**ExLlamaV3**（`MUL1`）与 **xgrammar**。
 
 ## 许可证
 
