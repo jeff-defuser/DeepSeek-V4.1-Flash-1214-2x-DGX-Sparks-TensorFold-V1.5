@@ -4,10 +4,10 @@ Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 Licensed under the Apache License, Version 2.0 (Clean-Room).
 
 Formally proves (UNSAT on negation via z3-solver):
-  1. 512K Context (`524288`) & KV Pool (`786432`) multiple-of-4096 page-alignment & pool-ratio invariant.
+  1. 320K Context (`327680`) & 1M KV Pool (`1048576`) multiple-of-4096 page-alignment & pool-ratio invariant.
   2. V3-2C `CertHead` exact INT8 LM-head error-bound certification & fail-closed fallback invariant.
   3. V3-4 Stage-C `C1-A` 15,360-expert disjoint partition (`1,520` Hot MXFP4 + `13,840` MUL1, >=1 Hot/layer)
-     and 128 GiB UMA + Cgroup v2 zero-swap memory budget (`98.50 GiB` weights + `1.31 GiB` 512K KV pool).
+     and 128 GiB UMA + Cgroup v2 zero-swap memory budget (`98.50 GiB` weights + `1.75 GiB` 1M KV pool).
   4. V3-4 Plan B runtime rank-2 refusal-subspace abliteration (`0104`) TP=2 AllReduce linearity
      `P(y0 + y1) == P(y0) + P(y1)`, `scale=0` exact identity, and DSpark MTP (`L >= 40`) exclusion.
 
@@ -42,11 +42,11 @@ def _prove(claim: z3.BoolRef, constraints: list[z3.BoolRef] | None = None) -> No
 
 
 # =============================================================================
-# 1. Z3 Proof — 512K Context & 768K KV Pool Multiple-of-4096 Alignment
+# 1. Z3 Proof — 320K Context & 1M KV Pool Multiple-of-4096 Alignment
 # =============================================================================
 
-def test_z3_512k_context_and_pool_alignment() -> None:
-    """Prove CONTEXT=524288 and POOL_TOKENS=786432 satisfy 4096-token KV page alignment and 1.5x ratio."""
+def test_z3_320k_context_and_1m_pool_alignment() -> None:
+    """Prove CONTEXT=327680 and POOL_TOKENS=1048576 satisfy 4096-token KV page alignment and 3.2x ratio."""
     ctx = z3.Int("ctx")
     pool = z3.Int("pool")
     page = z3.Int("page")
@@ -55,12 +55,12 @@ def test_z3_512k_context_and_pool_alignment() -> None:
         z3.And(
             ctx % page == 0,
             pool % page == 0,
-            pool >= ctx,
-            pool * 2 == ctx * 3,
-            ctx == 512 * 1024,
-            pool == 768 * 1024,
+            pool >= 3 * ctx,
+            pool * 5 == ctx * 16,
+            ctx == 320 * 1024,
+            pool == 1024 * 1024,
         ),
-        [ctx == 524288, pool == 786432, page == 4096],
+        [ctx == 327680, pool == 1048576, page == 4096],
     )
 
 
@@ -115,10 +115,10 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
         [hot_total == 1520, mul1_total == 13840, min_hot_per_layer == 1],
     )
 
-    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 512K KV pool (1.31 GiB)
+    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 1M KV pool (1.75 GiB)
     usable_uma_mib = int(121.63 * 1024)       # 124,549 MiB
     stage_c_weights_mib = int(98.50 * 1024)   # 100,864 MiB
-    kv_pool_512k_mib = int(1.31 * 1024)       # 1,341 MiB (786,432 tokens FP8 MLA)
+    kv_pool_1m_mib = int(1.75 * 1024)         # 1,792 MiB (1,048,576 tokens FP8 MLA)
     graphs_and_rt_mib = int(14.50 * 1024)     # 14,848 MiB CUDA graphs + Zig/NCCL runtime upper bound
     ablit_gpu_mib = 1                         # 40 KiB (< 1 MiB) Plan B Q+scales
     vision_idle_mib = 128                     # 0.125 GiB pre-load
@@ -127,7 +127,7 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
 
     mem_lim, swap_lim = z3.Ints("mem_lim swap_lim")
     v_mem_lim, v_swap_lim = z3.Ints("v_mem_lim v_swap_lim")
-    r0_total = stage_c_weights_mib + kv_pool_512k_mib + graphs_and_rt_mib + ablit_gpu_mib
+    r0_total = stage_c_weights_mib + kv_pool_1m_mib + graphs_and_rt_mib + ablit_gpu_mib
     r1_idle_total = r0_total + vision_idle_mib
     r1_peak_total = r0_total + vision_peak_mib
 
@@ -192,15 +192,15 @@ def test_z3_planb_abliteration_tp2_linearity_and_mtp_exclusion() -> None:
 # =============================================================================
 
 def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
-    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K, ABLIT_SCALE=0 (opt-in 1.0), and memory reclaim."""
+    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 320K/1M, ABLIT_SCALE=0 (opt-in 1.0), and memory reclaim."""
     r0 = (TF_UNIT_DIR / "dsv41-tf-rank0.service").read_text(encoding="utf-8")
     r1 = (TF_UNIT_DIR / "dsv41-tf-rank1.service").read_text(encoding="utf-8")
     sh = LAUNCHER.read_text(encoding="utf-8")
 
     for txt in (r0, r1):
         assert "dsv41-tf-stagec-model-stub:/model:ro" in txt
-        assert "TF_DSV41_CONTEXT=524288" in txt
-        assert "TF_DSV41_POOL_TOKENS=786432" in txt
+        assert "TF_DSV41_CONTEXT=327680" in txt
+        assert "TF_DSV41_POOL_TOKENS=1048576" in txt
         assert "TF_DSV41_DSPARK_INT4_HEAD=1" in txt
         assert "TF_DSV41_CERT_HEAD=1" in txt
         assert "TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt" in txt
@@ -215,8 +215,10 @@ def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
         assert "MALLOC_ARENA_MAX=2" in txt
     assert "dsv41-tf-stagec-prepared-r0:/prepared:ro" in r0
     assert "dsv41-tf-stagec-prepared-r1:/prepared:ro" in r1
-    assert "--context 524288" in r0
+    assert "--context 327680" in r0
 
+    assert 'CONTEXT="${CONTEXT:-327680}"' in sh
+    assert 'POOL_TOKENS="${POOL_TOKENS:-1048576}"' in sh
     assert 'ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"' in sh
     assert 'ABLIT_SCALE="${ABLIT_SCALE:-0}"' in sh
     assert 'PREPARED_R0_DIR="${PREPARED_R0_DIR:-/home/jeff/models/dsv41-tf-stagec-prepared-r0}"' in sh

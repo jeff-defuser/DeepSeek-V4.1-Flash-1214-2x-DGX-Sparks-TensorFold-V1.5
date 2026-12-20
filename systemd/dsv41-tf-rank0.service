@@ -60,8 +60,8 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e TF_DSV41_PREPARED_ONLY=1 \
   -e TF_DSV41_PREPARED_WRITE=0 \
   -e TF_DSV41_PREPARED_VERIFY=1 \
-  -e TF_DSV41_CONTEXT=524288 \
-  -e TF_DSV41_POOL_TOKENS=786432 \
+  -e TF_DSV41_CONTEXT=327680 \
+  -e TF_DSV41_POOL_TOKENS=1048576 \
   -e TF_DSV41_SLOTS=4 \
   -e TF_DSV41_DRAFTS=1 \
   -e TF_DSV41_SLOT_DRAFTS=1 \
@@ -206,7 +206,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
   dsv41-tf-surgical:v1.54 \
-  tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 524288 --parallel 4 --max-tokens 32768 --reasoning-effort high --api-key-file /run/secrets/api-key
+  tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 327680 --parallel 4 --max-tokens 32768 --reasoning-effort high --api-key-file /run/secrets/api-key
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf
 TimeoutStartSec=15min
