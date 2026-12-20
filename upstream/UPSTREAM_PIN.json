@@ -1,6 +1,6 @@
 {
   "schema_version": "tensorfold-surgical-upstream-pin-v1",
-  "generated_utc": "2026-12-17T13:26:55Z",
+  "generated_utc": "2026-12-20T10:15:31Z",
   "license": "Apache-2.0",
   "tensorfold": {
     "repo": "https://github.com/ashhart/TensorFold.git",
@@ -11,7 +11,27 @@
     "repo": "https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks.git",
     "ref": "e3eaf5b8cb457a5b75f7026ab5e35ddb33951dc6",
     "license": "Apache-2.0",
-    "version": "v1.4.2"
+    "version": "v1.4.2",
+    "cherry_pick_ref": "f8a363081c04248f061b7432c17afa0036156c00",
+    "cherry_pick_version": "v1.5.2",
+    "cherry_picked_patches": [
+      "0094-dsv41-0094-open-engram-before-check.patch",
+      "0096-dsv41-0096-vision-retry-connect-after-missed-probe.patch",
+      "0100-server-0100-dsml-malformed-param-recovery.patch",
+      "0105-sessions-0105-idle-recency.patch",
+      "0108-server-0108-hide-dsml-opener-at-token-limit.patch",
+      "0109-dsv41-0109-topk-max-ept-45.patch",
+      "0114-server-0114-tool-choice-none-keep-prompt-tools.patch",
+      "0115-dsv41-0115-preimage-swap-snapshot.patch",
+      "0116-server-0116-dsml-nested-markup.patch",
+      "0117-core-0117-deliver-decode-before-finals.patch",
+      "0118-dsv41-0118-vision-image-read-deadline.patch"
+    ],
+    "cherry_pick_notes": {
+      "0114": "Context-adjusted chat.zig (prediction field line) and prompt.zig (omitted excluded memoKey hunk) to apply cleanly on v1.4.2 + surgical base.",
+      "vision_encoder.py": "Ported streaming tensor copy + POSIX_FADV_DONTNEED from commit 3168524dad8a67fbc2915695dc103fb717d8d0de (#284) while retaining V1.53 fail-closed CUDA health checks."
+    },
+    "vision_encoder_cherry_pick": "3168524dad8a67fbc2915695dc103fb717d8d0de"
   },
   "zig": {
     "version": "0.17.0",
@@ -29,7 +49,7 @@
     "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
     "license": "MIT"
   },
-  "upstream_patch_count": 92,
+  "upstream_patch_count": 103,
   "patches_sha256": {
     "0001-float-linear-engram-wkv.patch": "000f367685051661adbb7347fb6ea32e1eb3406c7b875faa403dbecc688ff481",
     "0002-exl3-v2-markov-and-ape.patch": "2e8393c896f75d9c8a9ef2cc508f9ded4aef0d2e61f231d32bc9928f3600f58f",
@@ -122,7 +142,18 @@
     "0090-session-marks.patch": "080d1e20a499301221b1e45cc9a9e3e734fa75f836171438e9011d311ce5a2d4",
     "0091-prefill-pieces-on-marks.patch": "b944da68f36c6994d7c918b57769fb23a71ffc5b64ce1318d6b681aa81e6a8e4",
     "0092-marcas-nos-pedacos.patch": "dc25d74def3a0d2e4474b19873a57458949765dfcc0f773475c7f99f19c5768e",
-    "0093-dsv41-0093-codex-v142-review-fixes.patch": "75705f0f3398869ab34b055edcc70bfa290acd03b188b4c5aeb2baf8cce34a8f"
+    "0093-dsv41-0093-codex-v142-review-fixes.patch": "75705f0f3398869ab34b055edcc70bfa290acd03b188b4c5aeb2baf8cce34a8f",
+    "0094-dsv41-0094-open-engram-before-check.patch": "1118a490853cc00cd8db5c545cdcfb1212fc4a4897c0e661399269dc0e243b36",
+    "0096-dsv41-0096-vision-retry-connect-after-missed-probe.patch": "fdad6f4ce781aeacc4a2adf6c440bed7bbb2bd47f4ef02d39919ccef811a64e7",
+    "0100-server-0100-dsml-malformed-param-recovery.patch": "6f68119ba48ad5440d0cb9276d91a61e31bdfc1525a84b94cd5189b869d0fb8e",
+    "0105-sessions-0105-idle-recency.patch": "489f3650f6f87857653601290f5789beecf413c3c028564d57b497efcd53e8b5",
+    "0108-server-0108-hide-dsml-opener-at-token-limit.patch": "c85bf74880e86fee3121a11044994c9753806c5b2fb55ed20d675c4636241b66",
+    "0109-dsv41-0109-topk-max-ept-45.patch": "bf596bc499d4c2c87a02ca3341f87ad9898f47f092c3d80a54658f09fc1e4590",
+    "0114-server-0114-tool-choice-none-keep-prompt-tools.patch": "9ef0835f15f1e57477e1c7e71ad4f712be1027cffc5ed2518b2d664b7e6518ec",
+    "0115-dsv41-0115-preimage-swap-snapshot.patch": "223e62332c280e68267ef2dba4f68741347d3fcd58baf22efb4aa1b9ccabca1c",
+    "0116-server-0116-dsml-nested-markup.patch": "561f8ba5003df3a0ebd770f5008900fb650767b09a6b9e7832fb0fbcd998009a",
+    "0117-core-0117-deliver-decode-before-finals.patch": "286162a5e663134aba102704a16599c74200f50d4182492187dfc803eba55d64",
+    "0118-dsv41-0118-vision-image-read-deadline.patch": "26a970faa2d7829e2ce12e708a983c40be99e7a832ce2cb30ef96490c669f71d"
   },
   "helpers_sha256": {
     "scripts/generate_assets.sh": "fbad2506fe3c30a2d5523af902541c38be4b0b98d36441383aeba49365bce12e",
@@ -132,6 +163,6 @@
     "tools/vision/inference/image_processor.py": "8a306545092805afc47f41673c57e06b76cdc97fc234e75ad9a8ebbcdd34c991",
     "tools/vision/inference/vision.py": "5d49edc196a4ef22384abe76d35a40098cbe1e74b586c8f66a2edff4f076b26c",
     "tools/vision/video_frames.py": "2e0613dd11fc5c5b3ac084196683fe3edf9c77856a05c0f8c0903ec87ddeb4b4",
-    "tools/vision/vision_encoder.py": "865eeba14b4dd788f45dc1d5fe6da646f108a4d99440193927f3aaf8e1d516fc"
+    "tools/vision/vision_encoder.py": "c41e860a61963dcd04a4b1e0540f1b94f19c515f94aba67f103b666a0a4941f2"
   }
 }

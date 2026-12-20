@@ -192,7 +192,7 @@ def test_z3_planb_abliteration_tp2_linearity_and_mtp_exclusion() -> None:
 # =============================================================================
 
 def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
-    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K, and Plan B ON."""
+    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K, ABLIT_SCALE=0 (opt-in 1.0), and memory reclaim."""
     r0 = (TF_UNIT_DIR / "dsv41-tf-rank0.service").read_text(encoding="utf-8")
     r1 = (TF_UNIT_DIR / "dsv41-tf-rank1.service").read_text(encoding="utf-8")
     sh = LAUNCHER.read_text(encoding="utf-8")
@@ -205,13 +205,20 @@ def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
         assert "TF_DSV41_CERT_HEAD=1" in txt
         assert "TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt" in txt
         assert "TF_DSV41_ABLIT_PATH=/assets/ablit_piecrust_1214.bin" in txt
-        assert "TF_DSV41_ABLIT_SCALE=1.0" in txt
+        assert "TF_DSV41_ABLIT_SCALE=0" in txt
+        assert "TF_DSV41_ARENA=pack" in txt
+        assert "TF_DSV41_EX_STACKS=1" in txt
+        assert "TF_DSV41_STREAM_LAZY=1" in txt
+        assert "NCCL_MAX_NCHANNELS=4" in txt
+        assert "NCCL_BUFFSIZE=2097152" in txt
+        assert "NCCL_PROTO=Simple" in txt
+        assert "MALLOC_ARENA_MAX=2" in txt
     assert "dsv41-tf-stagec-prepared-r0:/prepared:ro" in r0
     assert "dsv41-tf-stagec-prepared-r1:/prepared:ro" in r1
     assert "--context 524288" in r0
 
     assert 'ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"' in sh
-    assert 'ABLIT_SCALE="${ABLIT_SCALE:-1.0}"' in sh
+    assert 'ABLIT_SCALE="${ABLIT_SCALE:-0}"' in sh
     assert 'PREPARED_R0_DIR="${PREPARED_R0_DIR:-/home/jeff/models/dsv41-tf-stagec-prepared-r0}"' in sh
     assert 'PREPARED_R1_DIR="${PREPARED_R1_DIR:-/home/jeff/models/dsv41-tf-stagec-prepared-r1}"' in sh
     assert 'CERT_HEAD="${CERT_HEAD:-1}"' in sh

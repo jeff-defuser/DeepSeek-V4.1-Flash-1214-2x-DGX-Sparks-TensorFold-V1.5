@@ -1,4 +1,4 @@
-# 两台 NVIDIA DGX Spark 本地运行 DeepSeek-V4.1-Flash-1214（763B）— 定制 TensorFold 引擎（`V1.53`）
+# 两台 NVIDIA DGX Spark 本地运行 DeepSeek-V4.1-Flash-1214（763B）— 定制 TensorFold 引擎（`V1.54`）
 
 <p align="center">
   <a href="README.md">English</a> | <strong>简体中文</strong> | <a href="README.zh-TW.md">繁體中文</a>
@@ -6,12 +6,12 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.53%20(Graph%20Resilient%20%26%20Live%20Hardened)-goldenrod.svg" alt="Version: TensorFold V1.53">
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.54%20(Memory%20Reclaim%20%26%20v1.5.2%20Cherry--Picks)-goldenrod.svg" alt="Version: TensorFold V1.54">
   <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
   <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
 </p>
 
-**面向两台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 统一内存、双轨 `200GbE` ConnectX-7 RoCEv2）的 Apache-2.0 洁净定制 `TensorFold` 推理引擎（`V1.53`，镜像 `dsv41-tf-surgical:v1.53`），用于本地部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 参数，原生 `475.25 GiB`）。**
+**面向两台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 统一内存、双轨 `200GbE` ConnectX-7 RoCEv2）的 Apache-2.0 洁净定制 `TensorFold` 推理引擎（`V1.54`，镜像 `dsv41-tf-surgical:v1.54`），用于本地部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 参数，原生 `475.25 GiB`）。**
 
 - **完整自学工程教程（原理、路线图、取舍与实测指标）：**
   - [English (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
@@ -24,7 +24,7 @@
 ## 三层洁净架构总览
 
 1. **原生极速底盘（[`ashhart/TensorFold`](https://github.com/ashhart/TensorFold)）**：Zig `0.17.0` + 原生 `sm_121a` CUDA，零 Python 运行时、`O_DIRECT` 加载、`io_uring` NVMe Engram、FP8 MLA KV 池、`ROUND_GRAPH=1` 整轮入图、`xgrammar`。
-2. **双机并发稳定化（[`MiaAI-Lab v1.4.2`](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)）**：合入 `92` 个上游 Apache-2.0 补丁（`0001..0093`），开启 `PREFILL_PIECES=1` 分片预填充、`SSE_PACE=1`、`SESSION_MARKS=1`、多流 CUDA 竞态修复与独立视觉侧车。
+2. **双机稳定化、内存回收与上游精选补丁（[`MiaAI-Lab`](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks)）**：合入 `92` 个 `v1.4.2` 补丁（`0001..0093`）+ **`11` 个 `v1.5.2` 精选补丁**（`0094, 0096, 0100, 0105, 0108, 0109, 0114, 0115, 0116, 0117, 0118`，排除 `0110`–`0113`；共 **`103` 个上游补丁**）、`#284` 流式视觉加载器与零重编译内存回收（`ARENA=pack`、`EX_STACKS=1`、`STREAM_LAZY=1`、NCCL 裁剪、glibc 内存调优）。
 3. **自研 `15` 个定制补丁（`patches-surgical/0094..0108`，保留 `0099` 作为基线以支持 `upstream/Dockerfile` 全量从零构建）**：
    - `0094`–`0097`：混合精度核心（100% 无损 `MXFP8/BF16` 主干 + `1,520` 无损 `MXFP4` 热点专家 + `13,840` Hessian `w2+1b` `MUL1` 专家 + 3 层无损 `DSpark` 全入 CUDA Graph，`51/51` 内核 `0 B` 寄存器溢出）。
    - `0098`：`TP=2` 原生 `logprobs` 接口 + 零溢出 `EXPERT_TOPP` 内核（默认关闭 `1.0`）。
@@ -32,7 +32,8 @@
    - `0104`：**Plan B** 运行时 Rank-2 去拒绝投影（零磁盘权重改动、`40 KiB` 显存，`M=1` 降至 `0.158 ms/步`，启动校验 `Q^T Q == I` 正交性，设 `ABLIT_SCALE=0` 随时恢复原生）。
    - `0105`–`0106`：**0-ULP 精确认证输出头扩展至 `T > 0` 全采样模式** —— Keyed Gumbel-Max 与 `Top-K <= 64`（`0105`）+ 区间 Softmax / Gumbel-First Nucleus `top_p` 与 `min_p`（`0106`），新增显存 `+0.00 MiB/rank`，`0 B` 寄存器溢出，`11/11` 在线 `TP=2` `c=1` 单流用例 SHA-256 一致，`T > 0` 净提速 `+2.0%`–`+2.5%`。
    - `0107`：**Z3 形式化加固（`CE1..CE9`）、内核优化与代码精简（上游裁剪 `68.1%`）** —— 修复 Z3 发现的全部 9 个 V1.51 边界缺陷；`ablit_proj` 提速 **`1.26×–1.61×`**、`CertNucleus` 降耗 **`33–130 µs`**（`M=16` 节省 `33.9%`）、离线 GPU 探针提速 **`1.50×`**；上游代码裁剪 **`68.1%`**（删减 `188` 万行）。详见 [`reports/V1_52_hardening_pruning_and_speed_report.md`](reports/V1_52_hardening_pruning_and_speed_report.md)。
-   - `0108` *（`V1.53` 新增）*：**CUDA Graph 缓存弹性、鉴权加固与视觉预加载修复** —— 单键捕获失败隔离（`failed_keys` 替代全局关闭 Graph 缓存）、冷捕获前辅助流排空（`prepareCapture`）、`/health` 与 `/metrics` 暴露 Graph 缓存计数、2 的幂次捕获日志；`upstream/Dockerfile` 全量洁净构建（`0001..0108`），强制开启 `:18402` `--api-key-file` 鉴权、`TF_DSV41_PREPARED_VERIFY=1` 与 rank 1 `Restart=always`；`VISION_PRELOAD=1`（`idle_unload=30s`）并修复视觉侧车失败关闭健康探测与 HTTP `503 vision_unavailable`。线上连续运行 `13.5 h` 验证（`279,896` 次图回放、`0` 捕获失败、`0` 重启），实测视觉重载可用（热编码 `82 ms`）、空闲 `c=1` 固定 seed `3/3` SHA-256 一致。详见 [`reports/V1_53_graph_resilience_and_live_assessment_report.md`](reports/V1_53_graph_resilience_and_live_assessment_report.md)。
+   - `0108`（`V1.53`）：**CUDA Graph 缓存弹性、鉴权加固与视觉预加载修复** —— 详见 [`reports/V1_53_graph_resilience_and_live_assessment_report.md`](reports/V1_53_graph_resilience_and_live_assessment_report.md)。
+   - `V1.54` *（新增）*：**内存回收、`#284` 流式视觉加载器、`ABLIT_SCALE=0` 默认值与 11 个上游精选补丁** —— `asus` `MemAvailable` **`4.49 → 10.01 GiB`**（`+5.52 GiB`）/ `msi` **`3.09 → 9.75 GiB`**（`+6.66 GiB`）；与 `V1.53` `c=1` 输出严格一致（固定 seed 3/3 + greedy）；`0114` `tool_choice="none"` 缓存复用（`1600/1615`）、`0116` 嵌套 DSML（`85.7 tok/s`）、`0115` 换图前文本缓存（`1104/2069`）、`0118` 多图批处理、`0109` `136,848`-token 大海捞针通过；**`M6-4`（`max_tokens=8192`）：`19/20 (95.0%)`，`0/20` 截断**。详见 [`reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md`](reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md)。
 
 ## 核心实测指标对比（`V1.53` vs. `V1.5` vs. `V1` vs. `vLLM V1`）
 
@@ -59,19 +60,20 @@
 - **`TensorFold V1.5`**（`V3-0–V3-5`，`:golden`）→ 并发平滑（`0.513s`）、双头提速（省 `4.9 ms/轮`）、`Stage-C C1-A` 登顶精度（`0.015441`）、Plan B 运行时去拒绝
 - **`TensorFold V1.51`**（`V3-6`，`:v3-6-cert-t`）→ 将 0-ULP `CERT_HEAD` 完整扩展至全部 `T > 0` 采样模式（`0105` + `0106`，`+0.00 MiB/rank`，`11/11` 在线 `TP=2` `c=1` SHA-256 一致，净提速 `+2.0%`–`+2.5%`）；完成树状注意力探针并按 `+8%` Kill-Gate 止损
 - **`TensorFold V1.52`**（`:v1.52-lean`）→ Z3 形式化证明（`I1..I10`）与全部 9 个 V1.51 反例修复（`0107`），`52/52` pytest + `75/75` Zig 测试，**上游引擎裁剪 `68.1%`**（删减 `188` 万行），`ablit_proj` 提速 `1.26×–1.61×`、`CertNucleus` 省 `33–130 µs`
-- **`TensorFold V1.53`**（`:v1.53`，**当前版本**）→ `upstream/Dockerfile` 全量洁净构建（`0001..0108`），`0108` 单键 CUDA Graph 失败隔离 + 冷捕获前辅助流排空 + `/health`/`/metrics` 缓存指标（线上 `13.5 h` `279,896` 次回放、`0` 失败），强制 API Key 鉴权、`TF_DSV41_PREPARED_VERIFY=1`、rank 1 `Restart=always`，以及线上实测通过的 `VISION_PRELOAD=1` + 失败关闭健康检查与 `503` 视觉侧车加固
+- **`TensorFold V1.53`**（`:v1.53`）→ `upstream/Dockerfile` 全量洁净构建（`0001..0108`），`0108` 单键 CUDA Graph 失败隔离 + 冷捕获前辅助流排空 + `/health`/`/metrics` 缓存指标，强制 API Key 鉴权、`TF_DSV41_PREPARED_VERIFY=1`、rank 1 `Restart=always`，以及 `VISION_PRELOAD=1` 视觉侧车加固
+- **`TensorFold V1.54`**（`:v1.54`，**当前版本**）→ 零重编译内存回收（启动后 `MemAvailable` 达 `10.01 / 9.75 GiB`）、`#284` 流式视觉加载器、`ABLIT_SCALE=0` 默认值、`11` 个 MiaAI `v1.5.2` 精选补丁（`103` 上游 + `15` 自研），以及 **`M6-4` `19/20 (95.0%)`**（`max_tokens=8192`，`0/20` 截断）
 
 ## 常用运维命令
 
 ```bash
 # 一键切换三路集群模式
-bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.53 (:18402 + Vision :18950, Plan B + 加固版 CertHead 开启)
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.54 (:18402 + Vision :18950, 默认原生 ABLIT_SCALE=0 + CertHead + 内存回收)
 bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
 bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi 空闲)
 bash scripts/switch_cluster_mode.sh status     # 查看双机服务、内存、Swap 与 GPU 状态
 
-# 临时关闭 Plan B，恢复原生 0-ULP 行为（不改磁盘权重）：
-ABLIT_SCALE=0 bash scripts/launch_tf_tp2.sh restart
+# 按需启用 Plan B 运行时去拒绝（不改磁盘权重）：
+ABLIT_SCALE=1.0 bash scripts/launch_tf_tp2.sh restart
 
 # 运行许可证防火墙 + Z3 形式化证明 + 单元测试（< 1s）
 pytest tests -v

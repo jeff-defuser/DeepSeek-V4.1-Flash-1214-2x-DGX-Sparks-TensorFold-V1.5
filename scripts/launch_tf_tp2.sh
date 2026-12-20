@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v1.53}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.54}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -54,9 +54,15 @@ DSPARK_INT4_HEAD="${DSPARK_INT4_HEAD:-1}"
 CERT_HEAD="${CERT_HEAD:-1}"
 CERT_HEAD_SAMP="${CERT_HEAD_SAMP:-1}"
 CONF_FEAT="${CONF_FEAT:-/assets/conf_feat_v33.txt}"
-# V3-4 Plan B runtime rank-2 refusal-subspace abliteration (default ON; set ABLIT_SCALE=0 for stock 0-ULP path)
+# V3-4 Plan B runtime rank-2 refusal-subspace abliteration (default OFF=0 for stock 0-ULP fidelity; set ABLIT_SCALE=1.0 opt-in)
 ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"
-ABLIT_SCALE="${ABLIT_SCALE:-1.0}"
+ABLIT_SCALE="${ABLIT_SCALE:-0}"
+# V1.54 Phase 1 zero-rebuild memory reclaim defaults (opt-out with 0 / empty)
+ENGINE_NCCL_TRIM="${ENGINE_NCCL_TRIM:-1}"
+ENGINE_MALLOC_TUNING="${ENGINE_MALLOC_TUNING:-1}"
+ARENA="${ARENA:-pack}"
+EX_STACKS="${EX_STACKS:-1}"
+STREAM_LAZY="${STREAM_LAZY:-1}"
 
 CPUSET="${CPUSET:-5-9,15-19}"
 ROCE_HCAS="${ROCE_HCAS:-rocep1s0f1,roceP2p1s0f1}"
@@ -280,6 +286,29 @@ build_engine_env() {
   fi
   if [[ -n "$ABLIT_SCALE" ]]; then
     _arr+=("TF_DSV41_ABLIT_SCALE=${ABLIT_SCALE}")
+  fi
+  if [[ "$ENGINE_NCCL_TRIM" == "1" ]]; then
+    _arr+=(
+      "NCCL_MAX_NCHANNELS=4"
+      "NCCL_BUFFSIZE=2097152"
+      "NCCL_PROTO=Simple"
+    )
+  fi
+  if [[ "$ENGINE_MALLOC_TUNING" == "1" ]]; then
+    _arr+=(
+      "MALLOC_ARENA_MAX=2"
+      "MALLOC_MMAP_THRESHOLD_=131072"
+      "MALLOC_TRIM_THRESHOLD_=131072"
+    )
+  fi
+  if [[ -n "$ARENA" ]]; then
+    _arr+=("TF_DSV41_ARENA=${ARENA}")
+  fi
+  if [[ -n "$EX_STACKS" ]]; then
+    _arr+=("TF_DSV41_EX_STACKS=${EX_STACKS}")
+  fi
+  if [[ -n "$STREAM_LAZY" ]]; then
+    _arr+=("TF_DSV41_STREAM_LAZY=${STREAM_LAZY}")
   fi
   if [[ "$VISION" == "1" ]]; then
     _arr+=(

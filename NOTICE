@@ -17,11 +17,13 @@ Third-Party Attributions & Reference Specifications:
    TensorFold's NOTICE reads: "TensorFold / Copyright 2026 TensorFold contributors /
    https://github.com/ashhart/TensorFold".
 
-2. MiaAI-Lab DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks (patches-upstream/0001..0093, v1.4.2, build/runtime helpers)
+2. MiaAI-Lab DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks (patches-upstream: v1.4.2 0001..0093 + 11 cherry-picks from v1.5.2, build/runtime helpers)
    https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks
-   Pinned commit: e3eaf5b8cb457a5b75f7026ab5e35ddb33951dc6 (updated from 67f7fe4b014efc6c3b8cde50aacdd0ced9df83c7)
+   Pinned base commit: e3eaf5b8cb457a5b75f7026ab5e35ddb33951dc6 (v1.4.2, 92 patches)
+   Cherry-pick ref: f8a363081c04248f061b7432c17afa0036156c00 (v1.5.2; 11 patches: 0094, 0096, 0100, 0105, 0108, 0109, 0114, 0115, 0116, 0117, 0118)
+   Vision streaming loader cherry-pick: 3168524dad8a67fbc2915695dc103fb717d8d0de (#284)
    Copyright 2026 MiaAI-Lab and contributors — Apache License, Version 2.0.
-   upstream/Dockerfile, upstream/patches-upstream/0001..0093 (92 patches), upstream/scripts/, and
+   upstream/Dockerfile, upstream/patches-upstream/ (103 patches), upstream/scripts/, and
    upstream/tools/vision/ are pinned/adapted from this repository.
 
 3. MiaAI-Lab DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks (vision/video sidecar bridge)

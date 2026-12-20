@@ -144,7 +144,7 @@ RUN set -e; \
     git -C /deps/xgrammar tag "${XGRAMMAR_TAG}" && \
     test "$(git -C /deps/xgrammar describe --tags --exact-match)" = "${XGRAMMAR_TAG}"
 
-# Apply pinned MiaAI upstream patches 0001..0093 (92 patches, v1.4.2 @ e3eaf5b8, Apache-2.0)
+# Apply pinned MiaAI upstream patches (103 patches: v1.4.2 0001..0093 @ e3eaf5b8 + 11 cherry-picks from v1.5.2 @ f8a36308, Apache-2.0)
 COPY upstream/patches-upstream /opt/tf-patches-upstream
 RUN cd /tensorfold && \
     count=0; \
@@ -154,7 +154,7 @@ RUN cd /tensorfold && \
       git apply --check "$p" && git apply "$p" || exit 1; \
       count=$((count + 1)); \
     done; \
-    echo "Applied ${count} upstream patches" && test "${count}" -eq 92
+    echo "Applied ${count} upstream patches" && test "${count}" -eq 103
 
 # Apply TensorFold-Surgical patches 0094..0108 (15 patches, Apache-2.0)
 COPY patches-surgical /opt/tf-patches-surgical
@@ -201,7 +201,7 @@ RUN cd /tensorfold && \
 COPY upstream/tools/vision /opt/tensorfold/share/vision
 COPY NOTICE /opt/tensorfold/share/doc/tensorfold/NOTICE.tensorfold-surgical
 
-ARG IMAGE_HASH=v1.53
+ARG IMAGE_HASH=v1.54
 LABEL tf.hash=${IMAGE_HASH} tf.engine=zig-dsv41-surgical tf.repo=${TF_REPO} tf.ref=${TF_REF}
 ENV PATH=/opt/tensorfold/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:${LD_LIBRARY_PATH}
