@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v1.52-lean}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.53}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -66,7 +66,9 @@ ROCE_GID_INDEX="${ROCE_GID_INDEX:-3}"
 VISION="${VISION:-1}"
 VISION_PORT="${VISION_PORT:-18950}"
 VISION_ADDR="${VISION_ADDR:-${MSI_CX7}:${VISION_PORT}}"
-VISION_PRELOAD="${VISION_PRELOAD:-0}"
+# Preload CUDA context before rank 1 fills UMA (avoids NVRM kgrctxAllocMainCtxBuffer OOM under fragmentation).
+# Keep idle_unload=30 so PyTorch retains the CUDA primary context while unloading the ~926 MiB ViT weights when idle.
+VISION_PRELOAD="${VISION_PRELOAD:-1}"
 VISION_IDLE_UNLOAD_S="${VISION_IDLE_UNLOAD_S:-30}"
 VISION_MAX_IMAGES="${VISION_MAX_IMAGES:-50}"
 VISION_MAX_ROWS="${VISION_MAX_ROWS:-40000}"
@@ -117,7 +119,7 @@ build_engine_env() {
     "TF_DSV41_PREPARED=/prepared"
     "TF_DSV41_PREPARED_ONLY=1"
     "TF_DSV41_PREPARED_WRITE=0"
-    "TF_DSV41_PREPARED_VERIFY=0"
+    "TF_DSV41_PREPARED_VERIFY=${PREPARED_VERIFY:-1}"
     "TF_DSV41_CONTEXT=${CONTEXT}"
     "TF_DSV41_POOL_TOKENS=${POOL_TOKENS}"
     "TF_DSV41_SLOTS=${PARALLEL}"
@@ -302,11 +304,10 @@ ensure_secrets_and_dirs() {
   [[ -f "$vision_src/vision_encoder.py" ]] || die "Missing $vision_src/vision_encoder.py"
   tar -C "$vision_src" -cf - . | ssh_msi "tar -C \$HOME/${CACHE_SUBDIR}/vision -xf -"
 
-  # Generate shared 32-byte base64 rank secret if missing on asus, and mirror to msi (mode 600)
+  # Generate shared 32-byte base64 rank secret if missing on asus, and mirror to msi via stdin (mode 600, never in CLI args)
   ssh_asus "if [[ ! -s \$HOME/${STATE_SUBDIR}/rank-secret ]]; then (umask 077; head -c 32 /dev/urandom | base64 > \$HOME/${STATE_SUBDIR}/rank-secret); fi; chmod 600 \$HOME/${STATE_SUBDIR}/rank-secret"
-  local secret_b64
-  secret_b64="$(ssh_asus "cat \$HOME/${STATE_SUBDIR}/rank-secret")"
-  ssh_msi "umask 077; printf '%s\n' '${secret_b64}' > \$HOME/${STATE_SUBDIR}/rank-secret && chmod 600 \$HOME/${STATE_SUBDIR}/rank-secret"
+  ssh_asus "cat \$HOME/${STATE_SUBDIR}/rank-secret" | \
+    ssh_msi "umask 077; cat > \$HOME/${STATE_SUBDIR}/rank-secret && chmod 600 \$HOME/${STATE_SUBDIR}/rank-secret"
 }
 
 stop_all() {
@@ -320,8 +321,8 @@ show_status() {
   ssh_asus "docker ps -a --filter 'name=^/${CONTAINER}$' --format '{{.Names}}\t{{.Image}}\t{{.Status}}'; awk '/MemAvailable|SwapTotal|SwapFree/ {print}' /proc/meminfo"
   echo "=== ${MSI_HOST} (Rank 1 Worker + Vision) ==="
   ssh_msi  "docker ps -a --filter 'name=^/${CONTAINER}' --format '{{.Names}}\t{{.Image}}\t{{.Status}}'; awk '/MemAvailable|SwapTotal|SwapFree/ {print}' /proc/meminfo"
-  echo "=== API Probe (http://${ASUS_TS}:${API_PORT}/v1/models) ==="
-  curl -sf --max-time 5 "http://${ASUS_TS}:${API_PORT}/v1/models" || echo "(not responding)"
+  echo "=== API Probe (http://${ASUS_TS}:${API_PORT}/health) ==="
+  curl -sf --max-time 5 "http://${ASUS_TS}:${API_PORT}/health" || echo "(not responding)"
   echo
 }
 
@@ -362,7 +363,7 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
   # Start vision sidecar on msi (Rank 1 worker) if enabled
   if [[ "$VISION" == "1" ]]; then
     log "Starting ${VISION_CONTAINER} on ${MSI_HOST} (${VISION_ADDR}, VISION_PRELOAD=${VISION_PRELOAD}, idle_unload=${VISION_IDLE_UNLOAD_S}s)"
-    ssh_msi "docker run -d --name '${VISION_CONTAINER}' \
+    ssh_msi "docker run -d --rm --name '${VISION_CONTAINER}' \
       --init --gpus all --network host --memory=6g --memory-swap=6g \
       --log-driver json-file --log-opt max-size=50m --log-opt max-file=2 \
       -e 'VISION_PRELOAD=${VISION_PRELOAD}' \
@@ -392,10 +393,10 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
     env_flags+="-e $(printf '%q' "$kv") "
   done
 
-  local common_docker_args="--init --gpus all --ipc=host --network host \
+  local common_docker_args="--rm --init --gpus all --ipc=host --network host \
     --memory=118g --memory-swap=118g \
     --cpuset-cpus=${CPUSET} \
-    --ulimit memlock=-1 --ulimit stack=67108864 \
+    --ulimit memlock=-1 --ulimit stack=67108864 --ulimit nofile=65536:524288 \
     --cap-add IPC_LOCK --device /dev/infiniband \
     --log-driver json-file --log-opt max-size=100m --log-opt max-file=3"
 
@@ -414,7 +415,12 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
     '${IMAGE}' tf-dsv41 follow /model /assets >/dev/null"
 
   # Launch Rank 0 Head on asus
-  local serve_cmd="tensorfold-dsv41 serve /model --host ${API_HOST} --port ${API_PORT} --name ${SERVED_NAME} --context ${CONTEXT} --parallel ${PARALLEL} --max-tokens ${MAX_TOKENS} --reasoning-effort ${REASONING_EFFORT} --metrics-open"
+  local serve_cmd="tensorfold-dsv41 serve /model --host ${API_HOST} --port ${API_PORT} --name ${SERVED_NAME} --context ${CONTEXT} --parallel ${PARALLEL} --max-tokens ${MAX_TOKENS} --reasoning-effort ${REASONING_EFFORT}"
+  local api_key_mount=""
+  if [[ "${API_KEY_AUTH:-1}" != "0" ]]; then
+    api_key_mount="-v \"\$HOME/${STATE_SUBDIR}/api-key:/run/secrets/api-key:ro\""
+    serve_cmd+=" --api-key-file /run/secrets/api-key"
+  fi
   [[ "$THINKING" != "0" ]] || serve_cmd+=" --no-thinking"
   [[ "$DRAFTS" != "0" ]]   || serve_cmd+=" --no-drafts"
 
@@ -426,6 +432,7 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
     -v '${ASSETS_DIR}:/assets:ro' \
     -v '${PREPARED_R0_DIR}:/prepared:ro' \
     -v \"\$HOME/${STATE_SUBDIR}/rank-secret:/run/secrets/rank-secret:ro\" \
+    ${api_key_mount} \
     -v \"\$HOME/${CACHE_SUBDIR}/sessions-r0:/sessions\" \
     -v \"\$HOME/${CACHE_SUBDIR}/cache-r0:/cache\" \
     ${env_flags} -e TF_TP_RANK=0 \
@@ -433,11 +440,11 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
 
   local t0
   t0="$(date +%s)"
-  log "Waiting for http://${ASUS_TS}:${API_PORT}/v1/models (timeout ${WAIT_TIMEOUT}s)..."
+  log "Waiting for http://${ASUS_TS}:${API_PORT}/health (timeout ${WAIT_TIMEOUT}s)..."
   while true; do
-    if curl -sf --max-time 3 "http://${ASUS_TS}:${API_PORT}/v1/models" >/dev/null 2>&1; then
+    if curl -sf --max-time 3 "http://${ASUS_TS}:${API_PORT}/health" >/dev/null 2>&1; then
       local elapsed=$(( $(date +%s) - t0 ))
-      log "READY: http://${ASUS_TS}:${API_PORT}/v1/models answered 200 OK in ${elapsed}s"
+      log "READY: http://${ASUS_TS}:${API_PORT}/health answered 200 OK in ${elapsed}s"
       break
     fi
     local r0_up r1_up

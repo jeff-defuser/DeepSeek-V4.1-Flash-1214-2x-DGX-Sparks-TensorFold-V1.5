@@ -24,14 +24,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && pip install --no-cache-dir -i "${PIP_INDEX_URL}" av \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned Zig 0.17.0 (ARM64)
+# Mirror-first source fetch settings (tried in order before upstream fallback; all artifacts hash/commit-verified)
+ARG ASSET_CACHE_URL=""
+ARG GH_MIRRORS=""
+ARG WEBP_MIRRORS=""
+
+# Pinned Zig 0.17.0 (ARM64) — try local cache & community mirrors before ziglang.org
 ARG ZIG_VERSION=0.17.0
 ARG ZIG_SHA256=9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8
-ARG ZIG_MIRRORS="https://zig.linus.dev/zig"
+ARG ZIG_MIRRORS="https://zig.linus.dev/zig https://pkg.machengine.org/zig"
 RUN ok=0; \
-    for base in ${ZIG_MIRRORS} "https://ziglang.org/download/${ZIG_VERSION}"; do \
+    for base in ${ASSET_CACHE_URL} ${ZIG_MIRRORS} "https://ziglang.org/download/${ZIG_VERSION}"; do \
+      [ -n "${base}" ] || continue; \
       url="${base%/}/zig-aarch64-linux-${ZIG_VERSION}.tar.xz"; echo "zig: trying ${url}"; \
-      if curl --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 --retry-max-time 600 -fsSL -o /tmp/zig.tar.xz "${url}" && \
+      if curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 5 --retry-max-time 600 -fsSL -o /tmp/zig.tar.xz "${url}" && \
          echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum -c -; then ok=1; break; fi; \
       rm -f /tmp/zig.tar.xz; \
     done; \
@@ -45,14 +51,35 @@ ARG JPEG_TURBO_VERSION=3.1.4.1
 ARG JPEG_TURBO_SHA256=ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022
 ARG WEBP_VERSION=1.6.0
 ARG WEBP_SHA256=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
-RUN mkdir -p /opt/tensorfold/lib /opt/tensorfold/share /opt/tensorfold/share/doc/tensorfold /codecs && cd /codecs && \
-    curl -fsSL -o jpeg.tar.gz "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${JPEG_TURBO_VERSION}/libjpeg-turbo-${JPEG_TURBO_VERSION}.tar.gz" && \
-    echo "${JPEG_TURBO_SHA256}  jpeg.tar.gz" | sha256sum -c - && tar -xzf jpeg.tar.gz && \
+RUN set -e; \
+    fetch_sha256() { \
+      out="$1"; sha="$2"; fname="$3"; upstream="$4"; mirrors="$5"; \
+      ok=0; \
+      for prefix in ${ASSET_CACHE_URL:+__CACHE__} ${mirrors} __UPSTREAM__; do \
+        case "${prefix}" in \
+          __CACHE__)    url="${ASSET_CACHE_URL%/}/${fname}" ;; \
+          __UPSTREAM__) url="${upstream}" ;; \
+          *)            url="${prefix%/}/${upstream}" ;; \
+        esac; \
+        echo "fetch: trying ${url}"; \
+        if curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 3 -fsSL -o "${out}" "${url}" && \
+           echo "${sha}  ${out}" | sha256sum -c -; then ok=1; break; fi; \
+        rm -f "${out}"; \
+      done; \
+      [ "${ok}" = 1 ] || { echo "fetch failed for ${fname}" >&2; return 1; }; \
+    }; \
+    mkdir -p /opt/tensorfold/lib /opt/tensorfold/share /opt/tensorfold/share/doc/tensorfold /codecs && cd /codecs && \
+    fetch_sha256 jpeg.tar.gz "${JPEG_TURBO_SHA256}" "libjpeg-turbo-${JPEG_TURBO_VERSION}.tar.gz" \
+      "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${JPEG_TURBO_VERSION}/libjpeg-turbo-${JPEG_TURBO_VERSION}.tar.gz" \
+      "${GH_MIRRORS}" && \
+    tar -xzf jpeg.tar.gz && \
     cmake -S "libjpeg-turbo-${JPEG_TURBO_VERSION}" -B jpeg-build -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/codecs/jpeg-turbo -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_STATIC=OFF && \
     cmake --build jpeg-build -j"${BUILD_JOBS}" --target install && \
-    curl -fsSL -o webp.tar.gz "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-${WEBP_VERSION}.tar.gz" && \
-    echo "${WEBP_SHA256}  webp.tar.gz" | sha256sum -c - && tar -xzf webp.tar.gz && \
+    fetch_sha256 webp.tar.gz "${WEBP_SHA256}" "libwebp-${WEBP_VERSION}.tar.gz" \
+      "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-${WEBP_VERSION}.tar.gz" \
+      "${WEBP_MIRRORS}" && \
+    tar -xzf webp.tar.gz && \
     cmake -S "libwebp-${WEBP_VERSION}" -B webp-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
       -DCMAKE_INSTALL_PREFIX=/codecs/webp -DCMAKE_INSTALL_LIBDIR=lib -DWEBP_BUILD_ANIM_UTILS=OFF \
       -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF \
@@ -68,18 +95,43 @@ ARG TF_REF=83b5b7f186570f74066f31454b43f499d54a8628
 ARG XGRAMMAR_TAG=v0.2.8
 ARG XGRAMMAR_COMMIT=97787376faee5ed8466cfad57c99855e4ce2f6aa
 
-RUN TF_BASE="${TF_REPO%.git}" && \
-    curl --connect-timeout 15 --max-time 300 --retry 5 --retry-all-errors --retry-delay 3 -fsSL \
-      -o /tmp/tf.tar.gz "${TF_BASE}/archive/${TF_REF}.tar.gz" && \
-    test "$(gzip -dc /tmp/tf.tar.gz | git get-tar-commit-id)" = "${TF_REF}" && \
+RUN set -e; \
+    TF_BASE="${TF_REPO%.git}"; \
+    upstream_url="${TF_BASE}/archive/${TF_REF}.tar.gz"; \
+    ok=0; \
+    for prefix in ${ASSET_CACHE_URL:+__CACHE__} ${GH_MIRRORS} __UPSTREAM__; do \
+      case "${prefix}" in \
+        __CACHE__)    url="${ASSET_CACHE_URL%/}/TensorFold-${TF_REF}.tar.gz" ;; \
+        __UPSTREAM__) url="${upstream_url}" ;; \
+        *)            url="${prefix%/}/${upstream_url}" ;; \
+      esac; \
+      echo "TensorFold: trying ${url}"; \
+      if curl --connect-timeout 15 --max-time 300 --retry 5 --retry-all-errors --retry-delay 3 -fsSL -o /tmp/tf.tar.gz "${url}" && \
+         test "$(gzip -dc /tmp/tf.tar.gz | git get-tar-commit-id)" = "${TF_REF}"; then ok=1; break; fi; \
+      rm -f /tmp/tf.tar.gz; \
+    done; \
+    [ "${ok}" = 1 ] || { echo "TensorFold ${TF_REF}: fetch failed" >&2; exit 1; }; \
     mkdir -p /tensorfold && tar -xzf /tmp/tf.tar.gz -C /tensorfold --strip-components=1 && \
     rm -f /tmp/tf.tar.gz && git init -q /tensorfold
 
-RUN fetch_gh_tar() { \
+RUN set -e; \
+    fetch_gh_tar() { \
       repo="$1"; commit="$2"; dest="$3"; \
-      curl --connect-timeout 15 --max-time 120 --retry 5 --retry-all-errors --retry-delay 2 -fsSL \
-        -o /tmp/gh.tar.gz "https://codeload.github.com/${repo}/tar.gz/${commit}" && \
-      test "$(gzip -dc /tmp/gh.tar.gz | git get-tar-commit-id)" = "${commit}" && \
+      upstream_url="https://codeload.github.com/${repo}/tar.gz/${commit}"; \
+      cache_name="$(echo "${repo}" | tr '/' '-')-${commit}.tar.gz"; \
+      ok=0; \
+      for prefix in ${ASSET_CACHE_URL:+__CACHE__} ${GH_MIRRORS} __UPSTREAM__; do \
+        case "${prefix}" in \
+          __CACHE__)    url="${ASSET_CACHE_URL%/}/${cache_name}" ;; \
+          __UPSTREAM__) url="${upstream_url}" ;; \
+          *)            url="${prefix%/}/${upstream_url}" ;; \
+        esac; \
+        echo "gh_tar(${repo}): trying ${url}"; \
+        if curl --connect-timeout 15 --max-time 120 --retry 5 --retry-all-errors --retry-delay 2 -fsSL -o /tmp/gh.tar.gz "${url}" && \
+           test "$(gzip -dc /tmp/gh.tar.gz | git get-tar-commit-id)" = "${commit}"; then ok=1; break; fi; \
+        rm -f /tmp/gh.tar.gz; \
+      done; \
+      [ "${ok}" = 1 ] || { echo "fetch_gh_tar failed for ${repo}@${commit}" >&2; return 1; }; \
       mkdir -p "${dest}" && tar -xzf /tmp/gh.tar.gz -C "${dest}" --strip-components=1 && \
       rm -f /tmp/gh.tar.gz; \
     }; \
@@ -104,7 +156,7 @@ RUN cd /tensorfold && \
     done; \
     echo "Applied ${count} upstream patches" && test "${count}" -eq 92
 
-# Apply TensorFold-Surgical patches 0094..0098 (Apache-2.0)
+# Apply TensorFold-Surgical patches 0094..0108 (15 patches, Apache-2.0)
 COPY patches-surgical /opt/tf-patches-surgical
 RUN cd /tensorfold && \
     count=0; \
@@ -114,7 +166,7 @@ RUN cd /tensorfold && \
       git apply --check "$p" && git apply "$p" || exit 1; \
       count=$((count + 1)); \
     done; \
-    echo "Applied ${count} surgical patches"
+    echo "Applied ${count} surgical patches" && test "${count}" -ge 15
 
 # Optional build-time zig unit tests (enable in S1 via --build-arg RUN_ZIG_TESTS=1)
 ARG RUN_ZIG_TESTS=0
@@ -149,7 +201,7 @@ RUN cd /tensorfold && \
 COPY upstream/tools/vision /opt/tensorfold/share/vision
 COPY NOTICE /opt/tensorfold/share/doc/tensorfold/NOTICE.tensorfold-surgical
 
-ARG IMAGE_HASH=s0-base
+ARG IMAGE_HASH=v1.53
 LABEL tf.hash=${IMAGE_HASH} tf.engine=zig-dsv41-surgical tf.repo=${TF_REPO} tf.ref=${TF_REF}
 ENV PATH=/opt/tensorfold/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:${LD_LIBRARY_PATH}

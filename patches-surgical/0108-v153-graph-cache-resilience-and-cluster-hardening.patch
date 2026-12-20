@@ -1,0 +1,417 @@
+diff --git a/zig/src/core/engine_api.zig b/zig/src/core/engine_api.zig
+index 93a127af..f581abc1 100644
+--- a/zig/src/core/engine_api.zig
++++ b/zig/src/core/engine_api.zig
+@@ -275,6 +275,7 @@ pub const Explain = struct { ctx: ?*anyopaque = null, text: *const fn (ctx: ?*an
+ pub const HealthSource = @import("engine_status.zig").HealthSource;
+ pub const Memory = @import("engine_status.zig").Memory;
+ pub const MemorySource = @import("engine_status.zig").MemorySource;
++pub const GraphCacheSource = @import("engine_status.zig").GraphCacheSource;
+ pub const Status = @import("engine_status.zig").Status;
+ pub const retained_backing = &@import("engine_status.zig").retained_backing;
+ 
+diff --git a/zig/src/core/engine_status.zig b/zig/src/core/engine_status.zig
+index 438ffa80..f49086d4 100644
+--- a/zig/src/core/engine_status.zig
++++ b/zig/src/core/engine_status.zig
+@@ -18,6 +18,12 @@ pub const FsrSource = struct {
+     read: *const fn (*anyopaque) ?Status.FsrCache,
+ };
+ 
++/// A backend's CUDA graph cache counts for /health and /metrics; read from HTTP threads without touching the GPU.
++pub const GraphCacheSource = struct {
++    ctx: ?*anyopaque = null,
++    read: *const fn (ctx: ?*anyopaque) ?Status.GraphCache,
++};
++
+ pub const Memory = struct { active: u64 = 0, cache: u64 = 0, peak: u64 = 0, pinned: u64 = 0, limit: ?u64 = null };
+ 
+ /// A backend's own memory counts for LaneHost; read from HTTP threads, so it must not touch the GPU.
+@@ -36,6 +42,8 @@ pub const Status = struct {
+     disk: ?DiskCache = null,
+     /// The FSR SSD-expert cache's copied snapshot: null when FSR is off.
+     fsr: ?FsrCache = null,
++    /// CUDA graph cache summary from the thread-safe graph registry: null when unused.
++    graphs: ?GraphCache = null,
+     /// Requests in prefill or decode, and those waiting for a lane.
+     running: u32 = 0,
+     waiting: u32 = 0,
+@@ -151,4 +159,15 @@ pub const Status = struct {
+             return out;
+         }
+     };
++    pub const GraphCache = struct {
++        held: u32 = 0,
++        captured: u64 = 0,
++        replayed: u64 = 0,
++        eager: u64 = 0,
++        floor_hits: u64 = 0,
++        capture_failures: u64 = 0,
++        failed_keys: u32 = 0,
++        under: bool = false,
++        degraded: bool = false,
++    };
+ };
+diff --git a/zig/src/core/lane_host.zig b/zig/src/core/lane_host.zig
+index e297e6e8..b781be86 100644
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -68,6 +68,7 @@ pub const LaneHost = struct {
+     decoded_rows: bool = false, // the backend prefills Request.decode_spans with decoded rows' arithmetic, cache or not
+     health: ?api.HealthSource = null,
+     fsr: ?@import("engine_status.zig").FsrSource = null, // the backend's SSD-expert cache counts; null: Status.fsr stays null
++    graphs: ?@import("engine_status.zig").GraphCacheSource = null, // CUDA graph cache summary for /health and /metrics
+     frame_key: ?*const fn (images: []const api.Image) u32 = null, // a family's image frame (0: text's), in the cache key
+     memory: ?api.MemorySource = null, // the backend's memory counts; null: Engine.memory reports none
+     explain: ?api.Explain = null, // the backend's words for a request it refuses; null: the error's name
+diff --git a/zig/src/core/lane_host_status.zig b/zig/src/core/lane_host_status.zig
+index 2a6fe229..4b14e973 100644
+--- a/zig/src/core/lane_host_status.zig
++++ b/zig/src/core/lane_host_status.zig
+@@ -57,6 +57,7 @@ pub fn read(ctx: *anyopaque, out: *api.Status, stream_tokens: []u32) void {
+         .prompt_cache = s.cache_status,
+         .disk = s.disk_status,
+         .fsr = if (h.fsr) |source| source.read(source.ctx) else null,
++        .graphs = if (h.graphs) |source| source.read(source.ctx) else null,
+         .fill_prompt_tokens = s.fill_prompt_tokens,
+         .fill_tokens_left = s.fill_tokens_left,
+         .fill_unknown = s.fill_unknown,
+diff --git a/zig/src/cuda/graph_cache.zig b/zig/src/cuda/graph_cache.zig
+index c24f3bfe..b3c545dd 100644
+--- a/zig/src/cuda/graph_cache.zig
++++ b/zig/src/cuda/graph_cache.zig
+@@ -19,6 +19,12 @@ pub const Agree = struct {
+     all: *const fn (ctx: *anyopaque, ok: bool) anyerror!bool,
+ };
+ 
++/// Optional pre-capture drain hook run only on cold capture misses (never on replays).
++pub const Prepare = struct {
++    ctx: *anyopaque,
++    run: *const fn (ctx: *anyopaque) anyerror!void,
++};
++
+ /// Capture a body into an executable graph, launch it, free it: a fake engine runs the policy in host tests.
+ pub const Engine = struct {
+     ctx: *anyopaque,
+@@ -29,6 +35,8 @@ pub const Engine = struct {
+     refresh: ?*const fn (ctx: *anyopaque, exec: *anyopaque, stream: Stream, body: Body) anyerror!*anyopaque = null,
+     /// Before an eviction frees: `stream`'s pending work (the graph's last launch) completes; null: free at once.
+     wait: ?*const fn (ctx: *anyopaque, stream: Stream) anyerror!void = null,
++    /// Before a cold capture miss: drain side streams and clear stale fork state; null: no extra sync.
++    prepare: ?Prepare = null,
+ };
+ 
+ pub const Settings = struct {
+@@ -92,15 +100,16 @@ pub fn Cache(comptime Key: type) type {
+         meter: ?*const fn () ?f64 = null, // MemAvailable now in GiB, to log a capture's cost; null: not measured
+         name: []const u8 = "graphs", // the cache's name in its log lines and snapshot
+         entries: std.AutoArrayHashMapUnmanaged(Key, Entry) = .empty,
++        failed_keys: std.AutoArrayHashMapUnmanaged(Key, void) = .empty, // keys whose capture failed on some rank: eager for that key only
+         cap: u32,
+         tick: u64 = 0,
+         fingerprint: ?u64 = null,
+-        failed: bool = false, // a capture failed on some rank: eager from here on
++        failed: bool = false, // refresh mode failure: eager from here on
+         under: bool = false, // the last miss met no room on some rank
+         under_eager: u64 = 0, // eager steps since `under` began
+         slot: ?usize = null, // this cache's registry slot, claimed at its first step; null: every slot taken
+         claimed: bool = false,
+-        stats: struct { replayed: u64 = 0, captured: u64 = 0, eager: u64 = 0, evicted: u64 = 0, dropped: u64 = 0, floor_hits: u64 = 0, capture_mib: f64 = 0 } = .{},
++        stats: struct { replayed: u64 = 0, captured: u64 = 0, eager: u64 = 0, evicted: u64 = 0, dropped: u64 = 0, floor_hits: u64 = 0, capture_failures: u64 = 0, capture_mib: f64 = 0 } = .{},
+ 
+         /// The cache with `settings.fromEnv()`: every rank sharing an `agree` must hold an equal `Settings.digest`.
+         pub fn init(gpa: std.mem.Allocator, engine: Engine, settings: Settings) Self {
+@@ -113,6 +122,7 @@ pub fn Cache(comptime Key: type) type {
+             if (c.slot) |i| registry.release(i);
+             c.dropAll();
+             c.entries.deinit(c.gpa);
++            c.failed_keys.deinit(c.gpa);
+         }
+ 
+         pub fn count(c: *const Self) usize {
+@@ -128,6 +138,7 @@ pub fn Cache(comptime Key: type) type {
+             for (c.entries.values()) |e| c.engine.free(c.engine.ctx, e.exec);
+             c.stats.dropped += c.entries.count();
+             c.entries.clearRetainingCapacity();
++            c.failed_keys.clearRetainingCapacity();
+         }
+ 
+         fn agreed(c: *Self, ok: bool) !bool {
+@@ -153,7 +164,17 @@ pub fn Cache(comptime Key: type) type {
+                 c.slot = registry.claim(c.name);
+             }
+             const i = c.slot orelse return;
+-            registry.publish(i, .{ .held = @intCast(c.entries.count()), .captured = c.stats.captured, .replayed = c.stats.replayed, .eager = c.stats.eager, .floor_hits = c.stats.floor_hits, .under = c.under });
++            registry.publish(i, .{
++                .held = @intCast(c.entries.count()),
++                .captured = c.stats.captured,
++                .replayed = c.stats.replayed,
++                .eager = c.stats.eager,
++                .floor_hits = c.stats.floor_hits,
++                .capture_failures = c.stats.capture_failures,
++                .failed_keys = @intCast(c.failed_keys.count()),
++                .under = c.under,
++                .degraded = c.failed or c.failed_keys.count() > 0,
++            });
+         }
+ 
+         fn avail(c: *const Self) ?f64 {
+@@ -186,6 +207,7 @@ pub fn Cache(comptime Key: type) type {
+             if (c.fingerprint != null and c.fingerprint.? != fingerprint) c.dropAll();
+             c.fingerprint = fingerprint;
+             c.tick += 1;
++            if (c.failed_keys.contains(key)) return c.eager(stream, body);
+             if (c.entries.getPtr(key)) |e| {
+                 e.used = c.tick;
+                 // refresh mode: every rank records this step and votes, so a failed record sends all to eager together
+@@ -196,6 +218,7 @@ pub fn Cache(comptime Key: type) type {
+                     };
+                     if (fresh) |x| e.exec = x;
+                     if (!try c.agreed(fresh != null)) {
++                        c.stats.capture_failures += 1;
+                         c.failed = true;
+                         c.dropAll();
+                         return c.eager(stream, body);
+@@ -206,7 +229,8 @@ pub fn Cache(comptime Key: type) type {
+                 return .replayed;
+             }
+             // a miss: room on every rank (a host map that cannot grow is none), else shed a quarter and lower the cap
+-            const reserved = if (c.entries.ensureUnusedCapacity(c.gpa, 1)) |_| true else |_| false;
++            const reserved = (if (c.entries.ensureUnusedCapacity(c.gpa, 1)) |_| true else |_| false) and
++                (if (c.failed_keys.ensureUnusedCapacity(c.gpa, 1)) |_| true else |_| false);
+             const room_here = reserved and (if (c.room) |f| f() else true);
+             if (!try c.agreed(room_here)) {
+                 c.underFloor(room_here);
+@@ -229,17 +253,18 @@ pub fn Cache(comptime Key: type) type {
+                 c.cap = c.settings.max;
+             }
+             while (c.entries.count() >= c.cap) try c.evictOldest(stream);
++            if (c.engine.prepare) |prep| try prep.run(prep.ctx);
+             const before = c.avail();
+             const exec = c.engine.capture(c.engine.ctx, stream, body) catch |err| blk: {
+-                // the only trace of why graphs went off (the step then runs eagerly, which may fail the same way)
+                 if (!quiet) std.log.warn("graph capture failed: {s} (key {any}, {d} graphs held)", .{ @errorName(err), key, c.entries.count() });
+                 break :blk null;
+             };
+             var owned = exec; // freed here until the map holds it, so a failed agreement cannot leak it
+             defer if (owned) |x| c.engine.free(c.engine.ctx, x);
+             if (!try c.agreed(exec != null)) {
+-                c.failed = true;
+-                c.dropAll();
++                c.stats.capture_failures += 1;
++                c.failed_keys.putAssumeCapacity(key, {});
++                if (!quiet) std.log.warn("graph cache {s}: key {any} fell back to eager ({d} failed key(s), {d} graphs still held)", .{ c.name, key, c.failed_keys.count(), c.entries.count() });
+                 return c.eager(stream, body);
+             }
+             c.entries.putAssumeCapacityNoClobber(key, .{ .exec = exec.?, .used = c.tick });
+@@ -249,7 +274,13 @@ pub fn Cache(comptime Key: type) type {
+             // what a graph really costs this rank (the room rule prices it)
+             if (before) |b| if (c.avail()) |a| {
+                 c.stats.capture_mib = (b - a) * 1024;
+-                if (!quiet) std.log.info("graph cache {s}: captured, {d} held: MemAvailable {d:.2} -> {d:.2} GiB ({d:.0} MiB)", .{ c.name, c.entries.count(), b, a, c.stats.capture_mib });
++                if (!quiet) {
++                    if ((c.stats.captured & (c.stats.captured - 1)) == 0) {
++                        std.log.info("graph cache {s}: captured #{d}, {d} held: MemAvailable {d:.2} -> {d:.2} GiB ({d:.0} MiB)", .{ c.name, c.stats.captured, c.entries.count(), b, a, c.stats.capture_mib });
++                    } else {
++                        std.log.debug("graph cache {s}: captured #{d}, {d} held: MemAvailable {d:.2} -> {d:.2} GiB ({d:.0} MiB)", .{ c.name, c.stats.captured, c.entries.count(), b, a, c.stats.capture_mib });
++                    }
++                }
+             };
+             return .captured;
+         }
+@@ -411,20 +442,36 @@ const Peer = struct {
+     }
+ };
+ 
+-test "graph cache: a capture failing on another rank turns graphs off here too" {
++test "graph cache: a capture failing on another rank falls back to eager for that key only" {
+     var f: Fake = .{};
+     var r: Ran = .{};
+-    // per miss: room, then the capture's verdict; the peer's capture fails on the second key
+-    var peer: Peer = .{ .theirs = &.{ true, true, true, false } };
++    // per miss: room, then the capture's verdict; the peer's capture fails on key 2, key 3 succeeds
++    var peer: Peer = .{ .theirs = &.{ true, true, true, false, true, true } };
+     var c = Cache(u32).init(std.testing.allocator, f.engine(), .{});
+     c.agree = peer.agree();
++    c.name = "per-key-fail";
+     defer c.deinit();
+     try std.testing.expectEqual(Outcome.captured, try c.run(1, no_stream, 7, r.body()));
+     try std.testing.expectEqual(Outcome.eager, try c.run(2, no_stream, 7, r.body()));
+-    try std.testing.expect(c.failed);
+-    try std.testing.expectEqual(@as(u32, 0), f.live); // this rank's good graphs are freed as well
+-    try std.testing.expectEqual(Outcome.eager, try c.run(1, no_stream, 7, r.body()));
+-    try std.testing.expectEqual(@as(u32, 2), r.n);
++    try std.testing.expect(!c.failed);
++    try std.testing.expectEqual(@as(u32, 1), f.live); // healthy key 1 stays held
++    try std.testing.expectEqual(Outcome.replayed, try c.run(1, no_stream, 7, r.body()));
++    // repeated call for failing key 2 stays eager without another collective vote
++    const votes_before = peer.at;
++    try std.testing.expectEqual(Outcome.eager, try c.run(2, no_stream, 7, r.body()));
++    try std.testing.expectEqual(votes_before, peer.at);
++    // new healthy key 3 still captures normally
++    try std.testing.expectEqual(Outcome.captured, try c.run(3, no_stream, 7, r.body()));
++    try std.testing.expectEqual(@as(u32, 2), f.live);
++    try std.testing.expectEqual(@as(u64, 1), c.stats.capture_failures);
++    try std.testing.expectEqual(@as(usize, 1), c.failed_keys.count());
++    var out: [8]Snapshot = undefined;
++    const mine = for (out[0..snapshots(&out)]) |x| {
++        if (std.mem.eql(u8, x.name(), "per-key-fail")) break x;
++    } else return error.NotPublished;
++    try std.testing.expect(mine.counts.degraded);
++    try std.testing.expectEqual(@as(u32, 1), mine.counts.failed_keys);
++    try std.testing.expectEqual(@as(u64, 1), mine.counts.capture_failures);
+ }
+ 
+ var room_flag = true;
+diff --git a/zig/src/cuda/graph_registry.zig b/zig/src/cuda/graph_registry.zig
+index 1922b2fd..af0b7c37 100644
+--- a/zig/src/cuda/graph_registry.zig
++++ b/zig/src/cuda/graph_registry.zig
+@@ -5,7 +5,7 @@ const std = @import("std");
+ /// A name's bytes kept per slot; a longer name is cut to this many.
+ pub const name_max = 32;
+ 
+-pub const Counts = struct { held: u32 = 0, captured: u64 = 0, replayed: u64 = 0, eager: u64 = 0, floor_hits: u64 = 0, under: bool = false };
++pub const Counts = struct { held: u32 = 0, captured: u64 = 0, replayed: u64 = 0, eager: u64 = 0, floor_hits: u64 = 0, capture_failures: u64 = 0, failed_keys: u32 = 0, under: bool = false, degraded: bool = false };
+ 
+ /// One cache's name and counts at one instant; it owns its name, so it outlives the cache it was taken from.
+ pub const Snapshot = struct {
+diff --git a/zig/src/families/deepseek_v41/batch_graph.zig b/zig/src/families/deepseek_v41/batch_graph.zig
+index a061bd32..4c6f318e 100644
+--- a/zig/src/families/deepseek_v41/batch_graph.zig
++++ b/zig/src/families/deepseek_v41/batch_graph.zig
+@@ -167,12 +167,26 @@ pub const Graphs = struct {
+     engine: graphs.gc.CudaEngine,
+     agreement: graphs.Agreement,
+     cache: graphs.Cache,
++    runner: *run.Runner,
++
++    /// Drain main and auxiliary side streams before a cold capture miss so uncaptured side-stream work
++    /// cannot trigger CUDA_ERROR_STREAM_CAPTURE_ISOLATION (905) on fork/wait during capture.
++    fn prepareCapture(ctx: *anyopaque) anyerror!void {
++        const r: *run.Runner = @ptrCast(@alignCast(ctx));
++        try r.stream.synchronize();
++        if (r.br) |b| try b.stream.synchronize();
++        if (r.dfr) |d| try d.stream.synchronize();
++        if (r.l2pf) |p| try p.stream.synchronize();
++        r.dropForks();
++    }
+ 
+     /// `split`: a window's two graphs (head, tail) held in one cache of twice the cap (a head is ~1/43 of a window)
+     pub fn init(g: *Graphs, f: *fwd.Forward, s: graphs.Settings, split: bool) !void {
+         const r = f.runner;
+-        g.* = .{ .engine = .{ .d = r.d }, .agreement = try graphs.Agreement.init(r.d, f.comm, r.stream), .cache = undefined };
+-        g.cache = graphs.Cache.init(f.gpa, g.engine.engine(), .{ .on = true, .max = if (split) 2 * s.max else s.max, .hold = s.floor_hold });
++        g.* = .{ .engine = .{ .d = r.d }, .agreement = try graphs.Agreement.init(r.d, f.comm, r.stream), .cache = undefined, .runner = r };
++        var eng = g.engine.engine();
++        eng.prepare = .{ .ctx = r, .run = prepareCapture };
++        g.cache = graphs.Cache.init(f.gpa, eng, .{ .on = true, .max = if (split) 2 * s.max else s.max, .hold = s.floor_hold });
+         g.cache.agree = g.agreement.agree();
+         g.cache.room = graphs.room;
+         g.cache.meter = graphs.meter;
+@@ -182,7 +196,7 @@ pub const Graphs = struct {
+ 
+     pub fn deinit(g: *Graphs) void {
+         const cs = g.cache.stats;
+-        std.log.scoped(.dsv41).info("row graphs: {d} captured, {d} replayed, {d} eager, {d} keys held, {d} evicted, {d} dropped{s}", .{ cs.captured, cs.replayed, cs.eager, g.cache.count(), cs.evicted, cs.dropped, if (g.cache.failed) " (off after a failed capture)" else "" });
++        std.log.scoped(.dsv41).info("row graphs: {d} captured, {d} replayed, {d} eager, {d} keys held, {d} evicted, {d} dropped, {d} failed keys ({d} capture failures){s}", .{ cs.captured, cs.replayed, cs.eager, g.cache.count(), cs.evicted, cs.dropped, g.cache.failed_keys.count(), cs.capture_failures, if (g.cache.failed) " (off after a failed capture)" else "" });
+         g.cache.deinit();
+         g.agreement.deinit();
+     }
+diff --git a/zig/src/families/deepseek_v41/run.zig b/zig/src/families/deepseek_v41/run.zig
+index 1ff0441f..7a83097e 100644
+--- a/zig/src/families/deepseek_v41/run.zig
++++ b/zig/src/families/deepseek_v41/run.zig
+@@ -314,7 +314,7 @@ pub const Runner = struct {
+         try r.stream.wait(p.join);
+     }
+ 
+-    fn dropForks(r: *Runner) void {
++    pub fn dropForks(r: *Runner) void {
+         if (r.l2pf) |p| p.open = false;
+         if (r.br) |b| b.open = false;
+         if (r.dfr) |d| d.open = false;
+diff --git a/zig/src/families/deepseek_v41/serve_engine.zig b/zig/src/families/deepseek_v41/serve_engine.zig
+index f1e3a836..d8b6480d 100644
+--- a/zig/src/families/deepseek_v41/serve_engine.zig
++++ b/zig/src/families/deepseek_v41/serve_engine.zig
+@@ -194,6 +194,7 @@ pub const Served = struct {
+         s.host.on_thread = .{ .ctx = m, .run = bindContext };
+         // /metrics' device memory: bytes this rank holds in cuda.DeviceBuffers (weights, KV pool, staging), peak
+         s.host.memory = .{ .read = readMemory };
++        s.host.graphs = .{ .read = readGraphs };
+         s.host.health = .{ .ctx = m, .read = @import("model_health.zig").serving };
+         @import("model_health.zig").attach(m, &s.host);
+         // TF_DSV41_PREFILL_PIECES=1: the batcher plans the rounds; served shape only, same setting on every rank
+@@ -347,6 +348,25 @@ pub const Served = struct {
+         return .{ .active = u.device, .cache = 0, .peak = u.peak };
+     }
+ 
++    fn readGraphs(_: ?*anyopaque) ?api.Status.GraphCache {
++        var snaps: [8]@import("cuda").graph_cache.Snapshot = undefined;
++        const n = @import("cuda").graph_cache.snapshots(&snaps);
++        if (n == 0) return null;
++        var out: api.Status.GraphCache = .{};
++        for (snaps[0..n]) |s| {
++            out.held += s.counts.held;
++            out.captured += s.counts.captured;
++            out.replayed += s.counts.replayed;
++            out.eager += s.counts.eager;
++            out.floor_hits += s.counts.floor_hits;
++            out.capture_failures += s.counts.capture_failures;
++            out.failed_keys += s.counts.failed_keys;
++            out.under = out.under or s.counts.under;
++            out.degraded = out.degraded or s.counts.degraded;
++        }
++        return out;
++    }
++
+     fn bindContext(ctx: *anyopaque) anyerror!void {
+         const m: *model.Model = @ptrCast(@alignCast(ctx));
+         try m.ctx.makeCurrent();
+diff --git a/zig/src/server/metrics.zig b/zig/src/server/metrics.zig
+index 3f2b9bff..a1f0ab5b 100644
+--- a/zig/src/server/metrics.zig
++++ b/zig/src/server/metrics.zig
+@@ -248,6 +248,17 @@ pub const Metrics = struct {
+         if (snap.phases) try histogram(w, "request_queue_time_seconds", "Seconds a finished request waited before admission, under vLLM's name.", snap.queue);
+         try gauge(w, "client_disconnections_total", "counter", "Requests a client left before the reply left the server.", snap.disconnects);
+         if (status.preemptions) |p| try gauge(w, "preemptions_total", "counter", "Requests that had to give a lane up to a later one.", p);
++        if (status.graphs) |g| {
++            try gauge(w, "graph_cache_held", "gauge", "CUDA graphs currently held in the graph cache.", g.held);
++            try gauge(w, "graph_cache_captured_total", "counter", "CUDA graphs captured since start.", g.captured);
++            try gauge(w, "graph_cache_replayed_total", "counter", "CUDA graph replays since start.", g.replayed);
++            try gauge(w, "graph_cache_eager_total", "counter", "Steps executed eagerly while the graph cache is active.", g.eager);
++            try gauge(w, "graph_cache_floor_hits_total", "counter", "Graph misses skipped because MemAvailable was below the memory floor.", g.floor_hits);
++            try gauge(w, "graph_cache_capture_failures_total", "counter", "CUDA graph capture failures isolated to eager fallback.", g.capture_failures);
++            try gauge(w, "graph_cache_failed_keys", "gauge", "Distinct graph cache keys currently blacklisted to eager fallback.", g.failed_keys);
++            try gauge(w, "graph_cache_under_floor", "gauge", "1 when the graph cache is currently under its memory floor.", @intFromBool(g.under));
++            try gauge(w, "graph_cache_degraded", "gauge", "1 when any graph cache key has fallen back to eager after a capture failure.", @intFromBool(g.degraded));
++        }
+     }
+ };
+ 
+diff --git a/zig/src/server/status_routes.zig b/zig/src/server/status_routes.zig
+index ca381505..8e9fcaad 100644
+--- a/zig/src/server/status_routes.zig
++++ b/zig/src/server/status_routes.zig
+@@ -139,6 +139,19 @@ pub fn openHealth(srv: *Server, a: Allocator, reset_peak: bool) !Value {
+     }
+     try o.put(a, "memory", .{ .object = memory });
+     try o.put(a, "live", try live.snapshot(a, status));
++    if (status.graphs) |g| {
++        const go = try json.newObject(a);
++        try go.put(a, "held", try json.intValue(a, g.held));
++        try go.put(a, "captured", try json.intValue(a, g.captured));
++        try go.put(a, "replayed", try json.intValue(a, g.replayed));
++        try go.put(a, "eager", try json.intValue(a, g.eager));
++        try go.put(a, "floor_hits", try json.intValue(a, g.floor_hits));
++        try go.put(a, "capture_failures", try json.intValue(a, g.capture_failures));
++        try go.put(a, "failed_keys", try json.intValue(a, g.failed_keys));
++        try go.put(a, "under", .{ .bool = g.under });
++        try go.put(a, "degraded", .{ .bool = g.degraded });
++        try o.put(a, "graphs", .{ .object = go });
++    }
+     // --allow-switch: the compact switch object is additive to this detailed body; keyed health stays {"status": "ok"}
+     if (srv.switch_state) |sw| try o.put(a, "switch", try @import("model_switch.zig").object(a, sw));
+     const ident = srv.config.identity;

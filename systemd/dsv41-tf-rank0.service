@@ -1,15 +1,15 @@
-# TensorFold-Surgical V1.52 — Rank 0 (Head / API on asus :18402)
+# TensorFold-Surgical V1.53 — Rank 0 (Head / API on asus :18402)
 # Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Install on asus: ~/.config/systemd/user/dsv41-tf-rank0.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
-# V1.52 defaults: dsv41-tf-surgical:v1.52-lean (0107 CE1..CE9 formal hardening, ablit_proj & CertNucleus
-# kernel opts, 68.1%-pruned upstream build; rollback: dsv41-tf-surgical:v3-6-cert-t & :golden), Stage-C
-# C1-A hybrid weights, 512K ctx, Plan B runtime abliteration ON (scale=1.0), zero silent fallbacks.
+# V1.53 defaults: dsv41-tf-surgical:v1.53 (clean full Dockerfile build of 0001..0108: per-key CUDA graph
+# failure isolation, pre-capture side-stream drain, /health+/metrics graph-cache surfacing, API key auth,
+# boot-time weight verification; rollback: :v1.52-lean, :v3-6-cert-t, :golden).
 
 [Unit]
-Description=TensorFold-Surgical V1.52 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B + Hardened CertHead TP=2 Rank 0 Head on asus :18402)
+Description=TensorFold-Surgical V1.53 (DeepSeek-V4.1-Flash-1214 Stage-C + Plan B + Hardened CertHead TP=2 Rank 0 Head on asus :18402)
 Conflicts=qwen4-35b-fp8.service dsv41-surgical-v3-rank0.service
 After=network-online.target docker.service
 Wants=network-online.target
@@ -32,6 +32,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -v %h/models/dsv41-tf-assets:/assets:ro \
   -v %h/models/dsv41-tf-stagec-prepared-r0:/prepared:ro \
   -v %h/.local/state/dsv41-tf-surgical/rank-secret:/run/secrets/rank-secret:ro \
+  -v %h/.local/state/dsv41-tf-surgical/api-key:/run/secrets/api-key:ro \
   -v %h/.cache/dsv41-tf-surgical/sessions-r0:/sessions \
   -v %h/.cache/dsv41-tf-surgical/cache-r0:/cache \
   -e TF_EXPERIMENTAL=deepseek \
@@ -58,7 +59,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e TF_DSV41_PREPARED=/prepared \
   -e TF_DSV41_PREPARED_ONLY=1 \
   -e TF_DSV41_PREPARED_WRITE=0 \
-  -e TF_DSV41_PREPARED_VERIFY=0 \
+  -e TF_DSV41_PREPARED_VERIFY=1 \
   -e TF_DSV41_CONTEXT=524288 \
   -e TF_DSV41_POOL_TOKENS=786432 \
   -e TF_DSV41_SLOTS=4 \
@@ -195,8 +196,8 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e NCCL_CUMEM_HOST_ENABLE=0 \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
-  dsv41-tf-surgical:v1.52-lean \
-  tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 524288 --parallel 4 --max-tokens 32768 --reasoning-effort high --metrics-open
+  dsv41-tf-surgical:v1.53 \
+  tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 524288 --parallel 4 --max-tokens 32768 --reasoning-effort high --api-key-file /run/secrets/api-key
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf
 TimeoutStartSec=15min

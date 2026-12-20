@@ -104,9 +104,8 @@ prepare_tf_runtime_and_units() {
   tar -C "${vision_src}" -cf - . | ssh_node "${RANK1_HOST}" "tar -C ~/${TF_CACHE_SUBDIR}/vision -xf -"
 
   ssh_node "${RANK0_HOST}" "if [[ ! -s ~/${TF_STATE_SUBDIR}/rank-secret ]]; then (umask 077; head -c 32 /dev/urandom | base64 > ~/${TF_STATE_SUBDIR}/rank-secret); fi; chmod 600 ~/${TF_STATE_SUBDIR}/rank-secret"
-  local secret_b64
-  secret_b64="$(ssh_node "${RANK0_HOST}" "cat ~/${TF_STATE_SUBDIR}/rank-secret")"
-  ssh_node "${RANK1_HOST}" "umask 077; printf '%s\n' '${secret_b64}' > ~/${TF_STATE_SUBDIR}/rank-secret && chmod 600 ~/${TF_STATE_SUBDIR}/rank-secret"
+  ssh_node "${RANK0_HOST}" "cat ~/${TF_STATE_SUBDIR}/rank-secret" | \
+    ssh_node "${RANK1_HOST}" "umask 077; cat > ~/${TF_STATE_SUBDIR}/rank-secret && chmod 600 ~/${TF_STATE_SUBDIR}/rank-secret"
 
   scp -q -o ConnectTimeout=15 "${TF_PROJECT_DIR}/systemd/${TF_RANK0_UNIT}" "${RANK0_HOST}:~/.config/systemd/user/${TF_RANK0_UNIT}"
   scp -q -o ConnectTimeout=15 "${TF_PROJECT_DIR}/systemd/${TF_RANK1_UNIT}" "${RANK1_HOST}:~/.config/systemd/user/${TF_RANK1_UNIT}"
@@ -130,7 +129,7 @@ poll_health() {
     code="${code:-000}"
     if [[ "${code}" == "200" ]]; then
       if [[ "${check_models}" == "1" ]]; then
-        mcode="$(ssh_node "${host}" "curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${port}/v1/models 2>/dev/null || true")"
+        mcode="$(ssh_node "${host}" "if [[ -s ~/${TF_STATE_SUBDIR}/api-key ]]; then curl -s -m 3 -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer \$(cat ~/${TF_STATE_SUBDIR}/api-key)\" http://127.0.0.1:${port}/v1/models 2>/dev/null || true; else curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${port}/v1/models 2>/dev/null || true; fi")"
         mcode="${mcode:-000}"
         if [[ "${mcode}" == "200" ]]; then
           local dt=$(( $(date +%s) - t0 ))

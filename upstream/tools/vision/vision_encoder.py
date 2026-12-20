@@ -95,9 +95,36 @@ args = SimpleNamespace(**cfg)
 assert args.vision_n_layers > 0
 
 _model = None
+_cuda_ready = False
+_cuda_error = None
 _lock = threading.Lock()
 _video_lock = threading.Lock()
 _last = time.time()
+
+
+def _is_cuda_infra_error(exc: BaseException) -> bool:
+    """True for GPU/CUDA context or memory failures (503 vision_unavailable, not 400 bad image)."""
+    if isinstance(exc, (MediaError, TooManyRows)):
+        return False
+    oom_cls = getattr(torch.cuda, "OutOfMemoryError", None)
+    acc_cls = getattr(torch, "AcceleratorError", None)
+    if oom_cls is not None and isinstance(exc, oom_cls):
+        return True
+    if acc_cls is not None and isinstance(exc, acc_cls):
+        return True
+    if isinstance(exc, RuntimeError):
+        msg = str(exc).lower()
+        if any(k in msg for k in ("cuda error", "out of memory", "cudeviceprimaryctxretain", "cudaerrormemoryallocation")):
+            return True
+    return False
+
+
+def _ping_healthy() -> bool:
+    if _cuda_error is not None:
+        return False
+    if os.environ.get("VISION_PRELOAD", "0") == "1" and not _cuda_ready:
+        return False
+    return True
 
 
 def log(*x):
@@ -106,7 +133,7 @@ def log(*x):
 
 def load():
     """ViT, aligner and the three delimiter vectors, bf16 on the GPU (the reference's dtypes)."""
-    global _model
+    global _model, _cuda_ready, _cuda_error
     if _model is not None:
         return _model
     from safetensors import safe_open
@@ -120,14 +147,22 @@ def load():
             for k in want:
                 if idx[k] == f:
                     sd[k] = h.get_tensor(k)
-    torch.set_default_dtype(torch.bfloat16)
-    torch.set_default_device("cuda")  # as generate.py: the RoPE tables (get_vision_cos_sin) are made on it
-    vit, aligner = ViT(args), Aligner(args)
-    vit.load_state_dict({k[len("vision."):]: v for k, v in sd.items() if k.startswith("vision.")}, strict=True)
-    aligner.load_state_dict({k[len("aligner."):]: v for k, v in sd.items() if k.startswith("aligner.")}, strict=True)
-    vit.eval(), aligner.eval()
-    delim = {k: sd[k].to("cuda", torch.bfloat16) for k in ("image_start", "image_newline", "image_end")}
+    try:
+        torch.set_default_dtype(torch.bfloat16)
+        torch.set_default_device("cuda")  # as generate.py: the RoPE tables (get_vision_cos_sin) are made on it
+        vit, aligner = ViT(args), Aligner(args)
+        vit.load_state_dict({k[len("vision."):]: v for k, v in sd.items() if k.startswith("vision.")}, strict=True)
+        aligner.load_state_dict({k[len("aligner."):]: v for k, v in sd.items() if k.startswith("aligner.")}, strict=True)
+        vit.eval(), aligner.eval()
+        delim = {k: sd[k].to("cuda", torch.bfloat16) for k in ("image_start", "image_newline", "image_end")}
+    except Exception as e:
+        if _is_cuda_infra_error(e):
+            _cuda_ready = False
+            _cuda_error = str(e)[:200]
+        raise
     _model = (vit, aligner, delim)
+    _cuda_ready = True
+    _cuda_error = None
     log(f"loaded {len(sd)} tensors in {time.time() - t0:.1f} s; cuda allocated {torch.cuda.memory_allocated() / 2**30:.2f} GiB")
     return _model
 
@@ -340,7 +375,7 @@ def recv_exact(s, n):
 
 class H(socketserver.BaseRequestHandler):
     def handle(self):
-        global _last
+        global _last, _cuda_ready, _cuda_error
         s = self.request
         while True:
             try:
@@ -353,7 +388,9 @@ class H(socketserver.BaseRequestHandler):
                 req = json.loads(recv_exact(s, n))
                 if req == {"ping": True}:
                     # Never take the encoder or decoder locks or extend the idle unload timer.
-                    pong = b'{"ok":true}'
+                    # Reply with != {"ok":true} when CUDA failed so /health reports vision unhealthy
+                    # and the engine returns 503 vision_unavailable instead of 400 bad image.
+                    pong = b'{"ok":true}' if _ping_healthy() else b'{"ok":false,"error":"cuda_unavailable"}'
                     s.sendall(struct.pack("<I", len(pong)) + pong + struct.pack("<Q", 0))
                     continue
                 if "videos" in req:
@@ -367,8 +404,12 @@ class H(socketserver.BaseRequestHandler):
                 else:
                     imgs, data = handle(req)
                     hdr = {"ok": True, "images": imgs}
-            except Exception as e:  # noqa: BLE001  (the error goes back to the client as a 400)
+            except Exception as e:  # noqa: BLE001  (client errors go back as 400; CUDA OOM closes socket -> 503)
                 log("error:", repr(e))
+                if _is_cuda_infra_error(e):
+                    _cuda_ready = False
+                    _cuda_error = str(e)[:200]
+                    return
                 hdr, data = {"ok": False, "error": str(e)[:500]}, b""
                 if isinstance(e, TooManyRows):
                     hdr["code"] = "too_many_rows"
@@ -395,7 +436,12 @@ def unloader():
 
 if __name__ == "__main__":
     if os.environ.get("VISION_PRELOAD", "0") == "1":
-        load()
+        try:
+            load()
+        except Exception as e:  # noqa: BLE001  (do not block rank 1 text boot; ping reports unhealthy)
+            _cuda_ready = False
+            _cuda_error = str(e)[:200]
+            log("preload failed (sidecar will report unhealthy on ping):", repr(e))
     threading.Thread(target=unloader, daemon=True).start()
     srv = S((a.host, a.port), H)
     log(f"listening on {a.host}:{a.port}")
