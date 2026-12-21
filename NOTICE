@@ -13,6 +13,12 @@ Third-Party Attributions & Reference Specifications:
 1. TensorFold
    https://github.com/ashhart/TensorFold
    Pinned commit: 83b5b7f186570f74066f31454b43f499d54a8628
+   Selective v1.4.7 Apache-2.0 ports (upstream/patches-upstream-147/):
+     - 0001: 76498a8d6f96d6f5e46eefbfa1e42ac77318b011, fb9331496cb75d5647285b654615aa8aa612bd8e, 6297d2c0fae09c85fd5183d0d1a1f64b6239b093 (security hardening)
+     - 0002: 941a8981cd98ec96feeab8d212bef65f05174a76 (host batch-invariance auditor)
+     - 0003: 064d4b6d252e9ee8728dafdc5b984f9ec29a561a (router_glue warp pairing)
+     - 0004: 139772c07dd2ac7dd4494f51ca4ab2ea65d68b17 + common/l2_policy.cuh / cp_async.cuh helpers (opt-in Engram fuse_dec)
+   Vision embedding cache concept (upstream/tools/vision/vision_encoder.py): 2bbecefb0c4889bc3d2c624883784688ef96b432
    Copyright 2026 TensorFold contributors — Apache License, Version 2.0.
    TensorFold's NOTICE reads: "TensorFold / Copyright 2026 TensorFold contributors /
    https://github.com/ashhart/TensorFold".

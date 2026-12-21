@@ -1,0 +1,8 @@
+{
+  "ok": true,
+  "prompt_tokens": 156851,
+  "elapsed_s": 64.0,
+  "prefill_tok_s": 2450.7,
+  "answer": "ALPHA-7742-ZETA",
+  "cuda_fuse_dec": 1
+}

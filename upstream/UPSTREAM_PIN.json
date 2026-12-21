@@ -1,6 +1,6 @@
 {
   "schema_version": "tensorfold-surgical-upstream-pin-v1",
-  "generated_utc": "2026-12-20T10:15:31Z",
+  "generated_utc": "2026-12-21T00:04:06Z",
   "license": "Apache-2.0",
   "tensorfold": {
     "repo": "https://github.com/ashhart/TensorFold.git",
@@ -163,6 +163,66 @@
     "tools/vision/inference/image_processor.py": "8a306545092805afc47f41673c57e06b76cdc97fc234e75ad9a8ebbcdd34c991",
     "tools/vision/inference/vision.py": "5d49edc196a4ef22384abe76d35a40098cbe1e74b586c8f66a2edff4f076b26c",
     "tools/vision/video_frames.py": "2e0613dd11fc5c5b3ac084196683fe3edf9c77856a05c0f8c0903ec87ddeb4b4",
-    "tools/vision/vision_encoder.py": "c41e860a61963dcd04a4b1e0540f1b94f19c515f94aba67f103b666a0a4941f2"
+    "tools/vision/vision_encoder.py": "0bb4e678920965995e996b3020a068d0e3b47ed5017a0334bcc81ddf69865850"
+  },
+  "patches_surgical_count": 15,
+  "patches_surgical_sha256": {
+    "0094-hybrid-surgical-plan-and-prepared.patch": "776aee2d5efff2f6240e41d9813c6ed8671292f592ce82619e7de4af71318489",
+    "0095-lossless-mxfp8-bf16-spine-rms-l2pf.patch": "d7ed3add2295be2c9490d96f368321f3c929ebbc03e911bb32b87bf5bd6f871c",
+    "0096-mixed-tier-moe-decode-and-qmma-prefill.patch": "03229e059c1023d586c462359b2d6c57032bd30b2034315d57a1b14d0e30673e",
+    "0097-lossless-dspark-round-graph.patch": "d6ce4930f7bb601ad08e08ee4ae00a30c3a31203457a82d0afb2426b2993ebf0",
+    "0098-dsv41-logprobs-and-hybrid-expert-topp.patch": "7ba0c14d27920f1fa7b57224f86d2327279a3894a55a7494a5895b832de31913",
+    "0099-dspark-svd-drafter-head.patch": "df1ba917bdb1dc68a62859f4ba3f45e671d81fd289f61883e3370395b257d90e",
+    "0100-cert-int8-target-lm-head.patch": "5494d1ba589a1938c8555ac3fc3f60f2eafedf3ff8c1c804719da17d6727c8fe",
+    "0101-dspark-int4-drafter-head.patch": "fb9fa53868b522fa69e58e388cd4083482f4610bd15177a971105a98c85aabb8",
+    "0102-fast-greedy-chain-and-x3ld-l2-hints.patch": "4194a484087b2fea690b5e5ad93f9967e087398a9e7b9f12b81c45a3878c6d42",
+    "0103-experiment-e-conflog-and-4wt-depth.patch": "2f2c6364e9b599647253a1971f70997afd2aded132a080811b8f2e18a66f9b3e",
+    "0104-runtime-rank2-abliteration.patch": "7afc9d5ef251fd15206ba4b21b8c0fec9e3bddf6df893625813fc59edb76549a",
+    "0105-cert-head-gumbel-topk.patch": "ec25a5adbaba0d27c4f44af252f553a83753147bc465726e8ac04e4f179c6ac2",
+    "0106-cert-head-nucleus.patch": "4c4b0b58ea950fd1e5ebe0bd46212263e67336755dcf873253f9b997c3b8c4ce",
+    "0107-v152-formal-hardening-and-kernel-opts.patch": "24ff1606158b0d5a5ff046a1c8e60205c7b2d541f91e3048f56cbf2290378d59",
+    "0108-v153-graph-cache-resilience-and-cluster-hardening.patch": "982b2ca561ac35e447a7fb65d78370fa67608c40b49f88c4e9871cf7e0fe4af2"
+  },
+  "tensorfold_1_4_7_ports": {
+    "upstream_tag": "v1.4.7",
+    "license": "Apache-2.0",
+    "patch_count": 4,
+    "vision_embed_cache_concept_commit": "2bbecefb0c4889bc3d2c624883784688ef96b432",
+    "ports": [
+      {
+        "patch": "0001-security-hardening-server-and-core.patch",
+        "sha256": "4c5601173e496452e98bfb2d4b16b99cf990a2fdf51ee12b56fc4b95396d186a",
+        "license": "Apache-2.0",
+        "upstream_commits": [
+          "76498a8d6f96d6f5e46eefbfa1e42ac77318b011",
+          "fb9331496cb75d5647285b654615aa8aa612bd8e",
+          "6297d2c0fae09c85fd5183d0d1a1f64b6239b093"
+        ]
+      },
+      {
+        "patch": "0002-batch-invariance-auditor-host.patch",
+        "sha256": "f91273331cd3177ba2086f6efcfd1b30304a2de27b605cb57ae4f7e248d6c65d",
+        "license": "Apache-2.0",
+        "upstream_commits": [
+          "941a8981cd98ec96feeab8d212bef65f05174a76"
+        ]
+      },
+      {
+        "patch": "0003-dsv41-router-glue-warp-pairing.patch",
+        "sha256": "44eb97ae1eb3576240b9bbf7041a872d4e035df44f106a9c6805116f611367a5",
+        "license": "Apache-2.0",
+        "upstream_commits": [
+          "064d4b6d252e9ee8728dafdc5b984f9ec29a561a"
+        ]
+      },
+      {
+        "patch": "0004-dsv41-cuda-engram-fuse-dec.patch",
+        "sha256": "7d95693f0e9879194ccf18b9a5a05e7e3a58cc585be87c885de7efa992669671",
+        "license": "Apache-2.0",
+        "upstream_commits": [
+          "139772c07dd2ac7dd4494f51ca4ab2ea65d68b17"
+        ]
+      }
+    ]
   }
 }

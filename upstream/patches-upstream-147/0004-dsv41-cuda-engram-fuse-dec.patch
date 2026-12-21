@@ -1,0 +1,787 @@
+# TensorFold-Surgical V1.55 Port 0004 — Opt-In Native CUDA Engram fuse_dec
+# Adapted from ashhart/TensorFold (Apache-2.0):
+#   - 139772c07dd2ac7dd4494f51ca4ab2ea65d68b17 (engram_fuse_dec.cuh + wiring)
+#   - zig/kernels/cuda/common/l2_policy.cuh + ld_nc_evict* helpers from v1.4.7
+# Default OFF (TF_DSV41_CUDA_FUSE_DEC=0).
+
+diff --git c/zig/kernels/cuda/common/cp_async.cuh i/zig/kernels/cuda/common/cp_async.cuh
+index 97c45c5d..96e03521 100644
+--- c/zig/kernels/cuda/common/cp_async.cuh
++++ i/zig/kernels/cuda/common/cp_async.cuh
+@@ -68,6 +68,37 @@ __device__ __forceinline__ uint32_t ld_nc32(const void* p) {
+ 
+ #endif
+ 
++__device__ __forceinline__ uint64_t ld_nc_evict_pol() {
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
++    uint64_t p;
++    asm volatile("createpolicy.fractional.L2::evict_first.b64 %0, 1.0;\n" : "=l"(p));
++    return p;
++#else
++    return 0ull;
++#endif
++}
++
++__device__ __forceinline__ uint4 ld_nc_evict(const uint4* p, uint64_t pol) {
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
++    uint4 r;
++    asm volatile("ld.global.nc.L1::no_allocate.L2::cache_hint.v4.u32 {%0, %1, %2, %3}, [%4], %5;\n"
++                 : "=r"(r.x), "=r"(r.y), "=r"(r.z), "=r"(r.w)
++                 : "l"(p), "l"(pol));
++    return r;
++#else
++    (void)pol;
++    return __ldg(p);
++#endif
++}
++
++__device__ __forceinline__ uint4 ld_nc_evict_first(const uint4* p) {
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
++    return ld_nc_evict(p, ld_nc_evict_pol());
++#else
++    return ld_nc(p);
++#endif
++}
++
+ __device__ __forceinline__ uint2 ld_u2_evict_last(const void* p) {
+ #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+     uint64_t pol;
+diff --git c/zig/kernels/cuda/common/l2_policy.cuh i/zig/kernels/cuda/common/l2_policy.cuh
+new file mode 100644
+index 00000000..25009c75
+--- /dev/null
++++ i/zig/kernels/cuda/common/l2_policy.cuh
+@@ -0,0 +1,106 @@
++// L2 cache eviction policies, cache-hinted loads/stores/copies, line discard, and Hopper+ PDL helpers.
++#pragma once
++
++#include <cuda_runtime.h>
++#include <stdint.h>
++
++namespace tf_common {
++
++// L2 cache policy marking streaming lines for early eviction (sm_80+, 0 on older arch).
++__device__ __forceinline__ uint64_t l2_evict_first_policy() {
++#if __CUDA_ARCH__ >= 800
++    uint64_t policy = 0;
++    asm volatile("createpolicy.fractional.L2::evict_first.b64 %0, 1.0;\n" : "=l"(policy));
++    return policy;
++#else
++    return 0;
++#endif
++}
++
++// L2 cache policy pinning reused lines in L2 (sm_80+, 0 on older arch).
++__device__ __forceinline__ uint64_t l2_evict_last_policy() {
++#if __CUDA_ARCH__ >= 800
++    uint64_t policy = 0;
++    asm volatile("createpolicy.fractional.L2::evict_last.b64 %0, 1.0;\n" : "=l"(policy));
++    return policy;
++#else
++    return 0;
++#endif
++}
++
++// 16-byte global load carrying an L2 cache policy when nonzero.
++__device__ __forceinline__ uint4 ld_global_l2(const uint4* ptr, uint64_t policy) {
++#if __CUDA_ARCH__ >= 800
++    if (policy) {
++        uint4 r;
++        asm volatile("ld.global.L2::cache_hint.v4.u32 {%0, %1, %2, %3}, [%4], %5;\n"
++                     : "=r"(r.x), "=r"(r.y), "=r"(r.z), "=r"(r.w)
++                     : "l"(ptr), "l"(policy));
++        return r;
++    }
++#else
++    (void)policy;
++#endif
++    return *ptr;
++}
++
++// 16-byte global store carrying an L2 cache policy when nonzero.
++__device__ __forceinline__ void st_global_l2(uint4* ptr, uint4 val, uint64_t policy) {
++#if __CUDA_ARCH__ >= 800
++    if (policy) {
++        asm volatile("st.global.L2::cache_hint.v4.u32 [%0], {%1, %2, %3, %4}, %5;\n"
++                     :: "l"(ptr), "r"(val.x), "r"(val.y), "r"(val.z), "r"(val.w), "l"(policy)
++                     : "memory");
++        return;
++    }
++#else
++    (void)policy;
++#endif
++    *ptr = val;
++}
++
++// Predicated 16-byte cp.async with L2 cache hint when policy is nonzero, falling back to L2::128B prefetch.
++__device__ __forceinline__ void cp16_l2(void* dst, const void* src, bool pred, uint64_t policy) {
++#if __CUDA_ARCH__ >= 800
++    const int n = pred ? 16 : 0;
++    if (policy) {
++        // Explicit volatile cvta prevents ptxas 13.0 sm_121a from folding extern __shared__ UR into LDGSTS desc[UR].
++        uint64_t d64;
++        asm volatile("cvta.to.shared.u64 %0, %1;\n" : "=l"(d64) : "l"(dst));
++        const uint32_t d = static_cast<uint32_t>(d64);
++        asm volatile("cp.async.cg.shared.global.L2::cache_hint [%0], [%1], 16, %2, %3;\n"
++                     :: "r"(d), "l"(src), "r"(n), "l"(policy));
++    } else {
++        const uint32_t d = static_cast<uint32_t>(__cvta_generic_to_shared(dst));
++        asm volatile("cp.async.cg.shared.global.L2::128B [%0], [%1], 16, %2;\n" :: "r"(d), "l"(src), "r"(n));
++    }
++#else
++    (void)policy;
++    *reinterpret_cast<uint4*>(dst) = pred ? *reinterpret_cast<const uint4*>(src) : make_uint4(0u, 0u, 0u, 0u);
++#endif
++}
++
++// Drop a dead 128-byte-aligned L2 cache line without writing it back to memory (sm_80+).
++__device__ __forceinline__ void discard_l2_128(void* ptr) {
++#if __CUDA_ARCH__ >= 800
++    asm volatile("discard.global.L2 [%0], 128;\n" :: "l"(ptr) : "memory");
++#else
++    (void)ptr;
++#endif
++}
++
++// Signal Hopper+ programmatic dependent launch for the next grid in the stream.
++__device__ __forceinline__ void pdl_launch() {
++#if __CUDA_ARCH__ >= 900
++    asm volatile("griddepcontrol.launch_dependents;\n" ::: "memory");
++#endif
++}
++
++// Wait for the prior grid to finish before reading its outputs under Hopper+ PDL.
++__device__ __forceinline__ void pdl_wait() {
++#if __CUDA_ARCH__ >= 900
++    asm volatile("griddepcontrol.wait;\n" ::: "memory");
++#endif
++}
++
++}  // namespace tf_common
+diff --git c/zig/kernels/cuda/deepseek_v41/engram_fuse_dec.cuh i/zig/kernels/cuda/deepseek_v41/engram_fuse_dec.cuh
+new file mode 100644
+index 00000000..cd65f114
+--- /dev/null
++++ i/zig/kernels/cuda/deepseek_v41/engram_fuse_dec.cuh
+@@ -0,0 +1,247 @@
++// Native CUDA Engram _fuse_dec epilogue (TF_DSV41_CUDA_FUSE_DEC), bit-exact to Triton engram_dec._fuse_dec.
++#pragma once
++
++#include <cstdint>
++#include <cuda_bf16.h>
++#include <cuda_runtime.h>
++
++#include "common/cp_async.cuh"
++#include "common/l2_policy.cuh"
++
++namespace dsv41_glue {
++
++__device__ __forceinline__ void ef_widen8(uint4 v, float (&f)[8]) {
++    f[0] = __uint_as_float(v.x << 16);
++    f[1] = __uint_as_float(v.x & 0xffff0000u);
++    f[2] = __uint_as_float(v.y << 16);
++    f[3] = __uint_as_float(v.y & 0xffff0000u);
++    f[4] = __uint_as_float(v.z << 16);
++    f[5] = __uint_as_float(v.z & 0xffff0000u);
++    f[6] = __uint_as_float(v.w << 16);
++    f[7] = __uint_as_float(v.w & 0xffff0000u);
++}
++
++__device__ __forceinline__ uint32_t ef_bfbits(float x) {
++    unsigned short h;
++    asm("cvt.rn.bf16.f32 %0, %1;" : "=h"(h) : "f"(x));
++    return h;
++}
++
++__device__ __forceinline__ uint4 ef_pack_bf16x8(const float (&f)[8]) {
++    return make_uint4(ef_bfbits(f[0]) | (ef_bfbits(f[1]) << 16), ef_bfbits(f[2]) | (ef_bfbits(f[3]) << 16),
++                      ef_bfbits(f[4]) | (ef_bfbits(f[5]) << 16), ef_bfbits(f[6]) | (ef_bfbits(f[7]) << 16));
++}
++
++__device__ __forceinline__ float ef_max_noftz(float a, float b) {
++    float y;
++    asm("max.f32 %0, %1, %2;" : "=f"(y) : "f"(a), "f"(b));
++    return y;
++}
++
++__device__ __forceinline__ float ef_ex2_approx(float x) {
++    float y;
++    asm("ex2.approx.f32 %0, %1;" : "=f"(y) : "f"(x));
++    return y;
++}
++
++__device__ __forceinline__ float ef_div_full(float a, float b) {
++    float y;
++    asm("div.full.f32 %0, %1, %2;" : "=f"(y) : "f"(a), "f"(b));
++    return y;
++}
++
++// Grid (4, R, 1), block (128, 1, 1): 1 CTA per (stream h, row r); warps 0..2 sum sp, sx, sk in d = 0..D-1 order.
++extern "C" __global__ void __launch_bounds__(128)
++dsv41_engram_fuse_dec(uint16_t* __restrict__ X, long long x_stride, const uint16_t* __restrict__ KV,
++                      long long kv_stride, const float* __restrict__ QK, const float* __restrict__ KEEP,
++                      float* __restrict__ GATE, int R, int D, float eps, float clamp, float sqrt_d, int has_keep,
++                      int has_gate) {
++    const int h = static_cast<int>(blockIdx.x);
++    const int r = static_cast<int>(blockIdx.y);
++    if (h >= 4 || r >= R || D <= 0) return;
++
++    __shared__ __align__(16) uint16_t x_sh[5120];
++    __shared__ __align__(16) float c_sh[3][1024];
++    __shared__ float red_sh[4];
++
++    const int tid = static_cast<int>(threadIdx.x);
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++    const uint64_t pol_last = tf_common::l2_evict_last_policy();
++    const uint64_t pol_first = tf_common::l2_evict_first_policy();
++
++    uint16_t* x_rh = X + static_cast<size_t>(r) * static_cast<size_t>(x_stride) + static_cast<size_t>(h) * static_cast<size_t>(D);
++    const uint16_t* k_rh = KV + static_cast<size_t>(r) * static_cast<size_t>(kv_stride) + static_cast<size_t>(h) * static_cast<size_t>(D);
++    const uint16_t* v_r = KV + static_cast<size_t>(r) * static_cast<size_t>(kv_stride) + 4ull * static_cast<size_t>(D);
++    const float* q_h = QK + static_cast<size_t>(h) * static_cast<size_t>(D);
++
++    float acc = 0.0f;
++
++    if (D == 5120) {
++        uint4 xv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(x_rh + tid * 8), pol_last);
++        uint4 kv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(k_rh + tid * 8), pol_first);
++        uint4 q0 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + tid * 8));
++        uint4 q1 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + tid * 8 + 4));
++
++        for (int t = 0; t < 5; ++t) {
++            *reinterpret_cast<uint4*>(x_sh + t * 1024 + tid * 8) = xv;
++            float xf[8], kf[8], qf[8];
++            ef_widen8(xv, xf);
++            ef_widen8(kv, kf);
++            qf[0] = __uint_as_float(q0.x);
++            qf[1] = __uint_as_float(q0.y);
++            qf[2] = __uint_as_float(q0.z);
++            qf[3] = __uint_as_float(q0.w);
++            qf[4] = __uint_as_float(q1.x);
++            qf[5] = __uint_as_float(q1.y);
++            qf[6] = __uint_as_float(q1.z);
++            qf[7] = __uint_as_float(q1.w);
++
++            float p0[8], p1[8], p2[8];
++#pragma unroll
++            for (int i = 0; i < 8; ++i) {
++                p0[i] = __fmul_rn(__fmul_rn(xf[i], qf[i]), kf[i]);
++                p1[i] = __fmul_rn(xf[i], xf[i]);
++                p2[i] = __fmul_rn(kf[i], kf[i]);
++            }
++            *reinterpret_cast<float4*>(&c_sh[0][tid * 8]) = make_float4(p0[0], p0[1], p0[2], p0[3]);
++            *reinterpret_cast<float4*>(&c_sh[0][tid * 8 + 4]) = make_float4(p0[4], p0[5], p0[6], p0[7]);
++            *reinterpret_cast<float4*>(&c_sh[1][tid * 8]) = make_float4(p1[0], p1[1], p1[2], p1[3]);
++            *reinterpret_cast<float4*>(&c_sh[1][tid * 8 + 4]) = make_float4(p1[4], p1[5], p1[6], p1[7]);
++            *reinterpret_cast<float4*>(&c_sh[2][tid * 8]) = make_float4(p2[0], p2[1], p2[2], p2[3]);
++            *reinterpret_cast<float4*>(&c_sh[2][tid * 8 + 4]) = make_float4(p2[4], p2[5], p2[6], p2[7]);
++            __syncthreads();
++
++            if (t + 1 < 5) {
++                const int coln = (t + 1) * 1024 + tid * 8;
++                xv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(x_rh + coln), pol_last);
++                kv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(k_rh + coln), pol_first);
++                q0 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + coln));
++                q1 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + coln + 4));
++            }
++
++            if (warp < 3 && lane == 0) {
++                const float4* rc = reinterpret_cast<const float4*>(c_sh[warp]);
++#pragma unroll 16
++                for (int j = 0; j < 256; ++j) {
++                    const float4 v4 = rc[j];
++                    acc = __fadd_rn(acc, v4.x);
++                    acc = __fadd_rn(acc, v4.y);
++                    acc = __fadd_rn(acc, v4.z);
++                    acc = __fadd_rn(acc, v4.w);
++                }
++            }
++            if (t + 1 < 5) __syncthreads();
++        }
++    } else {
++        const int NT = (D + 1023) >> 10;
++        for (int t = 0; t < NT; ++t) {
++            const int col = t * 1024 + tid * 8;
++            float p0[8], p1[8], p2[8];
++            if (col < D) {
++                const uint4 xv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(x_rh + col), pol_last);
++                const uint4 kv = tf_common::ld_global_l2(reinterpret_cast<const uint4*>(k_rh + col), pol_first);
++                const uint4 q0 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + col));
++                const uint4 q1 = tf_common::ld_nc_evict_first(reinterpret_cast<const uint4*>(q_h + col + 4));
++                if (D <= 5120) *reinterpret_cast<uint4*>(x_sh + col) = xv;
++                float xf[8], kf[8], qf[8];
++                ef_widen8(xv, xf);
++                ef_widen8(kv, kf);
++                qf[0] = __uint_as_float(q0.x);
++                qf[1] = __uint_as_float(q0.y);
++                qf[2] = __uint_as_float(q0.z);
++                qf[3] = __uint_as_float(q0.w);
++                qf[4] = __uint_as_float(q1.x);
++                qf[5] = __uint_as_float(q1.y);
++                qf[6] = __uint_as_float(q1.z);
++                qf[7] = __uint_as_float(q1.w);
++#pragma unroll
++                for (int i = 0; i < 8; ++i) {
++                    p0[i] = __fmul_rn(__fmul_rn(xf[i], qf[i]), kf[i]);
++                    p1[i] = __fmul_rn(xf[i], xf[i]);
++                    p2[i] = __fmul_rn(kf[i], kf[i]);
++                }
++            } else {
++#pragma unroll
++                for (int i = 0; i < 8; ++i) {
++                    p0[i] = 0.0f;
++                    p1[i] = 0.0f;
++                    p2[i] = 0.0f;
++                }
++            }
++            *reinterpret_cast<float4*>(&c_sh[0][tid * 8]) = make_float4(p0[0], p0[1], p0[2], p0[3]);
++            *reinterpret_cast<float4*>(&c_sh[0][tid * 8 + 4]) = make_float4(p0[4], p0[5], p0[6], p0[7]);
++            *reinterpret_cast<float4*>(&c_sh[1][tid * 8]) = make_float4(p1[0], p1[1], p1[2], p1[3]);
++            *reinterpret_cast<float4*>(&c_sh[1][tid * 8 + 4]) = make_float4(p1[4], p1[5], p1[6], p1[7]);
++            *reinterpret_cast<float4*>(&c_sh[2][tid * 8]) = make_float4(p2[0], p2[1], p2[2], p2[3]);
++            *reinterpret_cast<float4*>(&c_sh[2][tid * 8 + 4]) = make_float4(p2[4], p2[5], p2[6], p2[7]);
++            __syncthreads();
++
++            const int valid_q = (min(1024, D - t * 1024)) >> 2;
++            if (warp < 3 && lane == 0) {
++                const float4* rc = reinterpret_cast<const float4*>(c_sh[warp]);
++                for (int j = 0; j < valid_q; ++j) {
++                    const float4 v4 = rc[j];
++                    acc = __fadd_rn(acc, v4.x);
++                    acc = __fadd_rn(acc, v4.y);
++                    acc = __fadd_rn(acc, v4.z);
++                    acc = __fadd_rn(acc, v4.w);
++                }
++            }
++            __syncthreads();
++        }
++    }
++
++    if (warp < 3 && lane == 0) red_sh[warp] = __fadd_rn(acc, 0.0f);
++    __syncthreads();
++
++    if (tid == 0) {
++        const float dp = red_sh[0];
++        const float sx = red_sh[1];
++        const float sk = red_sh[2];
++        const float fd = static_cast<float>(D);
++        const float rxn = __fdiv_rn(1.0f, __fsqrt_rn(__fadd_rn(__fdiv_rn(sx, fd), eps)));
++        const float rkn = __fdiv_rn(1.0f, __fsqrt_rn(__fadd_rn(__fdiv_rn(sk, fd), eps)));
++        const float dot = __fdiv_rn(__fmul_rn(__fmul_rn(dp, rxn), rkn), sqrt_d);
++        const float g = __fsqrt_rn(ef_max_noftz(fabsf(dot), clamp));
++        const float sg = (dot < 0.0f) ? (-g) : g;
++        const float log2e = __int_as_float(0x3FB8AA3B);
++        float gate = ef_div_full(1.0f, __fadd_rn(ef_ex2_approx(__fmul_rn(-sg, log2e)), 1.0f));
++        if (has_keep) gate = __fmul_rn(gate, KEEP[r]);
++        if (has_gate) GATE[static_cast<size_t>(r) * 4 + h] = gate;
++        red_sh[3] = __fadd_rn(gate, 0.0f);
++    }
++    __syncthreads();
++
++    const float gate = red_sh[3];
++    if (D == 5120) {
++#pragma unroll
++        for (int t = 0; t < 5; ++t) {
++            const int col = t * 1024 + tid * 8;
++            const uint4 xv = *reinterpret_cast<const uint4*>(x_sh + col);
++            const uint4 vv = *reinterpret_cast<const uint4*>(v_r + col);
++            float xf[8], vf[8], yf[8];
++            ef_widen8(xv, xf);
++            ef_widen8(vv, vf);
++#pragma unroll
++            for (int i = 0; i < 8; ++i) yf[i] = __fadd_rn(xf[i], __fmul_rn(gate, vf[i]));
++            tf_common::st_global_l2(reinterpret_cast<uint4*>(x_rh + col), ef_pack_bf16x8(yf), pol_last);
++        }
++    } else {
++        const int n8 = D >> 3;
++        for (int j = tid; j < n8; j += 128) {
++            const int col = j * 8;
++            const uint4 xv = (D <= 5120) ? *reinterpret_cast<const uint4*>(x_sh + col)
++                                         : tf_common::ld_global_l2(reinterpret_cast<const uint4*>(x_rh + col), pol_last);
++            const uint4 vv = *reinterpret_cast<const uint4*>(v_r + col);
++            float xf[8], vf[8], yf[8];
++            ef_widen8(xv, xf);
++            ef_widen8(vv, vf);
++#pragma unroll
++            for (int i = 0; i < 8; ++i) yf[i] = __fadd_rn(xf[i], __fmul_rn(gate, vf[i]));
++            tf_common::st_global_l2(reinterpret_cast<uint4*>(x_rh + col), ef_pack_bf16x8(yf), pol_last);
++        }
++    }
++}
++
++}  // namespace dsv41_glue
+diff --git c/zig/kernels/cuda/deepseek_v41/glue.cu i/zig/kernels/cuda/deepseek_v41/glue.cu
+index 434ac36f..91ce8403 100644
+--- c/zig/kernels/cuda/deepseek_v41/glue.cu
++++ i/zig/kernels/cuda/deepseek_v41/glue.cu
+@@ -1091,3 +1091,5 @@ dsv41_image_merge(const unsigned short* __restrict__ pi, const unsigned short* _
+ }
+ 
+ }  // namespace dsv41_glue
++
++#include "engram_fuse_dec.cuh"
+diff --git c/zig/src/core/contract/dsv41_pending_2.zig i/zig/src/core/contract/dsv41_pending_2.zig
+index 25477c5a..c95880a3 100644
+--- c/zig/src/core/contract/dsv41_pending_2.zig
++++ i/zig/src/core/contract/dsv41_pending_2.zig
+@@ -367,4 +367,5 @@ pub const records = [_]registry.CudaRecord{
+     .{ .launch = .{ .name = "exl3_candidate tf_exl3_prompt_0", .image = "exl3_candidate", .symbol = "tf_exl3_prompt_0", .threads = 256, .dynamic = 0, .cluster = 1, .opt_in = false, .min_sm = 80 }, .usage = @splat(.{ .regs = 0, .static = 0 }), .geometry_pending = false },
+     .{ .launch = .{ .name = "exl3_candidate tf_exl3_prompt_1", .image = "exl3_candidate", .symbol = "tf_exl3_prompt_1", .threads = 256, .dynamic = 0, .cluster = 1, .opt_in = false, .min_sm = 80 }, .usage = @splat(.{ .regs = 0, .static = 0 }), .geometry_pending = false },
+     .{ .launch = .{ .name = "exl3_candidate tf_exl3_prompt_2", .image = "exl3_candidate", .symbol = "tf_exl3_prompt_2", .threads = 256, .dynamic = 0, .cluster = 1, .opt_in = false, .min_sm = 80 }, .usage = @splat(.{ .regs = 0, .static = 0 }), .geometry_pending = false },
++    .{ .launch = .{ .name = "dsv41_glue dsv41_engram_fuse_dec", .image = "dsv41_glue", .symbol = "dsv41_engram_fuse_dec", .threads = 128, .dynamic = 0, .cluster = 1, .opt_in = false, .min_sm = 80 }, .usage = @splat(.{ .regs = 0, .static = 0 }), .geometry_pending = false },
+ };
+diff --git c/zig/src/families/deepseek_v41/block.zig i/zig/src/families/deepseek_v41/block.zig
+index d099d916..7607e149 100644
+--- c/zig/src/families/deepseek_v41/block.zig
++++ i/zig/src/families/deepseek_v41/block.zig
+@@ -137,6 +137,8 @@ pub const Options = struct {
+     router_group_rot: bool = false,
+     /// TF_DSV41_X3LD_EPI: decode x3ld + epilogues as two fused launches (ticket words "s.ex.epi" / "s.dx.epi")
+     x3ld_epi: bool = false,
++    /// TF_DSV41_CUDA_FUSE_DEC: native CUDA Engram _fuse_dec epilogue (default off).
++    cuda_fuse_dec: bool = false,
+     /// KV-only RMS feeding SWA store; separately gated, default off.
+     kv_norm_store: bool = false,
+     /// `r1` off but a twin's bindings that always take its trailing arguments, at their off values (same launches)
+diff --git c/zig/src/families/deepseek_v41/block_moe.zig i/zig/src/families/deepseek_v41/block_moe.zig
+index cde46164..f938d0a4 100644
+--- c/zig/src/families/deepseek_v41/block_moe.zig
++++ i/zig/src/families/deepseek_v41/block_moe.zig
+@@ -505,16 +505,27 @@ pub fn engram(e: *E, L: u32) !void {
+         if (e.o.l2pf_engram_late) try e.prefetchX(L);
+     }
+     const qk = try e.weight("L{d}.engram.qk", .{L}, .f32, &.{ e.cfg.hc_mult, D });
+-    try e.triton("_fuse_dec", .{ n, 1, 1 }, &.{
+-        .{ .name = "X", .arg = try e.streams() },                              .{ .name = "x_stride", .arg = .{ .i = 4 * D } },
+-        .{ .name = "KV", .arg = kv },                                          .{ .name = "kv_stride", .arg = .{ .i = N } },
+-        .{ .name = "QK", .arg = qk },                                          .{ .name = "KEEP", .arg = qk },
+-        .{ .name = "GATE", .arg = qk },                                        .{ .name = "eps", .arg = .{ .f = E.dec(e.cfg.eps) } },
+-        .{ .name = "clamp", .arg = .{ .f = E.dec(e.cfg.engram_gate_clamp) } }, .{ .name = "sqrt_d", .arg = .{ .f = @sqrt(@as(f64, @floatFromInt(D))) } },
+-        .{ .name = "D", .arg = .{ .i = D } },                                  .{ .name = "BK", .arg = .{ .i = 64 } },
+-        .{ .name = "UB", .arg = .{ .i = 1024 } },                              .{ .name = "HAS_KEEP", .arg = .{ .b = false } },
+-        .{ .name = "HAS_GATE", .arg = .{ .b = false } },
+-    });
++    const x = try e.streams();
++    const eps: Arg = .{ .f = E.dec(e.cfg.eps) };
++    const clamp: Arg = .{ .f = E.dec(e.cfg.engram_gate_clamp) };
++    const sqrt_d: Arg = .{ .f = @sqrt(@as(f64, @floatFromInt(D))) };
++    if (e.o.cuda_fuse_dec and e.cfg.hc_mult == 4 and N >= 5 * D and @rem(D, 8) == 0) {
++        try e.ext("tf_dsv41_glue_v1.engram_fuse_dec", &.{
++            x,   .{ .i = 4 * D }, kv,     .{ .i = N }, qk,              .none,           .none,
++            eps, clamp,           sqrt_d, .{ .i = D }, .{ .b = false }, .{ .b = false },
++        });
++    } else {
++        try e.triton("_fuse_dec", .{ n, 1, 1 }, &.{
++            .{ .name = "X", .arg = x },                      .{ .name = "x_stride", .arg = .{ .i = 4 * D } },
++            .{ .name = "KV", .arg = kv },                    .{ .name = "kv_stride", .arg = .{ .i = N } },
++            .{ .name = "QK", .arg = qk },                    .{ .name = "KEEP", .arg = qk },
++            .{ .name = "GATE", .arg = qk },                  .{ .name = "eps", .arg = eps },
++            .{ .name = "clamp", .arg = clamp },              .{ .name = "sqrt_d", .arg = sqrt_d },
++            .{ .name = "D", .arg = .{ .i = D } },            .{ .name = "BK", .arg = .{ .i = 64 } },
++            .{ .name = "UB", .arg = .{ .i = 1024 } },        .{ .name = "HAS_KEEP", .arg = .{ .b = false } },
++            .{ .name = "HAS_GATE", .arg = .{ .b = false } },
++        });
++    }
+ }
+ 
+ /// The final norm (mHC final) and this rank's head columns (fp32 logits).
+diff --git c/zig/src/families/deepseek_v41/block_prefill_moe.zig i/zig/src/families/deepseek_v41/block_prefill_moe.zig
+index 66ff0a50..d11a9a04 100644
+--- c/zig/src/families/deepseek_v41/block_prefill_moe.zig
++++ i/zig/src/families/deepseek_v41/block_prefill_moe.zig
+@@ -266,16 +266,27 @@ pub fn engram(s: *Seg, L: u32) !void {
+     // image positions (TF_DSV41_IMAGES=native): the gate times vision.window's keep (0 there)
+     const keep: ?Arg = if (e.o.image_keep) try e.buf("w.engram.keep", .{}, .f32, &.{n}) else null;
+     if (keep) |k| try e.glue("image_keep", &.{k});
+-    try e.triton("_fuse_dec", .{ n, 1, 1 }, &.{
+-        .{ .name = "X", .arg = try e.streams() },                              .{ .name = "x_stride", .arg = .{ .i = 4 * D } },
+-        .{ .name = "KV", .arg = kv },                                          .{ .name = "kv_stride", .arg = .{ .i = N } },
+-        .{ .name = "QK", .arg = qk },                                          .{ .name = "KEEP", .arg = keep orelse qk },
+-        .{ .name = "GATE", .arg = qk },                                        .{ .name = "eps", .arg = .{ .f = E.dec(e.cfg.eps) } },
+-        .{ .name = "clamp", .arg = .{ .f = E.dec(e.cfg.engram_gate_clamp) } }, .{ .name = "sqrt_d", .arg = .{ .f = @sqrt(@as(f64, @floatFromInt(D))) } },
+-        .{ .name = "D", .arg = .{ .i = D } },                                  .{ .name = "BK", .arg = .{ .i = 64 } },
+-        .{ .name = "UB", .arg = .{ .i = 1024 } },                              .{ .name = "HAS_KEEP", .arg = .{ .b = keep != null } },
+-        .{ .name = "HAS_GATE", .arg = .{ .b = false } },
+-    });
++    const x = try e.streams();
++    const eps: Arg = .{ .f = E.dec(e.cfg.eps) };
++    const clamp: Arg = .{ .f = E.dec(e.cfg.engram_gate_clamp) };
++    const sqrt_d: Arg = .{ .f = @sqrt(@as(f64, @floatFromInt(D))) };
++    if (e.o.cuda_fuse_dec and e.cfg.hc_mult == 4 and N >= 5 * D and @rem(D, 8) == 0) {
++        try e.ext("tf_dsv41_glue_v1.engram_fuse_dec", &.{
++            x,   .{ .i = 4 * D }, kv,     .{ .i = N }, qk,                     keep orelse .none, .none,
++            eps, clamp,           sqrt_d, .{ .i = D }, .{ .b = keep != null }, .{ .b = false },
++        });
++    } else {
++        try e.triton("_fuse_dec", .{ n, 1, 1 }, &.{
++            .{ .name = "X", .arg = x },                      .{ .name = "x_stride", .arg = .{ .i = 4 * D } },
++            .{ .name = "KV", .arg = kv },                    .{ .name = "kv_stride", .arg = .{ .i = N } },
++            .{ .name = "QK", .arg = qk },                    .{ .name = "KEEP", .arg = keep orelse qk },
++            .{ .name = "GATE", .arg = qk },                  .{ .name = "eps", .arg = eps },
++            .{ .name = "clamp", .arg = clamp },              .{ .name = "sqrt_d", .arg = sqrt_d },
++            .{ .name = "D", .arg = .{ .i = D } },            .{ .name = "BK", .arg = .{ .i = 64 } },
++            .{ .name = "UB", .arg = .{ .i = 1024 } },        .{ .name = "HAS_KEEP", .arg = .{ .b = keep != null } },
++            .{ .name = "HAS_GATE", .arg = .{ .b = false } },
++        });
++    }
+ }
+ 
+ /// Mixed-tier backbone prefill MoE: Hot MXFP4 + MXFP8 shared (release_moe prompt) + MUL1 FP8 QMMA (gm2pf/x3gm).
+diff --git c/zig/src/families/deepseek_v41/catalog_geometry.zig i/zig/src/families/deepseek_v41/catalog_geometry.zig
+index e4811f5c..6e486e7a 100644
+--- c/zig/src/families/deepseek_v41/catalog_geometry.zig
++++ i/zig/src/families/deepseek_v41/catalog_geometry.zig
+@@ -51,6 +51,7 @@ pub fn operators(f: dk.ops.Functions) void {
+     };
+     if (f.pick_merge) |fun| note(fun, 1024, 0, 1);
+     if (f.ds_accept_rows) |fun| note(fun, 32, 0, 1);
++    if (f.engram_fuse_dec) |fun| note(fun, 128, 0, 1);
+ }
+ fn gm(f: dk.exl3.Gm) void {
+     note(f.f, f.threads, f.smem, 1);
+diff --git c/zig/src/families/deepseek_v41/env_validate_test.zig i/zig/src/families/deepseek_v41/env_validate_test.zig
+index a77d1371..6a63a789 100644
+--- c/zig/src/families/deepseek_v41/env_validate_test.zig
++++ i/zig/src/families/deepseek_v41/env_validate_test.zig
+@@ -50,7 +50,7 @@ test "DeepSeek strict env: the shared table holds every runtime setting in its f
+         try t.expect(std.mem.startsWith(u8, r.name, "TF_DSV41_") or std.mem.eql(u8, r.name, "TF_EXPERIMENTAL") or std.mem.eql(u8, r.name, "TF_TP_KERNEL_IMAGE") or std.mem.eql(u8, r.name, "TF_SESSIONS_DISK_URING"));
+         counts[@backingInt(group(r))] += 1;
+     };
+-    try t.expectEqual([4]usize{ 124, 74, 45, 54 }, counts);
++    try t.expectEqual([4]usize{ 125, 74, 45, 54 }, counts);
+     try t.expectEqual(e.Kind.path, e.rule("TF_DSV41_LAYER_HASH").kind);
+ }
+ 
+@@ -222,3 +222,12 @@ test "DeepSeek strict env: opening an Engram directory rejects a present blank c
+     // Without ENGRAM_DIR the cache reader is not called and the shared startup blank default remains unchanged.
+     try t.expectEqual(@as(?u64, null), try e.parse("TF_DSV41_ENGRAM_CACHE", ""));
+ }
++
++test "DeepSeek strict env: TF_DSV41_CUDA_FUSE_DEC is opt-in default-off and refuses invalid text" {
++    try t.expectEqual(@as(?u64, null), try e.parse("TF_DSV41_CUDA_FUSE_DEC", null));
++    try t.expectEqual(false, try e.value(bool, "TF_DSV41_CUDA_FUSE_DEC", null, false));
++    try check("TF_DSV41_CUDA_FUSE_DEC", "0", true);
++    try check("TF_DSV41_CUDA_FUSE_DEC", "1", true);
++    for ([_][]const u8{ "", " ", "\t", "2", "true", "on", "bad" }) |raw|
++        try check("TF_DSV41_CUDA_FUSE_DEC", raw, false);
++}
+diff --git c/zig/src/families/deepseek_v41/kernels_glue_ops.zig i/zig/src/families/deepseek_v41/kernels_glue_ops.zig
+index 19fa7866..8626dc24 100644
+--- c/zig/src/families/deepseek_v41/kernels_glue_ops.zig
++++ i/zig/src/families/deepseek_v41/kernels_glue_ops.zig
+@@ -591,3 +591,27 @@ pub fn iotaVis(o: Ops, sel: u64, cnt: u64, pos64: u64, rows: usize, K: usize, ra
+     a.add(@as(c_int, @intCast(ratio)));
+     try o.go(f, .{ rows, 1, 1 }, 256, 0, null, &a);
+ }
++
++/// Native CUDA Engram _fuse_dec epilogue (TF_DSV41_CUDA_FUSE_DEC).
++pub fn engramFuseDec(o: Ops, x: u64, x_stride: i64, kv: u64, kv_stride: i64, qk: u64, keep: u64, gate: u64, rows: usize, D: usize, eps: f32, clamp: f32, sqrt_d: f32, has_keep: bool, has_gate: bool) !void {
++    const f = o.f.engram_fuse_dec orelse return error.Unsupported;
++    if (rows == 0) return;
++    if (D == 0 or (D & 7) != 0 or x_stride < @as(i64, @intCast(4 * D)) or kv_stride < @as(i64, @intCast(5 * D))) return error.Shape;
++    if ((has_keep and keep == 0) or (has_gate and gate == 0)) return error.Shape;
++    var a: cuda.Args = .{};
++    a.add(x);
++    a.add(x_stride);
++    a.add(kv);
++    a.add(kv_stride);
++    a.add(qk);
++    a.add(keep);
++    a.add(gate);
++    a.add(@as(c_int, @intCast(rows)));
++    a.add(@as(c_int, @intCast(D)));
++    a.add(eps);
++    a.add(clamp);
++    a.add(sqrt_d);
++    a.add(@as(c_int, @intFromBool(has_keep)));
++    a.add(@as(c_int, @intFromBool(has_gate)));
++    try o.go(f, .{ 4, rows, 1 }, 128, 0, null, &a);
++}
+diff --git c/zig/src/families/deepseek_v41/kernels_ops.zig i/zig/src/families/deepseek_v41/kernels_ops.zig
+index f2550177..7c6330e8 100644
+--- c/zig/src/families/deepseek_v41/kernels_ops.zig
++++ i/zig/src/families/deepseek_v41/kernels_ops.zig
+@@ -84,6 +84,8 @@ pub const Functions = struct {
+     ds_stage_rows: ?cuda.Function = null,
+     /// glue.cu's device keyed choice (vsample.choose; the sampled rounds' device start); optional
+     vs_choose: ?cuda.Function = null,
++    /// glue.cu's native CUDA Engram _fuse_dec epilogue (TF_DSV41_CUDA_FUSE_DEC); optional
++    engram_fuse_dec: ?cuda.Function = null,
+     /// glue.cu's short-context exact visible-prefix selection (0050: TF_DSV41_SHORT_IDX_SKIP); optional
+     iota_vis: ?cuda.Function = null,
+     pfglue: [pfglue.syms.len]cuda.Function, // pfglue.syms order
+@@ -182,6 +184,7 @@ pub const Functions = struct {
+         f.ds_stage_rows = m_glue.function(glue.ds_stage_rows_sym) catch null;
+         f.iota_vis = m_glue.function("dsv41_iota_vis") catch null;
+         f.vs_choose = m_glue.function(glue.vs_choose_sym) catch null;
++        f.engram_fuse_dec = m_glue.function("dsv41_engram_fuse_dec") catch null;
+         inline for (pfglue.syms, 0..) |name, i| f.pfglue[i] = try m_pfglue.function(name);
+         return f;
+     }
+diff --git c/zig/src/families/deepseek_v41/kernels_replay.zig i/zig/src/families/deepseek_v41/kernels_replay.zig
+index da6ac088..f5c571de 100644
+--- c/zig/src/families/deepseek_v41/kernels_replay.zig
++++ i/zig/src/families/deepseek_v41/kernels_replay.zig
+@@ -206,6 +206,7 @@ pub fn call(k: *const Kernels, s: cuda.Stream, ext: []const u8, func: []const u8
+     if (is(ext, "tf_dsv41_pfdense_v1")) return pfdenseExt(k.others(s), k.linears(s), func, args, kwargs);
+     if (is(ext, "tf_dsv41_l2pace_v1") and is(func, "paced")) return paced(k.others(s), args, kwargs);
+     if (is(ext, "tf_dsv41_l2pf_v1") and is(func, "segments")) return segments(k.others(s), args, kwargs);
++    if (is(ext, "tf_dsv41_glue_v1") and is(func, "engram_fuse_dec")) return engramFuseDec(k.others(s), args, kwargs);
+     if (is(ext, "tf_dsv41_plain_bf16") and (is(func, "gemm") or is(func, "gemm_f32"))) {
+         const pb = k.plain_blas orelse return error.Unsupported;
+         const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "w", "out", "m", "n", "k", "x_rs", "y_rs" } };
+@@ -235,6 +236,7 @@ const route = replay_ops.route;
+ const pfdenseExt = replay_ops.pfdenseExt;
+ const paced = replay_ops.paced;
+ const segments = replay_ops.segments;
++const engramFuseDec = replay_ops.engramFuseDec;
+ 
+ test "arguments by position and keyword" {
+     const shape = [_]i64{ 2, 3 };
+diff --git c/zig/src/families/deepseek_v41/kernels_replay_ops.zig i/zig/src/families/deepseek_v41/kernels_replay_ops.zig
+index ed03dfa7..7da1e21a 100644
+--- c/zig/src/families/deepseek_v41/kernels_replay_ops.zig
++++ i/zig/src/families/deepseek_v41/kernels_replay_ops.zig
+@@ -384,3 +384,34 @@ pub fn segments(o: ops.Ops, args: []const Arg, kwargs: []const Kw) !bool {
+     try o.l2Segments(t.ptr, n, try c.usz(1), try c.usz(2), try c.u(3), try c.boolean(4, false));
+     return true;
+ }
++
++/// tf_dsv41_glue_v1.engram_fuse_dec: native CUDA Engram _fuse_dec epilogue.
++pub fn engramFuseDec(o: ops.Ops, args: []const Arg, kwargs: []const Kw) !bool {
++    const c: Call = .{ .args = args, .kwargs = kwargs, .names = &.{ "x", "x_stride", "kv", "kv_stride", "qk", "keep", "gate", "eps", "clamp", "sqrt_d", "D", "has_keep", "has_gate" } };
++    const x = try c.tensor(0);
++    const kv = try c.tensor(2);
++    const qk = try c.tensor(4);
++    if (x.dtype != .bf16 or kv.dtype != .bf16 or qk.dtype != .f32) return error.WrongArgument;
++    const has_keep = try c.boolean(11, false);
++    const has_gate = try c.boolean(12, false);
++    if (has_keep and (try c.tensor(5)).dtype != .f32) return error.WrongArgument;
++    if (has_gate and (try c.tensor(6)).dtype != .f32) return error.WrongArgument;
++    try @import("kernels_glue_ops.zig").engramFuseDec(
++        o,
++        x.ptr,
++        try c.int(1),
++        kv.ptr,
++        try c.int(3),
++        qk.ptr,
++        if (has_keep) try c.ptr(5) else 0,
++        if (has_gate) try c.ptr(6) else 0,
++        try dim(x, 0),
++        try c.usz(10),
++        @floatCast(try c.float(7)),
++        @floatCast(try c.float(8)),
++        @floatCast(try c.float(9)),
++        has_keep,
++        has_gate,
++    );
++    return true;
++}
+diff --git c/zig/src/families/deepseek_v41/multi_test.zig i/zig/src/families/deepseek_v41/multi_test.zig
+index d0d16750..411da20c 100644
+--- c/zig/src/families/deepseek_v41/multi_test.zig
++++ i/zig/src/families/deepseek_v41/multi_test.zig
+@@ -358,3 +358,48 @@ test "every tensor a piece run or replay run hands Triton is 16-byte aligned (Tr
+         }
+     }
+ }
++
++test "TF_DSV41_CUDA_FUSE_DEC stays off by default and switches decode and prefill Engram epilogue when set" {
++    const env = @import("sys").env;
++    const pf = @import("forward_prefill.zig");
++    _ = env.unsetenv("TF_DSV41_CUDA_FUSE_DEC");
++    defer _ = env.unsetenv("TF_DSV41_CUDA_FUSE_DEC");
++    _ = env.unsetenv("TF_DSV41_LAYER_HASH");
++    _ = env.unsetenv("TF_DSV41_PF_TBO");
++    _ = env.unsetenv("TF_DSV41_PF_OVERLAP");
++    var arena = std.heap.ArenaAllocator.init(testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const cfg: Config = .{};
++    const w = try widths(a);
++    const cases = [_]struct { val: ?[:0]const u8, want: bool }{
++        .{ .val = null, .want = false },
++        .{ .val = "0", .want = false },
++        .{ .val = "1", .want = true },
++    };
++    for (cases) |case| {
++        if (case.val) |val| {
++            try testing.expectEqual(@as(c_int, 0), env.setenv("TF_DSV41_CUDA_FUSE_DEC", val, 1));
++        } else {
++            _ = env.unsetenv("TF_DSV41_CUDA_FUSE_DEC");
++        }
++        var f = @import("forward.zig").Forward.init(a, &cfg, &w, options(), undefined, undefined);
++        var state: pf.State = .{};
++        f.prefill_state = &state;
++        try @import("serve_knobs_apply.zig").apply(&f, a, testing.io, 0);
++        try testing.expectEqual(case.want, f.opts.cuda_fuse_dec);
++        const want = if (case.want) "tf_dsv41_glue_v1.engram_fuse_dec" else "_fuse_dec";
++        const other = if (case.want) "_fuse_dec" else "tf_dsv41_glue_v1.engram_fuse_dec";
++        for ([_][]const calls.Call{
++            try block.emit(a, &cfg, &w, f.opts, &.{1}, 3, 16, false),
++            try bp.emitPrefill(a, &cfg, &w, f.opts, &.{1}, 64, 0, false),
++        }) |cs| {
++            var seen: usize = 0;
++            for (cs) |c| {
++                try testing.expect(!std.mem.eql(u8, c.name, other));
++                if (std.mem.eql(u8, c.name, want)) seen += 1;
++            }
++            try testing.expectEqual(@as(usize, 1), seen);
++        }
++    }
++}
+diff --git c/zig/src/families/deepseek_v41/serve_knobs.zig i/zig/src/families/deepseek_v41/serve_knobs.zig
+index 3d55bd5e..f2324c32 100644
+--- c/zig/src/families/deepseek_v41/serve_knobs.zig
++++ i/zig/src/families/deepseek_v41/serve_knobs.zig
+@@ -130,6 +130,11 @@ pub fn x3ldEpi(get: Get) !bool {
+     return @import("sys").environment.value(bool, "TF_DSV41_X3LD_EPI", get("TF_DSV41_X3LD_EPI"), false);
+ }
+ 
++/// TF_DSV41_CUDA_FUSE_DEC (0 / unset off, 1 on): opt-in native CUDA Engram _fuse_dec epilogue.
++pub fn cudaFuseDec(get: Get) !bool {
++    return @import("sys").environment.value(bool, "TF_DSV41_CUDA_FUSE_DEC", get("TF_DSV41_CUDA_FUSE_DEC"), false);
++}
++
+ /// The decode R1 set (ATTN_SPLIT=4 and seven switches at 1), or TF_DSV41_R1 (wins): R1 runs whole or not at all.
+ pub fn r1(get: Get) !bool {
+     if (get("TF_DSV41_R1")) |v| return @import("sys").environment.value(bool, "TF_DSV41_R1", v, false);
+diff --git c/zig/src/families/deepseek_v41/serve_knobs_apply.zig i/zig/src/families/deepseek_v41/serve_knobs_apply.zig
+index f10ad304..2ab53784 100644
+--- c/zig/src/families/deepseek_v41/serve_knobs_apply.zig
++++ i/zig/src/families/deepseek_v41/serve_knobs_apply.zig
+@@ -25,6 +25,7 @@ const prefillRows = pk.prefillRows;
+ const routerGroupRot = pk.routerGroupRot;
+ const streamRb = pk.streamRb;
+ const x3ldEpi = pk.x3ldEpi;
++const cudaFuseDec = pk.cudaFuseDec;
+ 
+ /// The knobs onto a forward before its buffer plan, on every rank; R1 is read where the forward is made (`r1`).
+ pub fn apply(f: *Forward, a: std.mem.Allocator, io: std.Io, rank: u32) !void {
+@@ -37,6 +38,7 @@ pub fn apply(f: *Forward, a: std.mem.Allocator, io: std.Io, rank: u32) !void {
+     f.opts.kv_norm_store = try kvNormStore(&env);
+     f.opts.router_group_rot = try routerGroupRot(&env);
+     f.opts.x3ld_epi = try x3ldEpi(&env);
++    f.opts.cuda_fuse_dec = try cudaFuseDec(&env);
+     // GB10 L2PF knobs: propagate default & per-site budgets, pacing, delay, site mask, late engram .x, and F2 stripes
+     if (env("TF_DSV41_L2PF_MB")) |v| {
+         const mb = try @import("sys").environment.value(f64, "TF_DSV41_L2PF_MB", v, 12.0);
+@@ -141,6 +143,7 @@ pub fn apply(f: *Forward, a: std.mem.Allocator, io: std.Io, rank: u32) !void {
+     if (f.opts.index_bound) log.info("index bound: decode index scores stop at each row's own keys (_scores_b)", .{});
+     if (f.opts.short_idx_skip) log.info("short-context indexer skip: visible-prefix iota_vis when end <= ratio * index_topk (TF_DSV41_SHORT_IDX_SKIP)", .{});
+     if (f.opts.x3ld_epi) log.info("x3ld epilogues: gateup_epilogue / down_combine fused into the decode expert streamer (TF_DSV41_X3LD_EPI)", .{});
++    if (f.opts.cuda_fuse_dec) log.info("Engram CUDA fuse_dec: native CUDA epilogue enabled (TF_DSV41_CUDA_FUSE_DEC)", .{});
+     if (f.opts.stream_rb == 1) log.info("stream top-k: _stream_pf (the next tile's key loads issued ahead)", .{});
+     if (f.opts.stream_rb > 1) log.info("stream top-k: {d} rows a program (_stream_rb{d})", .{ f.opts.stream_rb, f.opts.stream_rb });
+     if (f.opts.pf_tbo) log.info("prefill tbo: encoder segments two at a time on two streams, x3gm on at most {d} SMs (0: all){s}", .{ dk.exl3.gm_sms_cap, if (f.opts.pf_overlap > 0) "; TF_DSV41_PF_OVERLAP is off under it" else "" });
+diff --git c/zig/src/platform/environment_dsv41_rules.zig i/zig/src/platform/environment_dsv41_rules.zig
+index 71334083..9c872425 100644
+--- c/zig/src/platform/environment_dsv41_rules.zig
++++ i/zig/src/platform/environment_dsv41_rules.zig
+@@ -181,4 +181,5 @@ pub const rules = [_]Rule{
+     .{ .name = "TF_EXL3_ROW_SPLIT_K", .scope = .metal, .kind = .u32, .max = 32, .forms = "a whole slice count from 0 to 32 (0 and 1 keep the default tf_exl3_matmul_row; n > 1 splits the 1-row decode into n K slices with a fixed-order compensated merge)" },
+     .{ .name = "TF_EXL3_FAST", .scope = .metal, .kind = .flag, .forms = "0 or 1 (1 enables pure Metal 3.2 EXL3 fast MoE kernels, fused epilogues and gate_fast on EXL3 packs; default 1)" },
+     .{ .name = "TF_EXL3_FAST_MOE128", .scope = .metal, .kind = .flag, .forms = "0 or 1 (explicitly forces 128-col coalesced MoE on or 16-col W=8 off; unset auto-dispatches by Apple Silicon GPU generation and Ultra die topology)" },
++    .{ .name = "TF_DSV41_CUDA_FUSE_DEC", .scope = .dsv41, .kind = .flag, .blank_default = false, .forms = "0 or 1 (opt-in native CUDA Engram _fuse_dec epilogue; default 0)" },
+ };

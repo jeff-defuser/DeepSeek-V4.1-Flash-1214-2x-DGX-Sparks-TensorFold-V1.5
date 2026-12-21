@@ -114,3 +114,100 @@ def test_vision_encoder_compiles_and_classifies_cuda_infra_errors() -> None:
 
     # Verify ping reply when unhealthy does not equal {"ok":true} (matched by 0087 vision_sidecar.zig).
     assert 'b\'{"ok":false,"error":"cuda_unavailable"}\'' in source
+
+
+def test_vision_embed_cache_lru_pin_disable_and_namespace() -> None:
+    """EmbedCache must bound host RAM via LRU, protect pinned entries, support 0=off, and key by config+index."""
+    source = VISION_SCRIPT.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    wanted_fns = {"_parse_cache_bytes", "_compute_cache_namespace"}
+    wanted_cls = {"EmbedCache"}
+    nodes = [
+        node for node in tree.body
+        if (isinstance(node, ast.FunctionDef) and node.name in wanted_fns)
+        or (isinstance(node, ast.ClassDef) and node.name in wanted_cls)
+    ]
+    assert len(nodes) == 3
+
+    from collections import OrderedDict
+    import hashlib
+    import json
+    import os
+    import tempfile
+    import threading
+
+    ns: dict[str, object] = {
+        "OrderedDict": OrderedDict,
+        "hashlib": hashlib,
+        "json": json,
+        "os": os,
+        "threading": threading,
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(VISION_SCRIPT), "exec"), ns)
+
+    parse_mb = ns["_parse_cache_bytes"]
+    compute_ns = ns["_compute_cache_namespace"]
+    EmbedCache = ns["EmbedCache"]
+
+    assert parse_mb(0) == 0
+    assert parse_mb(256) == 256 << 20
+    for bad in (-1, True, "256"):
+        try:
+            parse_mb(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected ValueError for {bad!r}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        idx = pathlib.Path(tmp) / "model.safetensors.index.json"
+        idx.write_text('{"weight_map":{"vision.a":"s1.safetensors"}}', encoding="utf-8")
+        ns1 = compute_ns({"hidden": 5120, "patch": 14}, tmp)
+        ns1_reordered = compute_ns({"patch": 14, "hidden": 5120}, tmp)
+        assert ns1 == ns1_reordered
+        idx.write_text('{"weight_map":{"vision.a":"s2.safetensors"}}', encoding="utf-8")
+        ns2 = compute_ns({"hidden": 5120, "patch": 14}, tmp)
+        assert ns1 != ns2
+
+    # Zero capacity disables caching completely.
+    off = EmbedCache(0, "ns")
+    k0 = off.key(b"abc")
+    assert off.put(k0, 10, (1, 1, 1, 1), b"x" * 16, 1) is False
+    assert off.acquire(k0) is None
+
+    # LRU + pinning: pinned oldest entry must not be evicted before unpinned newer entry.
+    c = EmbedCache(20, "ns")
+    ka, kb, kc = c.key(b"img-a"), c.key(b"img-b"), c.key(b"img-c")
+    assert c.put(ka, 10, (1, 2, 1, 2), b"A" * 10, 101) is True
+    assert c.put(kb, 10, (1, 2, 1, 2), b"B" * 10, 102) is True
+    assert c.stats()["resident_bytes"] == 20
+
+    # Pin ka while reading it; inserting kc must evict kb instead of ka.
+    ent_a = c.acquire(ka)
+    assert ent_a is not None and ent_a[2] == b"A" * 10
+    assert c.put(kc, 10, (1, 2, 1, 2), b"C" * 10, 103) is True
+    c.release(ka)
+    assert c.acquire(kb) is None
+    assert c.acquire(ka) is not None
+    c.release(ka)
+    st = c.stats()
+    assert st["resident_bytes"] == 20
+    assert st["evictions"] == 1
+    assert st["hits"] == 2
+
+    # Oversized entry is rejected without corrupting existing resident entries.
+    assert c.put(c.key(b"huge"), 100, (1, 1, 1, 1), b"H" * 21, 999) is False
+    assert c.stats()["resident_bytes"] == 20
+
+    # Verify cache lookup runs before measure()/encode() and survives idle unload.
+    handle_pos = source.index("def handle(req):")
+    fetch_pos = source.index("raw = fetch(r)", handle_pos)
+    acquire_pos = source.index("_embed_cache.acquire(ckey)", handle_pos)
+    measure_pos = source.index("patches, types, grid = measure(raw)", handle_pos)
+    encode_pos = source.index("span, g = encode(patches, types, grid)", handle_pos)
+    assert fetch_pos < acquire_pos < measure_pos < encode_pos
+    assert "VISION_EMBED_CACHE_MB" in source
+    assert "TooManyRows" in source[acquire_pos:measure_pos]
+    assert "VISION_EMBED_CACHE_MB=256" in RANK1_UNIT.read_text(encoding="utf-8")
+    assert 'VISION_EMBED_CACHE_MB="${VISION_EMBED_CACHE_MB:-256}"' in LAUNCHER.read_text(encoding="utf-8")

@@ -1,15 +1,15 @@
-# TensorFold-Surgical V1.54 — Rank 0 (Head / API on asus :18402)
+# TensorFold-Surgical V1.55 — Rank 0 (Head / API on asus :18402)
 # Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Install on asus: ~/.config/systemd/user/dsv41-tf-rank0.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
-# V1.54 defaults: dsv41-tf-surgical:v1.54 (103 upstream patches: v1.4.2 + 11 cherry-picks from v1.5.2 +
-# surgical 0094..0108, zero-rebuild memory reclaim, ABLIT_SCALE=0 default; rollback: :v1.53, :v1.52-lean,
-# :v3-6-cert-t, :golden).
+# V1.55 defaults: dsv41-tf-surgical:v1.55 (103 MiaAI + 15 surgical + 4 TensorFold 1.4.7 ports,
+# vision embed cache 256 MiB, ABLIT_SCALE=0 default, TF_DSV41_CUDA_FUSE_DEC=0 default;
+# rollback: :v1.54, :v1.53, :v1.52-lean, :v3-6-cert-t, :golden).
 
 [Unit]
-Description=TensorFold-Surgical V1.54 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 0 Head on asus :18402)
+Description=TensorFold-Surgical V1.55 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 0 Head on asus :18402)
 Conflicts=qwen4-35b-fp8.service dsv41-surgical-v3-rank0.service
 After=network-online.target docker.service
 Wants=network-online.target
@@ -205,7 +205,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e NCCL_PROTO=Simple \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
-  dsv41-tf-surgical:v1.54 \
+  dsv41-tf-surgical:v1.55 \
   tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 327680 --parallel 4 --max-tokens 32768 --reasoning-effort high --api-key-file /run/secrets/api-key
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf

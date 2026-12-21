@@ -166,12 +166,24 @@ RUN cd /tensorfold && \
       git apply --check "$p" && git apply "$p" || exit 1; \
       count=$((count + 1)); \
     done; \
-    echo "Applied ${count} surgical patches" && test "${count}" -ge 15
+    echo "Applied ${count} surgical patches" && test "${count}" -eq 15
 
-# Optional build-time zig unit tests (enable in S1 via --build-arg RUN_ZIG_TESTS=1)
+# Apply selective TensorFold v1.4.7 Apache-2.0 ports (4 patches: security hardening, batch-invariance auditor, router_glue warp pairing, opt-in Engram fuse_dec)
+COPY upstream/patches-upstream-147 /opt/tf-patches-147
+RUN cd /tensorfold && \
+    count=0; \
+    for p in /opt/tf-patches-147/*.patch; do \
+      [ -e "$p" ] || continue; \
+      echo "applying 1.4.7 port $(basename "$p")"; \
+      git apply --check "$p" && git apply "$p" || exit 1; \
+      count=$((count + 1)); \
+    done; \
+    echo "Applied ${count} TensorFold 1.4.7 port patches" && test "${count}" -eq 4
+
+# Optional build-time zig unit tests (enable in S1/staging via --build-arg RUN_ZIG_TESTS=1)
 ARG RUN_ZIG_TESTS=0
 RUN if [ "${RUN_ZIG_TESTS}" = "1" ]; then \
-      cd /tensorfold && /opt/zig/zig build test-dsv41-surgical test-dsv41-shared test-dsv41-sm-host test-dsv41-token-map test-dsv41-state -Doptimize=ReleaseFast -j"${BUILD_JOBS}"; \
+      cd /tensorfold && /opt/zig/zig build test-dsv41-surgical test-dsv41-shared test-dsv41-sm-host test-dsv41-token-map test-dsv41-state test-batch-invariance-host -Doptimize=ReleaseFast -j"${BUILD_JOBS}"; \
     fi
 
 # Build tp_mailbox.fatbin, libtfgrammar.so, dsv41-serve, dsv41-assets, and dsv41-engram-pack
@@ -201,7 +213,7 @@ RUN cd /tensorfold && \
 COPY upstream/tools/vision /opt/tensorfold/share/vision
 COPY NOTICE /opt/tensorfold/share/doc/tensorfold/NOTICE.tensorfold-surgical
 
-ARG IMAGE_HASH=v1.54
+ARG IMAGE_HASH=v1.55
 LABEL tf.hash=${IMAGE_HASH} tf.engine=zig-dsv41-surgical tf.repo=${TF_REPO} tf.ref=${TF_REF}
 ENV PATH=/opt/tensorfold/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:${LD_LIBRARY_PATH}

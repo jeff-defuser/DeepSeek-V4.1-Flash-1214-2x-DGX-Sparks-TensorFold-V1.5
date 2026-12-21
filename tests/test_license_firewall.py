@@ -20,6 +20,8 @@ POLICY_ALLOWLIST = {
     "PLAN_A_V2.md",
     "PLAN_A_V3.md",
     "PLAN_V1_54.md",
+    "PLAN_V1_55.md",
+    "hf-release/README.md",
     "README.md",
     "tests/test_license_firewall.py",
 }
@@ -114,3 +116,58 @@ def test_upstream_patch_pin_integrity() -> None:
     for p in patch_files:
         digest = hashlib.sha256(p.read_bytes()).hexdigest()
         assert pinned_hashes.get(p.name) == digest, f"SHA-256 mismatch for {p.name}"
+
+
+def test_surgical_and_147_patch_and_helper_pin_integrity() -> None:
+    """Verify SHA-256 pinning for patches-surgical (15), patches-upstream-147 (4), and helpers_sha256."""
+    pin = json.loads((PROJECT_ROOT / "upstream" / "UPSTREAM_PIN.json").read_text(encoding="utf-8"))
+
+    # Surgical 0094..0108 (exact 15 patches)
+    assert pin["patches_surgical_count"] == 15
+    surg_dir = PROJECT_ROOT / "patches-surgical"
+    surg_files = sorted(surg_dir.glob("*.patch"))
+    assert len(surg_files) == 15, f"Expected 15 surgical patches, found {len(surg_files)}"
+    surg_hashes = pin["patches_surgical_sha256"]
+    assert len(surg_hashes) == 15
+    for p in surg_files:
+        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        assert surg_hashes.get(p.name) == digest, f"SHA-256 mismatch for surgical patch {p.name}"
+
+    # Selective TensorFold 1.4.7 ports (Apache-2.0, exact 4 patches)
+    ports = pin["tensorfold_1_4_7_ports"]
+    assert ports["license"] == "Apache-2.0"
+    assert ports["patch_count"] == 4
+    p147_dir = PROJECT_ROOT / "upstream" / "patches-upstream-147"
+    p147_files = sorted(p147_dir.glob("*.patch"))
+    assert len(p147_files) == 4, f"Expected 4 TensorFold 1.4.7 port patches, found {len(p147_files)}"
+    p147_map = {entry["patch"]: entry for entry in ports["ports"]}
+    assert len(p147_map) == 4
+    for p in p147_files:
+        entry = p147_map.get(p.name)
+        assert entry is not None, f"Missing UPSTREAM_PIN entry for {p.name}"
+        assert entry["license"] == "Apache-2.0"
+        assert entry["upstream_commits"], f"Missing upstream_commits for {p.name}"
+        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        assert entry["sha256"] == digest, f"SHA-256 mismatch for 1.4.7 port {p.name}"
+
+    # Helpers SHA-256 (including vision_encoder.py)
+    helpers = pin["helpers_sha256"]
+    assert "tools/vision/vision_encoder.py" in helpers
+    for rel, expected_sha in helpers.items():
+        fpath = PROJECT_ROOT / "upstream" / rel
+        assert fpath.is_file(), f"Missing pinned helper: upstream/{rel}"
+        digest = hashlib.sha256(fpath.read_bytes()).hexdigest()
+        assert digest == expected_sha, f"SHA-256 mismatch for helper upstream/{rel}"
+
+
+def test_v155_opt_in_perf_flags_default_off() -> None:
+    """New V1.55 opt-in performance flags must stay default-off in engine knobs, launcher, and systemd units."""
+    p4 = (PROJECT_ROOT / "upstream" / "patches-upstream-147" / "0004-dsv41-cuda-engram-fuse-dec.patch").read_text(encoding="utf-8")
+    assert "+    cuda_fuse_dec: bool = false," in p4
+    assert 'value(bool, "TF_DSV41_CUDA_FUSE_DEC", get("TF_DSV41_CUDA_FUSE_DEC"), false)' in p4
+
+    for rel in ("scripts/launch_tf_tp2.sh", "systemd/dsv41-tf-rank0.service", "systemd/dsv41-tf-rank1.service"):
+        txt = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
+        assert "TF_DSV41_CUDA_FUSE_DEC=1" not in txt, f"{rel} must not enable TF_DSV41_CUDA_FUSE_DEC=1 by default"
+        assert "TF_DSV41_DRAFT_AUTOSKIP=1" not in txt, f"{rel} must not enable TF_DSV41_DRAFT_AUTOSKIP=1 by default"
+        assert "TF_DSV41_DRAFT_AUTOSKIP=2" not in txt, f"{rel} must not enable TF_DSV41_DRAFT_AUTOSKIP=2 by default"

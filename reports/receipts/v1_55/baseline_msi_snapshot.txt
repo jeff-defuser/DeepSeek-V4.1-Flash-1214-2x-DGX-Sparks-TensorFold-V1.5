@@ -1,0 +1,146 @@
+=== MSI /proc/meminfo ===
+MemTotal:       127531732 kB
+MemFree:         4189040 kB
+MemAvailable:    5693424 kB
+Buffers:          159892 kB
+Cached:          2557352 kB
+SwapCached:          456 kB
+Active:          6313328 kB
+Inactive:        2119948 kB
+Active(anon):    5650840 kB
+Inactive(anon):   426724 kB
+Active(file):     662488 kB
+Inactive(file):  1693224 kB
+Unevictable:        8164 kB
+Mlocked:              64 kB
+SwapTotal:      16777212 kB
+SwapFree:       16721764 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:              1212 kB
+Writeback:             0 kB
+AnonPages:       5724012 kB
+Mapped:          1227840 kB
+Shmem:            361552 kB
+KReclaimable:     234208 kB
+Slab:            1395728 kB
+SReclaimable:     234208 kB
+SUnreclaim:      1161520 kB
+KernelStack:        9968 kB
+ShadowCallStack:    2544 kB
+PageTables:        27140 kB
+SecPageTables:    252568 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:    80543076 kB
+Committed_AS:    9946800 kB
+VmallocTotal:   135288315904 kB
+VmallocUsed:      806880 kB
+VmallocChunk:          0 kB
+Percpu:            17120 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:    464896 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+FileHugePages:    626688 kB
+FilePmdMapped:     45056 kB
+CmaTotal:              0 kB
+CmaFree:               0 kB
+Balloon:               0 kB
+GPUActive:             0 kB
+GPUReclaim:            0 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+Hugetlb:               0 kB
+=== MSI docker images ===
+dsv41-tf-surgical:v1.54 41321e0337e3 30GB
+dsv41-tf-surgical:v1.53 269ea65ad276 30GB
+dsv41-tf-surgical:v3-6-cert-t 8949299875fd 30.2GB
+dsv41-tf-surgical:golden fb227164e655 30GB
+dsv41-tf-surgical:v1.52-lean e9ee75ed4fba 30.2GB
+=== MSI tail dsv41-tf logs ===
+info: graph cache draft passes: captured #2, 2 held: MemAvailable 8.82 -> 8.82 GiB (0 MiB)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 2), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info: graph cache row graphs: captured #32, 32 held: MemAvailable 6.75 -> 6.73 GiB (14 MiB)
+info(dsv41): row graphs: capture 32 (6 rows, context bucket 1, part 2), 48 replayed
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 3), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info: graph cache draft passes: captured #4, 4 held: MemAvailable 6.19 -> 6.19 GiB (0 MiB)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 4), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): engram gate slow: r1 seq=133 L1 9.37 ms (rows=1, streams=1)
+info(dsv41): engram gate slow: r1 seq=133 L14 12.87 ms (rows=1, streams=1)
+info: graph cache row graphs: captured #64, 64 held: MemAvailable 7.46 -> 7.44 GiB (14 MiB)
+info(dsv41): row graphs: capture 64 (6 rows, context bucket 25, part 2), 1034 replayed
+info: graph cache row graphs: captured #128, 96 held: MemAvailable 6.77 -> 6.77 GiB (0 MiB)
+info(dsv41): row graphs: capture 128 (16 rows, context bucket 24, part 2), 10632 replayed
+info: graph cache row graphs: captured #256, 96 held: MemAvailable 6.47 -> 6.47 GiB (0 MiB)
+info(dsv41): row graphs: capture 256 (9 rows, context bucket 18, part 2), 19050 replayed
+info(dsv41): row programs: eviction 1 (128 held, max 128), 1684 calls, 6513432 arena bytes
+info(dsv41): row programs: eviction 2 (128 held, max 128), 1724 calls, 6112566 arena bytes
+info(dsv41): row programs: eviction 4 (128 held, max 128), 1724 calls, 6112566 arena bytes
+info(dsv41): row programs: eviction 8 (128 held, max 128), 1725 calls, 6102092 arena bytes
+info(dsv41): row programs: eviction 16 (128 held, max 128), 1724 calls, 6112566 arena bytes
+info(dsv41): row programs: eviction 32 (128 held, max 128), 1724 calls, 6060714 arena bytes
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 64), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): row programs: eviction 64 (128 held, max 128), 1724 calls, 6112566 arena bytes
+info: graph cache row graphs: captured #512, 96 held: MemAvailable 6.22 -> 6.22 GiB (0 MiB)
+info(dsv41): row graphs: capture 512 (24 rows, context bucket 22, part 2), 47738 replayed
+info: graph cache draft passes: captured #8, 8 held: MemAvailable 5.24 -> 5.24 GiB (0 MiB)
+info(dsv41): row programs: eviction 128 (128 held, max 128), 1725 calls, 6058644 arena bytes
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 128), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 192), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 256), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): engram gate slow: r1 seq=57754 L1 5.32 ms (rows=44, streams=4)
+info(dsv41): engram gate slow: r1 seq=66497 L1 89.30 ms (rows=8, streams=2)
+info: graph cache row graphs: captured #1024, 96 held: MemAvailable 6.24 -> 6.24 GiB (0 MiB)
+info(dsv41): row graphs: capture 1024 (3 rows, context bucket 24, part 2), 137660 replayed
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 320), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 384), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 448), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 512), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 576), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 640), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+=== MSI tail dsv41-tf-vision logs ===
+23:19:49 image 183389 B -> 18x31 tokens (578 rows) in 261 ms
+23:20:01 image 144140 B -> 18x31 tokens (578 rows) in 257 ms
+23:20:01 image 107442 B -> 18x31 tokens (578 rows) in 261 ms
+23:20:01 image 144845 B -> 18x31 tokens (578 rows) in 252 ms
+23:20:02 image 164940 B -> 18x31 tokens (578 rows) in 256 ms
+23:20:02 image 50625 B -> 16x19 tokens (322 rows) in 119 ms
+23:20:02 image 213424 B -> 13x15 tokens (210 rows) in 73 ms
+23:20:02 image 168504 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:03 image 177921 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:03 image 261474 B -> 13x18 tokens (249 rows) in 93 ms
+23:20:03 image 275200 B -> 10x18 tokens (192 rows) in 69 ms
+23:20:03 image 171690 B -> 18x31 tokens (578 rows) in 265 ms
+23:20:04 image 161020 B -> 18x31 tokens (578 rows) in 251 ms
+23:20:04 image 81170 B -> 18x31 tokens (578 rows) in 258 ms
+23:20:04 image 170228 B -> 18x31 tokens (578 rows) in 257 ms
+23:20:05 image 122246 B -> 18x31 tokens (578 rows) in 256 ms
+23:20:05 image 90472 B -> 18x31 tokens (578 rows) in 252 ms
+23:20:05 image 63031 B -> 18x31 tokens (578 rows) in 252 ms
+23:20:05 image 119658 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:06 image 164054 B -> 18x31 tokens (578 rows) in 253 ms
+23:20:06 image 65949 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:06 image 104226 B -> 18x31 tokens (578 rows) in 260 ms
+23:20:07 image 90919 B -> 5x35 tokens (182 rows) in 69 ms
+23:20:07 image 103916 B -> 18x31 tokens (578 rows) in 255 ms
+23:20:07 image 115718 B -> 18x31 tokens (578 rows) in 255 ms
+23:20:07 image 184398 B -> 18x31 tokens (578 rows) in 256 ms
+23:20:08 image 183727 B -> 18x31 tokens (578 rows) in 255 ms
+23:20:08 image 124370 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:08 image 128221 B -> 16x25 tokens (418 rows) in 165 ms
+23:20:09 image 108490 B -> 15x20 tokens (317 rows) in 112 ms
+23:20:09 image 108431 B -> 15x20 tokens (317 rows) in 111 ms
+23:20:09 image 277654 B -> 16x25 tokens (418 rows) in 170 ms
+23:20:09 image 289028 B -> 16x25 tokens (418 rows) in 172 ms
+23:20:09 image 81609 B -> 15x20 tokens (317 rows) in 112 ms
+23:20:10 image 181608 B -> 18x31 tokens (578 rows) in 255 ms
+23:20:10 image 13699 B -> 13x13 tokens (184 rows) in 66 ms
+23:20:10 image 164711 B -> 18x31 tokens (578 rows) in 264 ms
+23:20:10 image 154389 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:11 image 183389 B -> 18x31 tokens (578 rows) in 254 ms
+23:20:52 idle: weights unloaded

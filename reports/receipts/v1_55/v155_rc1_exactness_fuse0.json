@@ -1,0 +1,126 @@
+{
+  "results": {
+    "greedy_1": {
+      "sha256": "2ca15f4209b4e37a974f4fe9bfc56579b034ccbc386487849216ea0037c12a4e",
+      "text_head": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47",
+      "usage": {
+        "prompt_tokens": 18,
+        "completion_tokens": 44,
+        "total_tokens": 62,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 0.83,
+      "finish_reason": "stop"
+    },
+    "greedy_2": {
+      "sha256": "c8730be51f94d7af3c8061eab107bd146bc8891b8cb69de24dfb187690e379a2",
+      "text_head": "```python\ndef merge_intervals(intervals):\n    if not intervals:\n        return []\n    intervals = sorted(intervals)\n    ",
+      "usage": {
+        "prompt_tokens": 20,
+        "completion_tokens": 102,
+        "total_tokens": 122,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 1.656,
+      "finish_reason": "stop"
+    },
+    "greedy_3": {
+      "sha256": "361749ef267ed9e81008aa392d1383e3b73665ec16a24c9371dd4a9490d4377b",
+      "text_head": "RoCEv2 assumes the network will not drop packets, so it lacks robust retransmission and congestion recovery mechanisms l",
+      "usage": {
+        "prompt_tokens": 19,
+        "completion_tokens": 76,
+        "total_tokens": 95,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 2.008,
+      "finish_reason": "stop"
+    },
+    "seed_1": {
+      "sha256": "cbd1aef82178a0d76945dfb55d002acc2c80f1140f7cd69386c7b0746e73fb12",
+      "text_head": "Here are three distinct names for a red fox:\n\n1. **Vulpes vulpes** \u2014 its scientific name\n2. **Reynard** \u2014 a traditional ",
+      "usage": {
+        "prompt_tokens": 13,
+        "completion_tokens": 58,
+        "total_tokens": 71,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 1.32,
+      "finish_reason": "stop"
+    },
+    "seed_2": {
+      "sha256": "784020950134007c65ff3349c92efc6430906305c467d9bf2a7eaaa8ea9e1d48",
+      "text_head": "Silver stars shiver in the frozen deep,\nWhile the quiet world lies wrapped in sleep.",
+      "usage": {
+        "prompt_tokens": 13,
+        "completion_tokens": 19,
+        "total_tokens": 32,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 0.576,
+      "finish_reason": "stop"
+    },
+    "seed_3": {
+      "sha256": "6ef99a8175ab95bb08161963f4d97df82681beb60ff71bbb84f44a074b033b2d",
+      "text_head": "Here are four prime numbers between 10 and 50:\n\n**11, 17, 29, 43**\n\n(All are prime: 11, 17, 29, and 43 have no divisors ",
+      "usage": {
+        "prompt_tokens": 15,
+        "completion_tokens": 52,
+        "total_tokens": 67,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 1.1,
+      "finish_reason": "stop"
+    },
+    "prefill_8k": {
+      "sha256": "1bb6fc328b80cbceb1f3fa0d3c8da57211604ad7b6a56bd1af264ff7d1bf97c2",
+      "text_head": "0",
+      "usage": {
+        "prompt_tokens": 7304,
+        "completion_tokens": 2,
+        "total_tokens": 7306,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsed_s": 3.284,
+      "finish_reason": "stop"
+    }
+  },
+  "mismatches": 0,
+  "security_deep_json_schema_status": 400,
+  "security_deep_json_schema_body": "{\"error\": {\"message\": \"response_format: nesting exceeds the 128-level limit\", \"type\": \"invalid_request_error\"}}"
+}

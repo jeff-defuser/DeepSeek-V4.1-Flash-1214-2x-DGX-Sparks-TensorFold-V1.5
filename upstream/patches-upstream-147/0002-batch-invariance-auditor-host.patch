@@ -1,0 +1,1030 @@
+# TensorFold-Surgical V1.55 Port 0002 — Host Batch-Invariance Auditor (test-only)
+# Adapted from ashhart/TensorFold (Apache-2.0):
+#   - 941a8981cd98ec96feeab8d212bef65f05174a76 (canonical_reduce + invariance_audit + host tests)
+# Does NOT wire the 16-row forward cap or alter any default serving path.
+
+diff --git c/build.zig i/build.zig
+index b9a8a11b..67b6c6a9 100644
+--- c/build.zig
++++ i/build.zig
+@@ -157,6 +157,7 @@ pub fn build(b: *std.Build) void {
+     @import("zig/build/exl3_prompt_host.zig").add(b);
+     @import("zig/build/exl3_walk_host.zig").add(b);
+     const compile_kernels = b.step("compile-kernels-all", "Compile all registered CUDA fatbins and Metal runtime libraries without a GPU");
++    @import("zig/build/batch_invariance_host.zig").steps(b, optimize, test_step);
+     @import("zig/build/step.zig").steps(b, test_step);
+     if (b.graph.host.result.os.tag == .macos) {
+         const step5_mods = metalEngineModules(b, b.graph.host, .Debug, draft_ids);
+diff --git c/zig/build/batch_invariance_host.zig i/zig/build/batch_invariance_host.zig
+new file mode 100644
+index 00000000..8da59d2d
+--- /dev/null
++++ i/zig/build/batch_invariance_host.zig
+@@ -0,0 +1,16 @@
++//! test-batch-invariance-host: strict canonical reductions and cross-batch SHA-256 exactness audit.
++const std = @import("std");
++
++/// Debug unless `-Doptimize` is given, so `-Doptimize=ReleaseSafe` runs this step's safe build.
++pub fn steps(b: *std.Build, optimize: std.builtin.OptimizeMode, test_step: *std.Build.Step) void {
++    const mode: std.builtin.OptimizeMode = if (b.user_input_options.contains("optimize")) optimize else .debug;
++    const root = b.createModule(.{
++        .root_source_file = b.path("zig/src/core/batch_invariance/root.zig"),
++        .target = b.graph.host,
++        .optimize = mode,
++    });
++    const desc = "Batch invariance: strict RMSNorm/RoPE/Softmax/GEMM reductions and SHA-256 cross-batch auditor";
++    const step = b.step("test-batch-invariance-host", desc);
++    step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = root })).step);
++    test_step.dependOn(step);
++}
+diff --git c/zig/src/core/batch_invariance/batch_invariance_test.zig i/zig/src/core/batch_invariance/batch_invariance_test.zig
+new file mode 100644
+index 00000000..04dae70a
+--- /dev/null
++++ i/zig/src/core/batch_invariance/batch_invariance_test.zig
+@@ -0,0 +1,356 @@
++//! Adversarial host tests for strict batch-invariant canonical reductions and SHA-256 cross-batch auditing.
++const std = @import("std");
++const bi = @import("root.zig");
++
++fn fillDeterministic(prng: *std.Random.DefaultPrng, out: []f32, scale: f32) void {
++    const rand = prng.random();
++    for (out) |*dst| {
++        const raw: i32 = rand.intRangeAtMost(i32, -256, 256);
++        dst.* = (@as(f32, @floatFromInt(raw)) / 128.0) * scale;
++    }
++}
++
++/// Runs one canonical mini-layer (RMSNorm -> RoPE -> Split-K GEMM -> Softmax) on `batch` streams.
++fn runCanonicalBlock(
++    allocator: std.mem.Allocator,
++    x: []const f32,
++    norm_w: []const f32,
++    cos_t: []const f32,
++    sin_t: []const f32,
++    positions: []const usize,
++    proj_w: []const f32,
++    batch: usize,
++    heads: usize,
++    head_dim: usize,
++    vocab: usize,
++    k_tile: usize,
++    logits_out: []f32,
++    probs_out: []f32,
++) !void {
++    const dim = heads * head_dim;
++    const normed = try allocator.alloc(f32, batch * dim);
++    defer allocator.free(normed);
++    const roped = try allocator.alloc(f32, batch * dim);
++    defer allocator.free(roped);
++
++    try bi.rmsnormBatch(x, norm_w, normed, batch, dim, 1.0e-5);
++    try bi.ropeBatch(normed, cos_t, sin_t, positions, roped, batch, heads, head_dim);
++    try bi.chunkedSplitKGemmBatch(roped, proj_w, logits_out, batch, dim, vocab, k_tile);
++    try bi.softmaxBatch(logits_out, probs_out, batch, vocab);
++}
++
++test "solo c=1 matches concurrent c=8 and c=32 at 0 ULP across permutations and heterogeneous positions" {
++    const gpa = std.testing.allocator;
++    const heads: usize = 4;
++    const head_dim: usize = 16;
++    const dim: usize = heads * head_dim;
++    const vocab: usize = 37;
++    const max_pos: usize = 256;
++    const half = head_dim / 2;
++
++    var prng = std.Random.DefaultPrng.init(0xBA7C_1100);
++    const norm_w = try gpa.alloc(f32, dim);
++    defer gpa.free(norm_w);
++    const proj_w = try gpa.alloc(f32, vocab * dim);
++    defer gpa.free(proj_w);
++    const cos_t = try gpa.alloc(f32, max_pos * half);
++    defer gpa.free(cos_t);
++    const sin_t = try gpa.alloc(f32, max_pos * half);
++    defer gpa.free(sin_t);
++    fillDeterministic(&prng, norm_w, 1.0);
++    fillDeterministic(&prng, proj_w, 0.5);
++    for (0..max_pos) |p| {
++        for (0..half) |i| {
++            const theta = @as(f32, @floatFromInt(p)) * 0.01 * @as(f32, @floatFromInt(i + 1));
++            cos_t[p * half + i] = @cos(theta);
++            sin_t[p * half + i] = @sin(theta);
++        }
++    }
++
++    for ([_]usize{ 8, 32 }) |c_batch| {
++        const xs = try gpa.alloc(f32, c_batch * dim);
++        defer gpa.free(xs);
++        const pos = try gpa.alloc(usize, c_batch);
++        defer gpa.free(pos);
++        fillDeterministic(&prng, xs, 2.5);
++        for (0..c_batch) |s| {
++            // Heterogeneous prompt positions across streams (short, medium, long).
++            pos[s] = (s * 7 + 3) % max_pos;
++        }
++
++        // Run c=1 solo reference for every stream independently.
++        const solo_logits = try gpa.alloc(f32, c_batch * vocab);
++        defer gpa.free(solo_logits);
++        const solo_probs = try gpa.alloc(f32, c_batch * vocab);
++        defer gpa.free(solo_probs);
++        const solo_toks = try gpa.alloc(u32, c_batch);
++        defer gpa.free(solo_toks);
++        const solo_recs = try gpa.alloc(bi.StreamTranscript, c_batch);
++        defer gpa.free(solo_recs);
++
++        for (0..c_batch) |s| {
++            const p1 = [_]usize{pos[s]};
++            try runCanonicalBlock(
++                gpa,
++                xs[s * dim .. (s + 1) * dim],
++                norm_w,
++                cos_t,
++                sin_t,
++                &p1,
++                proj_w,
++                1,
++                heads,
++                head_dim,
++                vocab,
++                bi.default_k_tile,
++                solo_logits[s * vocab .. (s + 1) * vocab],
++                solo_probs[s * vocab .. (s + 1) * vocab],
++            );
++            const arg = try bi.argmaxExact(solo_logits[s * vocab .. (s + 1) * vocab]);
++            solo_toks[s] = arg.index;
++            const kv_dig = try bi.digestKvPrefix(solo_probs[s * vocab .. (s + 1) * vocab]);
++            solo_recs[s] = .{
++                .stream_id = 1000 + s,
++                .steps = 1,
++                .vocab = vocab,
++                .logits = solo_logits[s * vocab .. (s + 1) * vocab],
++                .sampled_tokens = solo_toks[s .. s + 1],
++                .kv_prefix_digest = kv_dig,
++            };
++        }
++
++        // Run concurrent batch in BOTH reversed order and Fisher-Yates shuffled permutation.
++        const perm = try gpa.alloc(usize, c_batch);
++        defer gpa.free(perm);
++        for (0..c_batch) |i| perm[i] = c_batch - 1 - i;
++
++        var first_seal: [32]u8 = undefined;
++        for (0..2) |round| {
++            if (round == 1) {
++                prng.random().shuffle(usize, perm);
++            }
++            const x_perm = try gpa.alloc(f32, c_batch * dim);
++            defer gpa.free(x_perm);
++            const p_perm = try gpa.alloc(usize, c_batch);
++            defer gpa.free(p_perm);
++            for (perm, 0..) |orig, dst_i| {
++                @memcpy(x_perm[dst_i * dim .. (dst_i + 1) * dim], xs[orig * dim .. (orig + 1) * dim]);
++                p_perm[dst_i] = pos[orig];
++            }
++
++            const conc_logits = try gpa.alloc(f32, c_batch * vocab);
++            defer gpa.free(conc_logits);
++            const conc_probs = try gpa.alloc(f32, c_batch * vocab);
++            defer gpa.free(conc_probs);
++            const conc_toks = try gpa.alloc(u32, c_batch);
++            defer gpa.free(conc_toks);
++            const conc_recs = try gpa.alloc(bi.StreamTranscript, c_batch);
++            defer gpa.free(conc_recs);
++
++            try runCanonicalBlock(
++                gpa,
++                x_perm,
++                norm_w,
++                cos_t,
++                sin_t,
++                p_perm,
++                proj_w,
++                c_batch,
++                heads,
++                head_dim,
++                vocab,
++                bi.default_k_tile,
++                conc_logits,
++                conc_probs,
++            );
++            for (perm, 0..) |orig, dst_i| {
++                const row_l = conc_logits[dst_i * vocab .. (dst_i + 1) * vocab];
++                const row_p = conc_probs[dst_i * vocab .. (dst_i + 1) * vocab];
++                const arg = try bi.argmaxExact(row_l);
++                conc_toks[dst_i] = arg.index;
++                conc_recs[dst_i] = .{
++                    .stream_id = 1000 + orig,
++                    .steps = 1,
++                    .vocab = vocab,
++                    .logits = row_l,
++                    .sampled_tokens = conc_toks[dst_i .. dst_i + 1],
++                    .kv_prefix_digest = try bi.digestKvPrefix(row_p),
++                };
++            }
++
++            const receipt = try bi.verifyBatchInvariant(gpa, solo_recs, conc_recs);
++            try std.testing.expect(receipt.all_exact);
++            try std.testing.expectEqual(@as(u32, 0), receipt.max_ulp_diff);
++            try std.testing.expectEqual(@as(usize, 0), receipt.bit_mismatches);
++            try std.testing.expectEqual(@as(usize, 0), receipt.argmax_mismatches);
++            try std.testing.expectEqual(@as(usize, 0), receipt.token_mismatches);
++            try std.testing.expectEqual(@as(usize, 0), receipt.kv_digest_mismatches);
++            try std.testing.expectEqual(c_batch, receipt.streams_checked);
++            try std.testing.expectEqual(c_batch * vocab, receipt.logits_checked);
++            try std.testing.expectEqual(@as(?u64, null), receipt.first_mismatch_stream);
++
++            if (round == 0) {
++                first_seal = receipt.transcript_sha256;
++            } else {
++                // SHA-256 transcript seal must be 100% invariant to concurrent batch permutation.
++                try std.testing.expectEqualSlices(u8, &first_seal, &receipt.transcript_sha256);
++            }
++        }
++    }
++}
++
++test "planted 1-ULP cross-stream bleed, token mismatch, sign-zero drift, and KV digest fault are caught" {
++    const gpa = std.testing.allocator;
++    const vocab: usize = 8;
++    const base_logits = [_]f32{ -1.5, 0.25, 2.5, 2.4999998, -0.0, 0.0, 1.0, -3.0 };
++    var bled_logits = base_logits;
++    bled_logits[2] = try bi.perturbUlps(base_logits[2], -1);
++
++    const tok_ok = [_]u32{2};
++    const tok_bad = [_]u32{3};
++    const kv_ok = try bi.digestKvPrefix(&base_logits);
++    var kv_bad = kv_ok;
++    kv_bad[31] ^= 0x01;
++
++    const solo = [_]bi.StreamTranscript{
++        .{ .stream_id = 10, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++        .{ .stream_id = 20, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++    };
++
++    // 1) Planted 1-ULP logit bleed on stream 20 (passed first to verify canonical stream_id reporting).
++    const conc_bleed = [_]bi.StreamTranscript{
++        .{ .stream_id = 20, .steps = 1, .vocab = vocab, .logits = &bled_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++        .{ .stream_id = 10, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++    };
++    const r_bleed = try bi.verifyBatchInvariant(gpa, &solo, &conc_bleed);
++    try std.testing.expect(!r_bleed.all_exact);
++    try std.testing.expectEqual(@as(u32, 1), r_bleed.max_ulp_diff);
++    try std.testing.expectEqual(@as(usize, 1), r_bleed.bit_mismatches);
++    try std.testing.expectEqual(@as(?u64, 20), r_bleed.first_mismatch_stream);
++    try std.testing.expectEqual(@as(?usize, 2), r_bleed.first_mismatch_pos);
++    try std.testing.expectEqual(@as(?bi.MismatchKind, .logit_bits), r_bleed.first_mismatch_kind);
++
++    // 2) Signed-zero flip (-0.0 -> +0.0) has ULP distance 0 yet is still caught as a bit mismatch.
++    var sign_logits = base_logits;
++    sign_logits[4] = 0.0;
++    const conc_sign = [_]bi.StreamTranscript{
++        .{ .stream_id = 10, .steps = 1, .vocab = vocab, .logits = &sign_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++        .{ .stream_id = 20, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++    };
++    const r_sign = try bi.verifyBatchInvariant(gpa, &solo, &conc_sign);
++    try std.testing.expect(!r_sign.all_exact);
++    try std.testing.expectEqual(@as(u32, 0), r_sign.max_ulp_diff);
++    try std.testing.expectEqual(@as(usize, 1), r_sign.bit_mismatches);
++    try std.testing.expectEqual(@as(usize, 1), r_sign.sign_zero_mismatches);
++
++    // 3) Sampled token mismatch and KV digest mismatch are both caught cleanly.
++    const conc_tok = [_]bi.StreamTranscript{
++        .{ .stream_id = 10, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_bad, .kv_prefix_digest = kv_bad },
++        .{ .stream_id = 20, .steps = 1, .vocab = vocab, .logits = &base_logits, .sampled_tokens = &tok_ok, .kv_prefix_digest = kv_ok },
++    };
++    const r_tok = try bi.verifyBatchInvariant(gpa, &solo, &conc_tok);
++    try std.testing.expect(!r_tok.all_exact);
++    try std.testing.expectEqual(@as(usize, 1), r_tok.token_mismatches);
++    try std.testing.expectEqual(@as(usize, 1), r_tok.kv_digest_mismatches);
++}
++
++test "argmaxExact enforces lowest-ID tie-break including -0.0 vs +0.0 and refuses NaN/Inf" {
++    const tie_neg_pos = [_]f32{ -1.0, -0.0, 0.0, -2.0 };
++    const r1 = try bi.argmaxExact(&tie_neg_pos);
++    try std.testing.expectEqual(@as(u32, 1), r1.index);
++    try std.testing.expectEqual(@as(u32, 0x8000_0000), r1.value_bits);
++
++    const tie_pos_neg = [_]f32{ -1.0, 0.0, -0.0, -2.0 };
++    const r2 = try bi.argmaxExact(&tie_pos_neg);
++    try std.testing.expectEqual(@as(u32, 1), r2.index);
++    try std.testing.expectEqual(@as(u32, 0x0000_0000), r2.value_bits);
++
++    const tie_max = [_]f32{ 3.5, 7.25, 7.25, 7.25 };
++    const r3 = try bi.argmaxExact(&tie_max);
++    try std.testing.expectEqual(@as(u32, 1), r3.index);
++
++    try std.testing.expectError(error.InvalidShape, bi.argmaxExact(&.{}));
++    try std.testing.expectError(error.NonFiniteInput, bi.argmaxExact(&.{ 1.0, std.math.nan(f32), 2.0 }));
++    try std.testing.expectError(error.NonFiniteInput, bi.argmaxExact(&.{ 1.0, std.math.inf(f32) }));
++}
++
++test "padded dummy slots with extreme finite values never contaminate active rows in batch GEMM" {
++    const gpa = std.testing.allocator;
++    const k_dim: usize = 35;
++    const n_dim: usize = 11;
++
++    var prng = std.Random.DefaultPrng.init(0x9ADD_1100);
++    const a_solo = try gpa.alloc(f32, k_dim);
++    defer gpa.free(a_solo);
++    const b_t = try gpa.alloc(f32, n_dim * k_dim);
++    defer gpa.free(b_t);
++    fillDeterministic(&prng, a_solo, 1.5);
++    fillDeterministic(&prng, b_t, 1.5);
++
++    const y_solo = try gpa.alloc(f32, n_dim);
++    defer gpa.free(y_solo);
++    try bi.chunkedSplitKGemmBatch(a_solo, b_t, y_solo, 1, k_dim, n_dim, 8);
++
++    // Pack active row at slot 13 of a 16-row batch surrounded by extreme finite padding values.
++    const a_pad = try gpa.alloc(f32, 16 * k_dim);
++    defer gpa.free(a_pad);
++    for (a_pad, 0..) |*v, i| v.* = if ((i & 1) == 0) 1.0e12 else -1.0e12;
++    @memcpy(a_pad[13 * k_dim .. 14 * k_dim], a_solo);
++
++    const y_pad = try gpa.alloc(f32, 16 * n_dim);
++    defer gpa.free(y_pad);
++    try bi.chunkedSplitKGemmBatch(a_pad, b_t, y_pad, 16, k_dim, n_dim, 8);
++
++    for (0..n_dim) |col| {
++        try std.testing.expectEqual(
++            @as(u32, @bitCast(y_solo[col])),
++            @as(u32, @bitCast(y_pad[13 * n_dim + col])),
++        );
++    }
++}
++
++test "fail-closed guards: NaN/Inf, overflow, aliasing, bad permutations, and OOM unwind" {
++    const gpa = std.testing.allocator;
++
++    // Non-finite inputs and overflow fail closed across all canonical primitives.
++    var out4: [4]f32 = @splat(0.0);
++    const w4 = [_]f32{ 1.0, 1.0, 1.0, 1.0 };
++    const nan4 = [_]f32{ 1.0, std.math.nan(f32), 2.0, 3.0 };
++    try std.testing.expectError(error.NonFiniteInput, bi.pairwiseSumStrict(&nan4));
++    try std.testing.expectError(error.NonFiniteInput, bi.rmsnormBatch(&nan4, &w4, &out4, 1, 4, 1e-5));
++    try std.testing.expectError(error.NonFiniteInput, bi.softmaxBatch(&nan4, &out4, 1, 4));
++
++    const huge4 = [_]f32{ 3.0e38, 3.0e38, 3.0e38, 3.0e38 };
++    try std.testing.expectError(error.NonFiniteOutput, bi.pairwiseSumStrict(&huge4));
++    try std.testing.expectError(error.NonFiniteOutput, bi.rmsnormBatch(&huge4, &w4, &out4, 1, 4, 1e-5));
++    // Variance overflow (mean_sq + eps -> +Inf) must NOT silently yield inv_rms = 0.0.
++    const huge1 = [_]f32{1.8e19};
++    var out1: [1]f32 = @splat(0.0);
++    try std.testing.expectError(error.NonFiniteOutput, bi.rmsnormBatch(&huge1, &.{1.0}, &out1, 1, 1, 1.0e38));
++    try std.testing.expectError(error.NonFiniteOutput, bi.chunkedSplitKGemmBatch(&huge4, &huge4, &out1, 1, 4, 1, 4));
++
++    // Invalid epsilon, invalid batch size, aliasing, and invalid permutations.
++    try std.testing.expectError(error.InvalidEpsilon, bi.rmsnormBatch(&w4, &w4, &out4, 1, 4, 0.0));
++    try std.testing.expectError(error.InvalidBatchSize, bi.softmaxBatch(&w4, &out4, 65, 4));
++    var aliased = [_]f32{ 1.0, 2.0, 3.0, 4.0 };
++    try std.testing.expectError(error.AliasedBuffers, bi.softmaxBatch(&aliased, &aliased, 1, 4));
++
++    const kv = try bi.digestKvPrefix(&w4);
++    const t0 = bi.StreamTranscript{ .stream_id = 1, .steps = 1, .vocab = 4, .logits = &w4, .sampled_tokens = &.{0}, .kv_prefix_digest = kv };
++    const t1 = bi.StreamTranscript{ .stream_id = 2, .steps = 1, .vocab = 4, .logits = &w4, .sampled_tokens = &.{0}, .kv_prefix_digest = kv };
++    try std.testing.expectError(error.PermutationInvalid, bi.verifyBatchInvariant(gpa, &.{ t0, t0 }, &.{ t0, t1 }));
++    try std.testing.expectError(error.PermutationInvalid, bi.verifyBatchInvariant(gpa, &.{t0}, &.{t1}));
++    try std.testing.expectError(error.StreamCountMismatch, bi.verifyBatchInvariant(gpa, &.{t0}, &.{ t0, t1 }));
++
++    // Exhaustive OOM unwind on verifyBatchInvariant.
++    const OomProbe = struct {
++        fn run(a: std.mem.Allocator) !void {
++            const d = try bi.digestKvPrefix(&w4);
++            const s0 = bi.StreamTranscript{ .stream_id = 1, .steps = 1, .vocab = 4, .logits = &w4, .sampled_tokens = &.{0}, .kv_prefix_digest = d };
++            const s1 = bi.StreamTranscript{ .stream_id = 2, .steps = 1, .vocab = 4, .logits = &w4, .sampled_tokens = &.{0}, .kv_prefix_digest = d };
++            const r = try bi.verifyBatchInvariant(a, &.{ s0, s1 }, &.{ s1, s0 });
++            try std.testing.expect(r.all_exact);
++        }
++    };
++    try std.testing.checkAllAllocationFailures(gpa, OomProbe.run, .{});
++}
+diff --git c/zig/src/core/batch_invariance/canonical_reduce.zig i/zig/src/core/batch_invariance/canonical_reduce.zig
+new file mode 100644
+index 00000000..6721d94c
+--- /dev/null
++++ i/zig/src/core/batch_invariance/canonical_reduce.zig
+@@ -0,0 +1,332 @@
++//! Strict IEEE-754 batch-invariant canonical reductions for RMSNorm, RoPE, Softmax, and split-K GEMM.
++const std = @import("std");
++
++pub const max_batch: usize = 64;
++pub const default_tree_chunk: usize = 16;
++pub const default_k_tile: usize = 16;
++
++pub const Error = error{
++    InvalidShape,
++    InvalidEpsilon,
++    InvalidTileConfig,
++    InvalidBatchSize,
++    BufferSizeMismatch,
++    AliasedBuffers,
++    DimensionOverflow,
++    NonFiniteInput,
++    NonFiniteOutput,
++    PermutationInvalid,
++    StreamCountMismatch,
++    OutOfMemory,
++};
++
++fn slicesOverlap(a_ptr: usize, a_bytes: usize, b_ptr: usize, b_bytes: usize) bool {
++    if (a_bytes == 0 or b_bytes == 0) return false;
++    const a_end = std.math.add(usize, a_ptr, a_bytes) catch return true;
++    const b_end = std.math.add(usize, b_ptr, b_bytes) catch return true;
++    return a_ptr < b_end and b_ptr < a_end;
++}
++
++fn checkDisjoint(comptime T: type, a: []const T, b: []const T) Error!void {
++    const a_bytes = std.math.mul(usize, a.len, @sizeOf(T)) catch return error.DimensionOverflow;
++    const b_bytes = std.math.mul(usize, b.len, @sizeOf(T)) catch return error.DimensionOverflow;
++    if (slicesOverlap(@intFromPtr(a.ptr), a_bytes, @intFromPtr(b.ptr), b_bytes)) {
++        return error.AliasedBuffers;
++    }
++}
++
++fn validateFiniteSlice(values: []const f32) Error!void {
++    for (values) |v| {
++        if (!std.math.isFinite(v)) return error.NonFiniteInput;
++    }
++}
++
++/// Zero-allocation strict fixed-order binary carry stack (exact pairwise tree across chunks).
++pub const StrictTreeReducer = struct {
++    stack: [64]f32 = @splat(0.0),
++    mask: u64 = 0,
++
++    pub fn push(self: *StrictTreeReducer, chunk_sum: f32) Error!void {
++        @setFloatMode(.strict);
++        if (!std.math.isFinite(chunk_sum)) return error.NonFiniteOutput;
++        var acc = chunk_sum;
++        var lvl: u6 = 0;
++        while (true) {
++            const bit = @as(u64, 1) << lvl;
++            if ((self.mask & bit) == 0) {
++                self.stack[lvl] = acc;
++                self.mask |= bit;
++                return;
++            }
++            acc = self.stack[lvl] + acc;
++            if (!std.math.isFinite(acc)) return error.NonFiniteOutput;
++            self.mask &= ~bit;
++            if (lvl == 63) return error.DimensionOverflow;
++            lvl += 1;
++        }
++    }
++
++    pub fn finish(self: *const StrictTreeReducer) Error!f32 {
++        @setFloatMode(.strict);
++        if (self.mask == 0) return 0.0;
++        var has_acc = false;
++        var acc: f32 = 0.0;
++        for (0..64) |i| {
++            const bit = @as(u64, 1) << @intCast(i);
++            if ((self.mask & bit) != 0) {
++                if (!has_acc) {
++                    acc = self.stack[i];
++                    has_acc = true;
++                } else {
++                    acc = self.stack[i] + acc;
++                    if (!std.math.isFinite(acc)) return error.NonFiniteOutput;
++                }
++            }
++        }
++        return acc;
++    }
++};
++
++fn reducePairwiseChunkStrict(buf: []f32) Error!f32 {
++    @setFloatMode(.strict);
++    var n = buf.len;
++    while (n > 1) {
++        const half = n / 2;
++        for (0..half) |i| {
++            const s = buf[2 * i] + buf[2 * i + 1];
++            if (!std.math.isFinite(s)) return error.NonFiniteOutput;
++            buf[i] = s;
++        }
++        if ((n & 1) != 0) {
++            buf[half] = buf[n - 1];
++            n = half + 1;
++        } else {
++            n = half;
++        }
++    }
++    return buf[0];
++}
++
++/// Strict batch-invariant pairwise binary-tree sum over `values` using fixed `default_tree_chunk` leaves.
++pub fn pairwiseSumStrict(values: []const f32) Error!f32 {
++    @setFloatMode(.strict);
++    try validateFiniteSlice(values);
++    if (values.len == 0) return 0.0;
++
++    var tree: StrictTreeReducer = .{};
++    var leaf: [default_tree_chunk]f32 = undefined;
++    var i: usize = 0;
++    while (i < values.len) : (i += default_tree_chunk) {
++        const n = @min(default_tree_chunk, values.len - i);
++        @memcpy(leaf[0..n], values[i .. i + n]);
++        const cs = try reducePairwiseChunkStrict(leaf[0..n]);
++        try tree.push(cs);
++    }
++    return tree.finish();
++}
++
++/// Batch-invariant strict RMSNorm: `out[b, d] = (x[b, d] / sqrt(mean(x[b]^2) + eps)) * weight[d]`.
++pub fn rmsnormBatch(
++    x: []const f32,
++    weight: []const f32,
++    out: []f32,
++    batch: usize,
++    dim: usize,
++    eps: f32,
++) Error!void {
++    @setFloatMode(.strict);
++    if (batch == 0 or batch > max_batch) return error.InvalidBatchSize;
++    if (dim == 0) return error.InvalidShape;
++    if (!std.math.isFinite(eps) or eps <= 0.0) return error.InvalidEpsilon;
++
++    const total = std.math.mul(usize, batch, dim) catch return error.DimensionOverflow;
++    if (x.len < total or out.len < total or weight.len < dim) return error.BufferSizeMismatch;
++    try checkDisjoint(f32, x[0..total], out[0..total]);
++    try checkDisjoint(f32, weight[0..dim], out[0..total]);
++    try validateFiniteSlice(x[0..total]);
++    try validateFiniteSlice(weight[0..dim]);
++
++    const inv_dim: f32 = @floatFromInt(dim);
++    var leaf: [default_tree_chunk]f32 = undefined;
++    for (0..batch) |b| {
++        const row = x[b * dim .. (b + 1) * dim];
++        var tree: StrictTreeReducer = .{};
++        var i: usize = 0;
++        while (i < dim) : (i += default_tree_chunk) {
++            const n = @min(default_tree_chunk, dim - i);
++            for (0..n) |j| {
++                const sq = row[i + j] * row[i + j];
++                if (!std.math.isFinite(sq)) return error.NonFiniteOutput;
++                leaf[j] = sq;
++            }
++            const cs = try reducePairwiseChunkStrict(leaf[0..n]);
++            try tree.push(cs);
++        }
++        const sum_sq = try tree.finish();
++        const mean_sq = sum_sq / inv_dim;
++        const variance = mean_sq + eps;
++        const denom = @sqrt(variance);
++        if (!std.math.isFinite(mean_sq) or !std.math.isFinite(variance) or !std.math.isFinite(denom) or denom <= 0.0) {
++            return error.NonFiniteOutput;
++        }
++        const inv_rms = 1.0 / denom;
++        if (!std.math.isFinite(inv_rms)) return error.NonFiniteOutput;
++
++        const dst = out[b * dim .. (b + 1) * dim];
++        for (0..dim) |d| {
++            const y = (row[d] * inv_rms) * weight[d];
++            if (!std.math.isFinite(y)) return error.NonFiniteOutput;
++            dst[d] = y;
++        }
++    }
++}
++
++/// Batch-invariant strict half-split RoPE over `[batch, heads, head_dim]` indexed by `positions[b]`.
++pub fn ropeBatch(
++    x: []const f32,
++    cos_table: []const f32,
++    sin_table: []const f32,
++    positions: []const usize,
++    out: []f32,
++    batch: usize,
++    heads: usize,
++    head_dim: usize,
++) Error!void {
++    @setFloatMode(.strict);
++    if (batch == 0 or batch > max_batch) return error.InvalidBatchSize;
++    if (heads == 0 or head_dim == 0 or (head_dim & 1) != 0) return error.InvalidShape;
++    if (positions.len < batch) return error.BufferSizeMismatch;
++
++    const half = head_dim / 2;
++    const row_elems = std.math.mul(usize, heads, head_dim) catch return error.DimensionOverflow;
++    const total = std.math.mul(usize, batch, row_elems) catch return error.DimensionOverflow;
++    if (x.len < total or out.len < total) return error.BufferSizeMismatch;
++    try checkDisjoint(f32, x[0..total], out[0..total]);
++    try checkDisjoint(f32, cos_table, out[0..total]);
++    try checkDisjoint(f32, sin_table, out[0..total]);
++    try validateFiniteSlice(x[0..total]);
++
++    // Validate every referenced position and table slice before writing any output.
++    for (0..batch) |b| {
++        const pos = positions[b];
++        const base = std.math.mul(usize, pos, half) catch return error.DimensionOverflow;
++        const end = std.math.add(usize, base, half) catch return error.DimensionOverflow;
++        if (end > cos_table.len or end > sin_table.len) return error.BufferSizeMismatch;
++        try validateFiniteSlice(cos_table[base..end]);
++        try validateFiniteSlice(sin_table[base..end]);
++    }
++
++    for (0..batch) |b| {
++        const tbase = positions[b] * half;
++        const cos_row = cos_table[tbase .. tbase + half];
++        const sin_row = sin_table[tbase .. tbase + half];
++        for (0..heads) |h| {
++            const off = b * row_elems + h * head_dim;
++            for (0..half) |i| {
++                const x0 = x[off + i];
++                const x1 = x[off + half + i];
++                const c = cos_row[i];
++                const s = sin_row[i];
++                const y0 = (x0 * c) - (x1 * s);
++                const y1 = (x0 * s) + (x1 * c);
++                if (!std.math.isFinite(y0) or !std.math.isFinite(y1)) return error.NonFiniteOutput;
++                out[off + i] = y0;
++                out[off + half + i] = y1;
++            }
++        }
++    }
++}
++
++/// Batch-invariant strict Softmax over `[batch, dim]` using fixed-chunk pairwise exponent summation.
++pub fn softmaxBatch(
++    logits: []const f32,
++    out: []f32,
++    batch: usize,
++    dim: usize,
++) Error!void {
++    @setFloatMode(.strict);
++    if (batch == 0 or batch > max_batch) return error.InvalidBatchSize;
++    if (dim == 0) return error.InvalidShape;
++
++    const total = std.math.mul(usize, batch, dim) catch return error.DimensionOverflow;
++    if (logits.len < total or out.len < total) return error.BufferSizeMismatch;
++    try checkDisjoint(f32, logits[0..total], out[0..total]);
++    try validateFiniteSlice(logits[0..total]);
++
++    var leaf: [default_tree_chunk]f32 = undefined;
++    for (0..batch) |b| {
++        const row = logits[b * dim .. (b + 1) * dim];
++        const dst = out[b * dim .. (b + 1) * dim];
++        var m = row[0];
++        for (row[1..]) |v| {
++            if (v > m) m = v;
++        }
++        var tree: StrictTreeReducer = .{};
++        var i: usize = 0;
++        while (i < dim) : (i += default_tree_chunk) {
++            const n = @min(default_tree_chunk, dim - i);
++            for (0..n) |j| {
++                const e = @exp(row[i + j] - m);
++                if (!std.math.isFinite(e)) return error.NonFiniteOutput;
++                dst[i + j] = e;
++                leaf[j] = e;
++            }
++            const cs = try reducePairwiseChunkStrict(leaf[0..n]);
++            try tree.push(cs);
++        }
++        const sum_exp = try tree.finish();
++        if (!std.math.isFinite(sum_exp) or sum_exp <= 0.0) return error.NonFiniteOutput;
++        for (0..dim) |d| {
++            const p = dst[d] / sum_exp;
++            if (!std.math.isFinite(p)) return error.NonFiniteOutput;
++            dst[d] = p;
++        }
++    }
++}
++
++/// Batch-invariant chunked split-K GEMM: `out[b, n] = sum_k a[b, k] * b_t[n, k]` with fixed `k_tile`.
++pub fn chunkedSplitKGemmBatch(
++    a: []const f32,
++    b_t: []const f32,
++    out: []f32,
++    batch: usize,
++    k_dim: usize,
++    n_dim: usize,
++    k_tile: usize,
++) Error!void {
++    @setFloatMode(.strict);
++    if (batch == 0 or batch > max_batch) return error.InvalidBatchSize;
++    if (k_dim == 0 or n_dim == 0) return error.InvalidShape;
++    if (k_tile == 0 or k_tile > 64) return error.InvalidTileConfig;
++
++    const a_total = std.math.mul(usize, batch, k_dim) catch return error.DimensionOverflow;
++    const b_total = std.math.mul(usize, n_dim, k_dim) catch return error.DimensionOverflow;
++    const out_total = std.math.mul(usize, batch, n_dim) catch return error.DimensionOverflow;
++    if (a.len < a_total or b_t.len < b_total or out.len < out_total) return error.BufferSizeMismatch;
++    try checkDisjoint(f32, a[0..a_total], out[0..out_total]);
++    try checkDisjoint(f32, b_t[0..b_total], out[0..out_total]);
++    try validateFiniteSlice(a[0..a_total]);
++    try validateFiniteSlice(b_t[0..b_total]);
++
++    var tile_prods: [64]f32 = undefined;
++    for (0..batch) |row| {
++        const a_row = a[row * k_dim .. (row + 1) * k_dim];
++        const y_row = out[row * n_dim .. (row + 1) * n_dim];
++        for (0..n_dim) |col| {
++            const w_row = b_t[col * k_dim .. (col + 1) * k_dim];
++            var tree: StrictTreeReducer = .{};
++            var k0: usize = 0;
++            while (k0 < k_dim) : (k0 += k_tile) {
++                const kn = @min(k_tile, k_dim - k0);
++                for (0..kn) |j| {
++                    const prod = a_row[k0 + j] * w_row[k0 + j];
++                    if (!std.math.isFinite(prod)) return error.NonFiniteOutput;
++                    tile_prods[j] = prod;
++                }
++                const tile_sum = try reducePairwiseChunkStrict(tile_prods[0..kn]);
++                try tree.push(tile_sum);
++            }
++            y_row[col] = try tree.finish();
++        }
++    }
++}
+diff --git c/zig/src/core/batch_invariance/invariance_audit.zig i/zig/src/core/batch_invariance/invariance_audit.zig
+new file mode 100644
+index 00000000..4dcb90a1
+--- /dev/null
++++ i/zig/src/core/batch_invariance/invariance_audit.zig
+@@ -0,0 +1,251 @@
++//! Cross-batch exactness audit engine, lowest-ID argmax verifier, and SHA-256 sealed transcript receipt.
++const std = @import("std");
++const cr = @import("canonical_reduce.zig");
++
++pub const Error = cr.Error;
++
++pub const ArgmaxResult = struct {
++    index: u32,
++    value: f32,
++    value_bits: u32,
++};
++
++pub const MismatchKind = enum {
++    logit_bits,
++    argmax_token,
++    sampled_token,
++    kv_prefix_digest,
++};
++
++/// One stream's inference transcript (solo `c=1` or concurrent `c=2..64`).
++pub const StreamTranscript = struct {
++    stream_id: u64,
++    steps: usize,
++    vocab: usize,
++    logits: []const f32,
++    sampled_tokens: []const u32,
++    kv_prefix_digest: [32]u8,
++};
++
++/// Permutation-invariant sealed receipt certifying solo (`c=1`) vs concurrent (`c=2..64`) exactness.
++pub const InvarianceReceipt = struct {
++    all_exact: bool = true,
++    streams_checked: usize = 0,
++    steps_checked: usize = 0,
++    logits_checked: usize = 0,
++    max_ulp_diff: u32 = 0,
++    bit_mismatches: usize = 0,
++    sign_zero_mismatches: usize = 0,
++    argmax_mismatches: usize = 0,
++    token_mismatches: usize = 0,
++    kv_digest_mismatches: usize = 0,
++    first_mismatch_stream: ?u64 = null,
++    first_mismatch_pos: ?usize = null,
++    first_mismatch_kind: ?MismatchKind = null,
++    transcript_sha256: [32]u8 = @splat(0),
++};
++
++/// Exact lowest-ID argmax over finite f32 logits (deterministic on ties including `-0.0` vs `+0.0`).
++pub fn argmaxExact(logits: []const f32) Error!ArgmaxResult {
++    @setFloatMode(.strict);
++    if (logits.len == 0) return error.InvalidShape;
++    if (logits.len > std.math.maxInt(u32)) return error.DimensionOverflow;
++
++    for (logits) |v| {
++        if (!std.math.isFinite(v)) return error.NonFiniteInput;
++    }
++
++    var best_idx: usize = 0;
++    var best_val: f32 = logits[0];
++    for (logits[1..], 1..) |v, i| {
++        // Strict `>`: any tie (including `-0.0 == +0.0`) preserves the lowest token ID.
++        if (v > best_val) {
++            best_val = v;
++            best_idx = i;
++        }
++    }
++    return .{
++        .index = @intCast(best_idx),
++        .value = best_val,
++        .value_bits = @bitCast(best_val),
++    };
++}
++
++fn floatToOrdered(x: f32) i64 {
++    if (x == 0.0) return 0;
++    const bits: u32 = @bitCast(x);
++    if ((bits & 0x8000_0000) != 0) {
++        return -@as(i64, @intCast(bits & 0x7FFF_FFFF));
++    }
++    return @as(i64, @intCast(bits));
++}
++
++/// Exact ordered IEEE-754 ULP distance between two finite f32 values (`+0.0` and `-0.0` have ULP distance `0`).
++pub fn ulpDistance(a: f32, b: f32) Error!u32 {
++    if (!std.math.isFinite(a) or !std.math.isFinite(b)) return error.NonFiniteInput;
++    const oa = floatToOrdered(a);
++    const ob = floatToOrdered(b);
++    const diff = if (oa >= ob) oa - ob else ob - oa;
++    return @intCast(diff);
++}
++
++/// Perturbs a finite f32 logit by `delta_ulps` (planted fault injector for audit self-tests).
++pub fn perturbUlps(value: f32, delta_ulps: i32) Error!f32 {
++    if (!std.math.isFinite(value)) return error.NonFiniteInput;
++    const ord = floatToOrdered(value) + @as(i64, delta_ulps);
++    const max_ord: i64 = 0x7F7F_FFFF;
++    if (ord > max_ord or ord < -max_ord) return error.NonFiniteOutput;
++    if (ord == 0) return 0.0;
++    if (ord < 0) {
++        const mag: u32 = @intCast(-ord);
++        return @bitCast(mag | 0x8000_0000);
++    }
++    const mag: u32 = @intCast(ord);
++    return @bitCast(mag);
++}
++
++const StreamPair = struct {
++    stream_id: u64,
++    solo_idx: usize,
++    conc_idx: usize,
++};
++
++fn pairLess(_: void, a: StreamPair, b: StreamPair) bool {
++    return a.stream_id < b.stream_id;
++}
++
++fn recordMismatch(r: *InvarianceReceipt, sid: u64, pos: usize, kind: MismatchKind) void {
++    r.all_exact = false;
++    if (r.first_mismatch_stream == null) {
++        r.first_mismatch_stream = sid;
++        r.first_mismatch_pos = pos;
++        r.first_mismatch_kind = kind;
++    }
++}
++
++fn hashU64Le(hasher: *std.crypto.hash.sha2.Sha256, v: u64) void {
++    var b: [8]u8 = undefined;
++    std.mem.writeInt(u64, &b, v, .little);
++    hasher.update(&b);
++}
++
++fn hashU32Le(hasher: *std.crypto.hash.sha2.Sha256, v: u32) void {
++    var b: [4]u8 = undefined;
++    std.mem.writeInt(u32, &b, v, .little);
++    hasher.update(&b);
++}
++
++/// Computes a deterministic SHA-256 digest over a stream's KV / prefix cache f32 state.
++pub fn digestKvPrefix(kv_state: []const f32) Error![32]u8 {
++    for (kv_state) |v| {
++        if (!std.math.isFinite(v)) return error.NonFiniteInput;
++    }
++    var h = std.crypto.hash.sha2.Sha256.init(.{});
++    h.update("TF-KV-PREFIX-V1");
++    hashU64Le(&h, kv_state.len);
++    for (kv_state) |v| {
++        hashU32Le(&h, @bitCast(v));
++    }
++    var out: [32]u8 = undefined;
++    h.final(&out);
++    return out;
++}
++
++/// Verifies bit-exact equivalence between solo (`c=1`) and concurrent (`c=2..64`) transcripts in any stream order.
++pub fn verifyBatchInvariant(
++    allocator: std.mem.Allocator,
++    solo: []const StreamTranscript,
++    concurrent: []const StreamTranscript,
++) Error!InvarianceReceipt {
++    if (solo.len == 0 or solo.len > cr.max_batch) return error.InvalidBatchSize;
++    if (solo.len != concurrent.len) return error.StreamCountMismatch;
++
++    const pairs = try allocator.alloc(StreamPair, solo.len);
++    defer allocator.free(pairs);
++
++    // Validate bijection between solo and concurrent stream IDs with zero duplicates.
++    for (solo, 0..) |st, i| {
++        for (solo[0..i]) |prev| {
++            if (prev.stream_id == st.stream_id) return error.PermutationInvalid;
++        }
++        var found: ?usize = null;
++        for (concurrent, 0..) |ct, j| {
++            if (ct.stream_id == st.stream_id) {
++                if (found != null) return error.PermutationInvalid;
++                found = j;
++            }
++        }
++        const ci = found orelse return error.PermutationInvalid;
++        pairs[i] = .{ .stream_id = st.stream_id, .solo_idx = i, .conc_idx = ci };
++    }
++
++    // Sort canonically by ascending stream_id so receipts and SHA-256 seals are permutation-invariant.
++    std.mem.sort(StreamPair, pairs, {}, pairLess);
++
++    var receipt: InvarianceReceipt = .{};
++    var h = std.crypto.hash.sha2.Sha256.init(.{});
++    h.update("TF-BATCH-INVAR-V1");
++    hashU64Le(&h, pairs.len);
++
++    for (pairs) |pair| {
++        const s = solo[pair.solo_idx];
++        const c = concurrent[pair.conc_idx];
++        if (s.steps == 0 or s.vocab == 0) return error.InvalidShape;
++        if (s.steps != c.steps or s.vocab != c.vocab) return error.BufferSizeMismatch;
++        const logit_len = std.math.mul(usize, s.steps, s.vocab) catch return error.DimensionOverflow;
++        if (s.logits.len != logit_len or c.logits.len != logit_len) return error.BufferSizeMismatch;
++        if (s.sampled_tokens.len != s.steps or c.sampled_tokens.len != s.steps) return error.BufferSizeMismatch;
++
++        receipt.streams_checked += 1;
++        hashU64Le(&h, s.stream_id);
++        hashU64Le(&h, s.steps);
++        hashU64Le(&h, s.vocab);
++
++        for (0..s.steps) |t| {
++            receipt.steps_checked += 1;
++            const s_row = s.logits[t * s.vocab .. (t + 1) * s.vocab];
++            const c_row = c.logits[t * s.vocab .. (t + 1) * s.vocab];
++
++            const s_arg = try argmaxExact(s_row);
++            const c_arg = try argmaxExact(c_row);
++            if (s_arg.index != c_arg.index) {
++                receipt.argmax_mismatches += 1;
++                recordMismatch(&receipt, s.stream_id, t, .argmax_token);
++            }
++
++            for (0..s.vocab) |v_idx| {
++                const pos = t * s.vocab + v_idx;
++                const sb: u32 = @bitCast(s_row[v_idx]);
++                const cb: u32 = @bitCast(c_row[v_idx]);
++                receipt.logits_checked += 1;
++                hashU32Le(&h, sb);
++                hashU32Le(&h, cb);
++                if (sb != cb) {
++                    receipt.bit_mismatches += 1;
++                    const ulp = try ulpDistance(s_row[v_idx], c_row[v_idx]);
++                    if (ulp == 0) receipt.sign_zero_mismatches += 1;
++                    if (ulp > receipt.max_ulp_diff) receipt.max_ulp_diff = ulp;
++                    recordMismatch(&receipt, s.stream_id, pos, .logit_bits);
++                }
++            }
++
++            hashU32Le(&h, s.sampled_tokens[t]);
++            hashU32Le(&h, c.sampled_tokens[t]);
++            if (s.sampled_tokens[t] != c.sampled_tokens[t]) {
++                receipt.token_mismatches += 1;
++                recordMismatch(&receipt, s.stream_id, t, .sampled_token);
++            }
++        }
++
++        h.update(&s.kv_prefix_digest);
++        h.update(&c.kv_prefix_digest);
++        if (!std.mem.eql(u8, &s.kv_prefix_digest, &c.kv_prefix_digest)) {
++            receipt.kv_digest_mismatches += 1;
++            recordMismatch(&receipt, s.stream_id, 0, .kv_prefix_digest);
++        }
++    }
++
++    h.update(&.{@intFromBool(receipt.all_exact)});
++    h.final(&receipt.transcript_sha256);
++    return receipt;
++}
+diff --git c/zig/src/core/batch_invariance/root.zig i/zig/src/core/batch_invariance/root.zig
+new file mode 100644
+index 00000000..7adb4759
+--- /dev/null
++++ i/zig/src/core/batch_invariance/root.zig
+@@ -0,0 +1,28 @@
++//! Pure-Zig strict batch-invariant canonical reductions and SHA-256 sealed cross-batch exactness auditor.
++pub const canonical_reduce = @import("canonical_reduce.zig");
++pub const invariance_audit = @import("invariance_audit.zig");
++
++pub const Error = canonical_reduce.Error;
++pub const max_batch = canonical_reduce.max_batch;
++pub const default_tree_chunk = canonical_reduce.default_tree_chunk;
++pub const default_k_tile = canonical_reduce.default_k_tile;
++pub const StrictTreeReducer = canonical_reduce.StrictTreeReducer;
++pub const pairwiseSumStrict = canonical_reduce.pairwiseSumStrict;
++pub const rmsnormBatch = canonical_reduce.rmsnormBatch;
++pub const ropeBatch = canonical_reduce.ropeBatch;
++pub const softmaxBatch = canonical_reduce.softmaxBatch;
++pub const chunkedSplitKGemmBatch = canonical_reduce.chunkedSplitKGemmBatch;
++
++pub const ArgmaxResult = invariance_audit.ArgmaxResult;
++pub const MismatchKind = invariance_audit.MismatchKind;
++pub const StreamTranscript = invariance_audit.StreamTranscript;
++pub const InvarianceReceipt = invariance_audit.InvarianceReceipt;
++pub const argmaxExact = invariance_audit.argmaxExact;
++pub const ulpDistance = invariance_audit.ulpDistance;
++pub const perturbUlps = invariance_audit.perturbUlps;
++pub const digestKvPrefix = invariance_audit.digestKvPrefix;
++pub const verifyBatchInvariant = invariance_audit.verifyBatchInvariant;
++
++test {
++    _ = @import("batch_invariance_test.zig");
++}

@@ -1,0 +1,64 @@
+recipe = "deepseek-v4.1-flash-tensorfold-surgical"
+measured_at = "2026-12-21"
+image = "dsv41-tf-surgical:v1.55"
+ctx = 327680
+pool_tokens = 1048576
+load_seconds = 111.0
+method = "v1.55 certification: warmup, short, 36.5K long, copy-draft edit, c=3 concurrent, temperature 0, enable_thinking false, streamed"
+
+[machine]
+platform = "aarch64-gb10"
+gpu = "nvidia-gb10-pair"
+ram_class = 128
+system = "NVIDIA NVIDIA_DGX_Spark"
+gpu_driver = "580.196.07"
+
+[memory]
+weights_per_rank_gib = 98.5
+device_memory_asus_gib = 103.54
+post_boot_available_asus_gib = 9.75
+post_boot_available_msi_gib = 9.35
+post_bench_available_asus_gib = 8.76
+post_bench_available_msi_gib = 6.96
+
+[short]
+prompt_tokens = 14
+completion_tokens = 59
+ttft_s = 0.176
+prefill_tok_s = 79.3
+decode_tok_s = 46.9
+total_s = 1.435
+
+[long]
+prompt_tokens = 36480
+completion_tokens = 256
+ttft_s = 14.634
+prefill_tok_s = 2492.8
+decode_tok_s = 51.6
+total_s = 19.595
+
+[edit]
+prompt_tokens = 655
+completion_tokens = 512
+ttft_s = 0.562
+prefill_tok_s = 1165.8
+decode_tok_s = 150.2
+total_s = 3.970
+
+[concurrent_c3]
+wall_s = 9.704
+agg_tok_s = 79.0
+
+[needle_156k_fuse_dec_1]
+prompt_tokens = 156851
+elapsed_s = 64.00
+prefill_tok_s = 2450.7
+ok = true
+
+[[artifacts]]
+repo = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+revision = "1589ebaad349c28fa53ee02584ff0b48c1728522"
+
+[[artifacts]]
+repo = "Avifenesh/DeepSeek-V4.1-Flash-1214-EXL3-2.8bpw"
+revision = "982bd4a31a1f1bab6176c9b9981d126b7b95acb8"

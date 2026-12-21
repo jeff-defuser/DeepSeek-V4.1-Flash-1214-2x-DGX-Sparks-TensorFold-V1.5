@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -52,6 +53,7 @@ p.add_argument("--max-bytes", type=int, default=32 << 20)  # per fetched image
 p.add_argument("--max-video-bytes", type=int, default=128 << 20)
 p.add_argument("--video-timeout-s", type=float, default=60)
 p.add_argument("--idle-unload-s", type=float, default=0)   # 0: keep the weights resident
+p.add_argument("--embed-cache-mb", type=int, default=int(os.environ.get("VISION_EMBED_CACHE_MB", "256")))
 a = p.parse_args()
 
 _repo_inf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inference")
@@ -100,6 +102,129 @@ _cuda_error = None
 _lock = threading.Lock()
 _video_lock = threading.Lock()
 _last = time.time()
+
+
+def _parse_cache_bytes(mb: int) -> int:
+    if isinstance(mb, bool) or not isinstance(mb, int) or mb < 0:
+        raise ValueError(f"invalid VISION_EMBED_CACHE_MB={mb!r}: must be an integer >= 0")
+    return mb << 20
+
+
+def _compute_cache_namespace(cfg_dict: dict, model_dir: str) -> str:
+    """Stable namespace digest covering normalized processor config + checkpoint index."""
+    norm_cfg = json.dumps(cfg_dict, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    h = hashlib.sha256()
+    h.update(b"tf-vision-embed-v1\0cfg:")
+    h.update(norm_cfg)
+    h.update(b"\0idx:")
+    idx_path = os.path.join(model_dir, "model.safetensors.index.json")
+    try:
+        with open(idx_path, "rb") as f:
+            while True:
+                chunk = f.read(1 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+    except OSError:
+        h.update(b"missing")
+    return h.hexdigest()
+
+
+class EmbedCache:
+    """Bounded content-addressed host-RAM LRU cache for encoded image span embeddings.
+
+    Entries survive 30 s idle ViT weight unloads and are cleared only on restart,
+    explicit clear(), or model/config revision change (via namespace digest in key).
+    Active readers pin entries so eviction never drops an in-use embedding.
+    """
+
+    def __init__(self, max_bytes: int, namespace: str = "") -> None:
+        self.max_bytes = max(0, int(max_bytes))
+        self.namespace = namespace
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[str, tuple[int, tuple, bytes, int]] = OrderedDict()
+        self._pins: dict[str, int] = {}
+        self.resident_bytes = 0
+        self.hits = 0
+        self.misses = 0
+        self.evictions = 0
+
+    def key(self, raw: bytes, raw_digest: bytes | None = None) -> str:
+        d = hashlib.sha256(raw).hexdigest() if raw_digest is None else raw_digest.hex()
+        return f"{self.namespace}:{d}"
+
+    def acquire(self, key: str) -> tuple[int, tuple, bytes, int] | None:
+        if self.max_bytes <= 0:
+            with self._lock:
+                self.misses += 1
+            return None
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                self.misses += 1
+                return None
+            self._entries.move_to_end(key)
+            self._pins[key] = self._pins.get(key, 0) + 1
+            self.hits += 1
+            return entry
+
+    def release(self, key: str) -> None:
+        with self._lock:
+            n = self._pins.get(key, 0)
+            if n <= 1:
+                self._pins.pop(key, None)
+            else:
+                self._pins[key] = n - 1
+
+    def put(self, key: str, rows: int, grid: tuple, blob: bytes, h64: int) -> bool:
+        if self.max_bytes <= 0:
+            return False
+        size = len(blob)
+        if size > self.max_bytes:
+            return False
+        with self._lock:
+            old = self._entries.pop(key, None)
+            if old is not None:
+                self.resident_bytes -= len(old[2])
+            self._evict_locked(size)
+            if self.resident_bytes + size > self.max_bytes:
+                return False
+            self._entries[key] = (rows, tuple(grid), blob, h64)
+            self._entries.move_to_end(key)
+            self.resident_bytes += size
+            return True
+
+    def _evict_locked(self, needed: int) -> None:
+        if self.resident_bytes + needed <= self.max_bytes:
+            return
+        for k in list(self._entries.keys()):
+            if self.resident_bytes + needed <= self.max_bytes:
+                break
+            if self._pins.get(k, 0) > 0:
+                continue
+            ev = self._entries.pop(k)
+            self.resident_bytes -= len(ev[2])
+            self.evictions += 1
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+            self._pins.clear()
+            self.resident_bytes = 0
+
+    def stats(self) -> dict[str, int]:
+        with self._lock:
+            return {
+                "entries": len(self._entries),
+                "resident_bytes": self.resident_bytes,
+                "max_bytes": self.max_bytes,
+                "hits": self.hits,
+                "misses": self.misses,
+                "evictions": self.evictions,
+            }
+
+
+_embed_cache = EmbedCache(_parse_cache_bytes(a.embed_cache_mb), _compute_cache_namespace(cfg, a.model))
 
 
 def _is_cuda_infra_error(exc: BaseException) -> bool:
@@ -379,30 +504,59 @@ def handle(req):
         raise ValueError("between 1 and %d images per request" % a.max_images)
     limit, total = row_limit(req), 0
     out, blobs = [], []
+    touched_cuda = False
     with _lock:
         try:
             for k, r in enumerate(recs, 1):
                 t0 = time.time()
                 raw = fetch(r)
+                raw_digest = hashlib.sha256(raw).digest()
+                h64 = int.from_bytes(raw_digest[:8], "little")
+                ckey = _embed_cache.key(raw, raw_digest)
+                cached = _embed_cache.acquire(ckey)
+                if cached is not None:
+                    try:
+                        c_rows, c_grid, c_blob, c_h64 = cached
+                        total += c_rows
+                        if total > limit:
+                            raise TooManyRows("at most %d image tokens per request; the first %d of %d images already take %d"
+                                              % (limit, k, len(recs), total))
+                        blobs.append(c_blob)
+                        ms = 1e3 * (time.time() - t0)
+                        out.append({"rows": c_rows, "hash": c_h64, "grid": c_grid, "ms": round(ms, 1),
+                                    "bytes": len(raw), "cached": True})
+                        st = _embed_cache.stats()
+                        log(f"image {len(raw)} B -> {c_grid[2]}x{c_grid[3]} tokens ({c_rows} rows) CACHE HIT in {ms:.1f} ms "
+                            f"[hits={st['hits']} misses={st['misses']} evict={st['evictions']} "
+                            f"res={st['resident_bytes'] / 2**20:.1f}/{st['max_bytes'] / 2**20:.0f} MiB]")
+                        continue
+                    finally:
+                        _embed_cache.release(ckey)
                 patches, types, grid = measure(raw)
                 total += types.numel()
                 if total > limit:  # stop here, before the ViT runs on this image: it and the rest are never encoded
                     raise TooManyRows("at most %d image tokens per request; the first %d of %d images already take %d"
                                       % (limit, k, len(recs), total))
+                touched_cuda = True
                 span, g = encode(patches, types, grid)
                 assert span.shape[0] == types.numel(), (span.shape, types.numel())
                 torch.cuda.synchronize()
                 ms = 1e3 * (time.time() - t0)
-                blobs.append(span.view(torch.int16).cpu().numpy().tobytes())
+                blob = span.view(torch.int16).cpu().numpy().tobytes()
+                blobs.append(blob)
                 rows = span.shape[0]
                 del patches, types, span
-                h = hashlib.sha256(raw).digest()
-                out.append({"rows": rows, "hash": int.from_bytes(h[:8], "little"), "grid": g, "ms": round(ms, 1),
-                            "bytes": len(raw)})
-                log(f"image {len(raw)} B -> {g[2]}x{g[3]} tokens ({rows} rows) in {ms:.0f} ms")
+                _embed_cache.put(ckey, rows, g, blob, h64)
+                out.append({"rows": rows, "hash": h64, "grid": g, "ms": round(ms, 1),
+                            "bytes": len(raw), "cached": False})
+                st = _embed_cache.stats()
+                log(f"image {len(raw)} B -> {g[2]}x{g[3]} tokens ({rows} rows) in {ms:.0f} ms "
+                    f"[hits={st['hits']} misses={st['misses']} evict={st['evictions']} "
+                    f"res={st['resident_bytes'] / 2**20:.1f}/{st['max_bytes'] / 2**20:.0f} MiB]")
         finally:
-            gc.collect()
-            torch.cuda.empty_cache()
+            if touched_cuda:
+                gc.collect()
+                torch.cuda.empty_cache()
     return out, b"".join(blobs)
 
 
@@ -474,10 +628,12 @@ def unloader():
             if _model is not None and time.time() - _last > a.idle_unload_s:
                 _model = None
                 torch.cuda.empty_cache()
-                log("idle: weights unloaded")
+                st = _embed_cache.stats()
+                log(f"idle: weights unloaded (embed cache kept: {st['entries']} entries, {st['resident_bytes'] / 2**20:.1f} MiB)")
 
 
 if __name__ == "__main__":
+    log(f"embed cache: max={_embed_cache.max_bytes / 2**20:.0f} MiB ns={_embed_cache.namespace[:12]}")
     if os.environ.get("VISION_PRELOAD", "0") == "1":
         try:
             load()

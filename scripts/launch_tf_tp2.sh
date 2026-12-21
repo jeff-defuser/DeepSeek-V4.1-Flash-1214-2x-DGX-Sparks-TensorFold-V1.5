@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v1.54}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.55}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -63,6 +63,8 @@ ENGINE_MALLOC_TUNING="${ENGINE_MALLOC_TUNING:-1}"
 ARENA="${ARENA:-pack}"
 EX_STACKS="${EX_STACKS:-1}"
 STREAM_LAZY="${STREAM_LAZY:-1}"
+# V1.55 opt-in native CUDA Engram _fuse_dec epilogue (default OFF=0 for Triton _fuse_dec parity)
+CUDA_FUSE_DEC="${CUDA_FUSE_DEC:-0}"
 
 CPUSET="${CPUSET:-5-9,15-19}"
 ROCE_HCAS="${ROCE_HCAS:-rocep1s0f1,roceP2p1s0f1}"
@@ -76,6 +78,7 @@ VISION_ADDR="${VISION_ADDR:-${MSI_CX7}:${VISION_PORT}}"
 # Keep idle_unload=30 so PyTorch retains the CUDA primary context while unloading the ~926 MiB ViT weights when idle.
 VISION_PRELOAD="${VISION_PRELOAD:-1}"
 VISION_IDLE_UNLOAD_S="${VISION_IDLE_UNLOAD_S:-30}"
+VISION_EMBED_CACHE_MB="${VISION_EMBED_CACHE_MB:-256}"
 VISION_MAX_IMAGES="${VISION_MAX_IMAGES:-50}"
 VISION_MAX_ROWS="${VISION_MAX_ROWS:-40000}"
 
@@ -310,6 +313,9 @@ build_engine_env() {
   if [[ -n "$STREAM_LAZY" ]]; then
     _arr+=("TF_DSV41_STREAM_LAZY=${STREAM_LAZY}")
   fi
+  if [[ "$CUDA_FUSE_DEC" == "1" ]]; then
+    _arr+=("TF_DSV41_CUDA_FUSE_DEC=${CUDA_FUSE_DEC}")
+  fi
   if [[ "$VISION" == "1" ]]; then
     _arr+=(
       "TF_DSV41_VISION_ADDR=${VISION_ADDR}"
@@ -396,6 +402,7 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
       --init --gpus all --network host --memory=6g --memory-swap=6g \
       --log-driver json-file --log-opt max-size=50m --log-opt max-file=2 \
       -e 'VISION_PRELOAD=${VISION_PRELOAD}' \
+      -e 'VISION_EMBED_CACHE_MB=${VISION_EMBED_CACHE_MB}' \
       -v '${VISION_MODEL_MSI}:/model:ro' \
       -v \"\$HOME/${CACHE_SUBDIR}/vision:/vision:ro\" \
       --entrypoint python3 \

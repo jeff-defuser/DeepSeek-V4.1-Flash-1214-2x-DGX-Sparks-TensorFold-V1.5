@@ -1,15 +1,15 @@
-# TensorFold-Surgical V1.54 — Rank 1 (Headless Worker + Vision Sidecar on msi)
+# TensorFold-Surgical V1.55 — Rank 1 (Headless Worker + Vision Sidecar on msi)
 # Copyright 2026 Jeff (@jeff-defuser) and Contributors.
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Install on msi: ~/.config/systemd/user/dsv41-tf-rank1.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
-# V1.54 defaults: dsv41-tf-surgical:v1.54 (103 upstream patches: v1.4.2 + 11 cherry-picks from v1.5.2 +
-# surgical 0094..0108, zero-rebuild memory reclaim, ABLIT_SCALE=0 default, streaming vision loader #284;
-# rollback: :v1.53, :v1.52-lean, :golden).
+# V1.55 defaults: dsv41-tf-surgical:v1.55 (103 MiaAI + 15 surgical + 4 TensorFold 1.4.7 ports,
+# vision embed cache 256 MiB, ABLIT_SCALE=0 default, TF_DSV41_CUDA_FUSE_DEC=0 default;
+# rollback: :v1.54, :v1.53, :v1.52-lean, :golden).
 
 [Unit]
-Description=TensorFold-Surgical V1.54 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 1 Worker + Vision Sidecar on msi)
+Description=TensorFold-Surgical V1.55 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 1 Worker + Vision Sidecar on msi)
 Conflicts=dsv41-surgical-v3-rank1.service
 After=network-online.target docker.service
 Wants=network-online.target
@@ -23,10 +23,11 @@ ExecStartPre=/usr/bin/docker run -d --rm --name dsv41-tf-vision \
   --init --gpus all --network host --memory=6g --memory-swap=6g \
   --log-driver json-file --log-opt max-size=50m --log-opt max-file=2 \
   -e VISION_PRELOAD=1 \
+  -e VISION_EMBED_CACHE_MB=256 \
   -v %h/models/dsv41-tf-vision-only:/model:ro \
   -v %h/.cache/dsv41-tf-surgical/vision:/vision:ro \
   --entrypoint python3 \
-  dsv41-tf-surgical:v1.54 /vision/vision_encoder.py \
+  dsv41-tf-surgical:v1.55 /vision/vision_encoder.py \
     --model /model --host 10.1.1.11 --port 18950 \
     --max-images 50 --max-rows 40000 --idle-unload-s 30
 ExecStartPre=/usr/bin/bash -c 'for i in $(seq 1 120); do ss -ltn "sport = :18950" 2>/dev/null | grep -q LISTEN && exit 0; sleep 0.5; done; exit 1'
@@ -215,7 +216,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e NCCL_PROTO=Simple \
   -e LD_LIBRARY_PATH=/opt/tensorfold/lib:/usr/local/lib/python3.14/dist-packages/nvidia/nccl/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64 \
   -e HF_HUB_OFFLINE=1 \
-  dsv41-tf-surgical:v1.54 \
+  dsv41-tf-surgical:v1.55 \
   tf-dsv41 follow /model /assets
 ExecStop=-/usr/bin/docker stop -t 25 dsv41-tf dsv41-tf-vision
 ExecStopPost=-/usr/bin/docker rm -f dsv41-tf dsv41-tf-vision

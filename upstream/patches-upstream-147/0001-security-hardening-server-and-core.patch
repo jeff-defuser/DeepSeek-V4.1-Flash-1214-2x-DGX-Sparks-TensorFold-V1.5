@@ -1,0 +1,1261 @@
+# TensorFold-Surgical V1.55 Port 0001 — Targeted Security Hardening (server + core)
+# Adapted from ashhart/TensorFold (Apache-2.0):
+#   - 76498a8d6f96d6f5e46eefbfa1e42ac77318b011 (grammar/tool_schema/responses_translate)
+#   - fb9331496cb75d5647285b654615aa8aa612bd8e (png/template/tiktoken/unicode)
+#   - 6297d2c0fae09c85fd5183d0d1a1f64b6239b093 (responses_durable_record/tool_kinds)
+# Note: deepseek_v41 pack.zig and engram_discovery.zig already reject weight_map path traversal.
+
+diff --git c/zig/src/core/picture/png.zig i/zig/src/core/picture/png.zig
+index e8598024..a433549d 100644
+--- c/zig/src/core/picture/png.zig
++++ i/zig/src/core/picture/png.zig
+@@ -51,6 +51,7 @@ pub fn decode(a: Allocator, data: []const u8) picture.Error!picture.Samples {
+ }
+ 
+ pub fn decodeWithLimits(a: Allocator, data: []const u8, limits: picture.Limits) picture.Error!picture.Samples {
++    if (data.len < signature.len or !std.mem.eql(u8, data[0..signature.len], signature)) return error.Invalid;
+     var arena_state = std.heap.ArenaAllocator.init(a);
+     defer arena_state.deinit();
+     const arena = arena_state.allocator();
+@@ -394,3 +395,16 @@ fn sample(row: []const u8, i: usize, depth: u8) u16 {
+ fn high(row: []const u8, i: usize, depth: u8) u8 {
+     return if (depth == 16) row[2 * i] else row[i];
+ }
++
++fn rejectShortPng(input: []const u8) !void {
++    try std.testing.expectError(error.Invalid, decodeWithLimits(std.testing.allocator, input, .{}));
++}
++
++test "security: png.decodeWithLimits rejects short and non-PNG inputs without underflow panic" {
++    const isolate = @import("sys").isolate;
++    const inputs = [_][]const u8{ "", "PNG", "\x89PNG\r\n\x1a", "NOTAPNG!\x00\x00\x00\x00IEND" };
++    for (inputs) |input| {
++        const outcome = try isolate.run(rejectShortPng, .{input});
++        try std.testing.expectEqual(isolate.Outcome.passed, outcome);
++    }
++}
+diff --git c/zig/src/core/template/eval.zig i/zig/src/core/template/eval.zig
+index f4161f61..76cc9c30 100644
+--- c/zig/src/core/template/eval.zig
++++ i/zig/src/core/template/eval.zig
+@@ -28,13 +28,14 @@ pub const Ctx = struct {
+     depth: usize = 0,
+     limits: Limits = .{},
+     steps: u64 = 0,
++    virtual_list_bytes: usize = 0,
+     /// The stack where the render began; frames differ too much in size for a count of levels to bound it.
+     base: usize = 0,
+     /// Where each request message's own output began (template.zig `renderMarked`); null: not recorded.
+     marks: ?*Marks = null,
+ 
+     /// One more statement list or loop-filter test: a step of the render, taken only while the stack has room.
+-    fn enter(c: *Ctx) Error!void {
++    pub fn enter(c: *Ctx) Error!void {
+         c.steps += 1;
+         if (c.steps > c.limits.steps) return c.rt.fail("the chat template ran more than {d} steps", .{c.limits.steps});
+         if (c.base == 0) c.base = @frameAddress();
+@@ -425,14 +426,24 @@ fn binop(c: *Ctx, op: ast.BinOp, l: Value, r: Value) Error!Value {
+         out.safe = safe;
+         return .{ .str = out };
+     }
+-    if (op == .add and l == .list and r == .list and l.list.seq == r.list.seq and (l.list.seq == .list or l.list.seq == .tuple))
++    if (op == .add and l == .list and r == .list and l.list.seq == r.list.seq and (l.list.seq == .list or l.list.seq == .tuple)) {
++        const size = std.math.add(usize, l.list.count(), r.list.count()) catch return rt.fail("the chat template needs more than {d} MiB to render this request", .{c.limits.bytes >> 20});
++        const total_bytes = std.math.mul(usize, size, @sizeOf(Value)) catch std.math.maxInt(usize);
++        const added_bytes = std.math.mul(usize, @min(l.list.count(), r.list.count()), @sizeOf(Value)) catch std.math.maxInt(usize);
++        const next_virtual = std.math.add(usize, c.virtual_list_bytes, added_bytes) catch std.math.maxInt(usize);
++        if (size > std.math.maxInt(i64) or total_bytes > c.limits.bytes or next_virtual > c.limits.bytes)
++            return rt.fail("the chat template needs more than {d} MiB to render this request", .{c.limits.bytes >> 20});
++        c.virtual_list_bytes = next_virtual;
+         return .{ .list = try l.list.concat(rt.a, r.list) };
++    }
+     if (op == .mul and (l == .str or l == .list or r == .str or r == .list) and (isNum(l) or isNum(r)) and l != .float and r != .float) {
+         const seq = if (isNum(l)) r else l;
+         // an empty sequence stays empty at any count, and the loops below would still count it out
+-        const empty = if (seq == .str) seq.str.s.len == 0 else seq.list.items.len == 0;
++        const empty = if (seq == .str) seq.str.s.len == 0 else seq.list.count() == 0;
+         const n = if (empty) 0 else @max(0, intOf(if (isNum(l)) l else r));
+         if (seq == .str) {
++            const total = std.math.mul(usize, seq.str.s.len, @intCast(n)) catch std.math.maxInt(usize);
++            if (total > c.limits.bytes) return rt.fail("the chat template needs more than {d} MiB to render this request", .{c.limits.bytes >> 20});
+             var out: v.Buffer = .{};
+             for (0..@intCast(n)) |_| try out.append(rt.a, seq.str);
+             var text = out.str();
+@@ -440,6 +451,9 @@ fn binop(c: *Ctx, op: ast.BinOp, l: Value, r: Value) Error!Value {
+             return .{ .str = text };
+         }
+         if (seq.list.seq == .list or seq.list.seq == .tuple) {
++            const count = std.math.mul(usize, seq.list.count(), @intCast(n)) catch std.math.maxInt(usize);
++            const total = std.math.mul(usize, count, @sizeOf(Value)) catch std.math.maxInt(usize);
++            if (count > std.math.maxInt(i64) or total > c.limits.bytes) return rt.fail("the chat template needs more than {d} MiB to render this request", .{c.limits.bytes >> 20});
+             var out: std.ArrayList(Value) = .empty;
+             for (0..@intCast(n)) |_| try out.appendSlice(rt.a, try seq.list.values(rt.a));
+             return rt.list(out.items, seq.list.seq);
+diff --git c/zig/src/core/template/filters.zig i/zig/src/core/template/filters.zig
+index d71465a9..a9e981f2 100644
+--- c/zig/src/core/template/filters.zig
++++ i/zig/src/core/template/filters.zig
+@@ -290,7 +290,13 @@ pub fn filter(c: *Ctx, name: []const u8, value: Value, pos: []const Value, kw: [
+     if (eq(u8, name, "unique")) {
+         const b = try bind(rt, "unique", &.{ "case_sensitive", "attribute" }, 0, pos, kw);
+         var out: std.ArrayList(Value) = .empty;
+-        var seen: std.ArrayList(Value) = .empty;
++        var seen_str: std.StringHashMapUnmanaged(void) = .empty;
++        var seen_int: std.AutoHashMapUnmanaged(i64, void) = .empty;
++        var seen_float: std.AutoHashMapUnmanaged(u64, void) = .empty;
++        var seen_big: std.StringHashMapUnmanaged(void) = .empty;
++        var seen_none = false;
++        var seen_undef = false;
++        var seen_other: std.ArrayList(Value) = .empty;
+         for (try access.iterate(rt, value)) |item| {
+             var key = (if (b[1]) |at| attrPath(c, item, at, null) else item) catch |err| return lazy(c, out.items, err);
+             if (!(b[0] != null and v.truthy(b[0].?))) key = ignoreCase(c, key) catch |err| return lazy(c, out.items, err);
+@@ -298,10 +304,38 @@ pub fn filter(c: *Ctx, name: []const u8, value: Value, pos: []const Value, kw: [
+                 rt.msg = try std.fmt.allocPrint(rt.a, "unhashable type: '{s}'", .{v.typeName(key)});
+                 return lazy(c, out.items, error.TemplateError);
+             }
+-            if (for (seen.items) |s| {
+-                if (v.eql(s, key)) break true;
+-            } else false) continue;
+-            try seen.append(rt.a, key);
++            const dup = switch (key) {
++                .missing, .undef => blk: {
++                    const had = seen_undef;
++                    seen_undef = true;
++                    break :blk had;
++                },
++                .none => blk: {
++                    const had = seen_none;
++                    seen_none = true;
++                    break :blk had;
++                },
++                .str => |s| (try seen_str.getOrPut(rt.a, s.s)).found_existing,
++                .boolean => |bv| (try seen_int.getOrPut(rt.a, @intFromBool(bv))).found_existing,
++                .int => |iv| (try seen_int.getOrPut(rt.a, iv)).found_existing,
++                .float => |fv| blk: {
++                    if (std.math.isNan(fv)) break :blk false;
++                    if (fv == @floor(fv) and @abs(fv) < 9.223372036854775808e18)
++                        break :blk (try seen_int.getOrPut(rt.a, @intFromFloat(fv))).found_existing;
++                    const bits: u64 = @bitCast(if (fv == 0) @as(f64, 0) else fv);
++                    break :blk (try seen_float.getOrPut(rt.a, bits)).found_existing;
++                },
++                .big => |bs| (try seen_big.getOrPut(rt.a, bs)).found_existing,
++                else => blk: {
++                    const hit = for (seen_other.items) |s| {
++                        try c.enter();
++                        if (v.eql(s, key)) break true;
++                    } else false;
++                    if (!hit) try seen_other.append(rt.a, key);
++                    break :blk hit;
++                },
++            };
++            if (dup) continue;
+             try out.append(rt.a, item);
+         }
+         return rt.iter(out.items, null);
+diff --git c/zig/src/core/template/limits_test.zig i/zig/src/core/template/limits_test.zig
+index 93005047..638e8c96 100644
+--- c/zig/src/core/template/limits_test.zig
++++ i/zig/src/core/template/limits_test.zig
+@@ -94,3 +94,65 @@ test "security: a loop's filter takes a step for each item it tests" {
+     try rendered("{% for b in range(100000) if b < 0 %}{% endfor %}done", .{ .steps = 50_000 }, "", "ran more than 50000 steps");
+     try rendered("{% for b in range(10) if b is even %}{{ b }}{% endfor %}", .{ .steps = 50_000 }, "02468", null);
+ }
++
++fn renderDoubledList() !void {
++    const double_len = "{% set ns = namespace(xs=[1]) %}{% for i in range(63) %}{% set ns.xs = ns.xs + ns.xs %}{% endfor %}{{ ns.xs | length }}";
++    try rendered(double_len, .{ .bytes = 8 << 20 }, "", "needs more than 8 MiB");
++}
++
++test "security: list doubling is held to the render byte cap and concatenated list multiplication stays exact" {
++    const isolate = @import("sys").isolate;
++    try std.testing.expectEqual(isolate.Outcome.passed, try isolate.run(renderDoubledList, .{}));
++    const double_eq = "{% set ns = namespace(a=[1], b=[1]) %}{% for i in range(20) %}{% set ns.a = ns.a + ns.a %}{% set ns.b = ns.b + ns.b %}{% endfor %}{{ ns.a == ns.b }}";
++    try rendered(double_eq, .{ .bytes = 8 << 20 }, "", "needs more than 8 MiB");
++    try rendered("{{ (([1] + [2]) * 3) | join(',') }}|{{ (([1, 2, 3][0:2]) * 2) | join(',') }}|{{ (([] + []) * 1000000000000000000) | length }}", null, "1,2,1,2,1,2|1,2,1,2|0", null);
++    try rendered("{{ ('a' * 1000000000000) | length }}", .{ .bytes = 8 << 20 }, "", "needs more than 8 MiB");
++    try rendered("{{ ([1] * 1000000000000) | length }}", .{ .bytes = 8 << 20 }, "", "needs more than 8 MiB");
++}
++
++test "security: unique deduplicates scalars linearly and counts fallback tuple steps against the budget" {
++    const a = std.testing.allocator;
++    var arena = std.heap.ArenaAllocator.init(a);
++    defer arena.deinit();
++    const d = arena.allocator();
++    try rendered("{{ [1, true, 1.0, 0, false, 0.0, 'a', 'A', 'b', none, none] | unique | list }}", null, "[1, 0, 'a', 'b', None]", null);
++    var tuples = std.json.Array.init(d);
++    for (0..400) |i| {
++        var item = std.json.Array.init(d);
++        try item.append(.{ .integer = @intCast(i) });
++        try tuples.append(.{ .array = item });
++    }
++    var t = try template.compile(a, "{% set ns = namespace(ts=[]) %}{% for m in messages %}{% set ns.ts = ns.ts + [(m[0],)] %}{% endfor %}{{ ns.ts | unique | list | length }}", null);
++    defer t.deinit();
++    t.limits.steps = 20_000;
++    var diag = template.Diag{};
++    defer if (diag.msg.len > 0) a.free(diag.msg);
++    try std.testing.expectError(error.TemplateFailed, template.render(a, &t, .{ .array = tuples }, .null, .null, true, &diag));
++    try std.testing.expect(std.mem.indexOf(u8, diag.msg, "ran more than 20000 steps") != null);
++}
++
++test "security: rsplit and list provenance stay linear and exact on large inputs" {
++    const a = std.testing.allocator;
++    var arena = std.heap.ArenaAllocator.init(a);
++    defer arena.deinit();
++    const d = arena.allocator();
++    var text: std.ArrayList(u8) = .empty;
++    for (0..4000) |i| {
++        if (i > 0) try text.appendSlice(d, "  ");
++        try text.appendSlice(d, "éa");
++    }
++    var ctx: std.json.ObjectMap = .empty;
++    try ctx.put(d, "s", .{ .string = text.items });
++    const out = try template.renderChat(a, "{{ s.rsplit() == s.split() }}|{{ s.rsplit(none, 2) | join(',') }}", .null, .null, .{ .object = ctx }, false, null);
++    defer a.free(out);
++    try std.testing.expect(std.mem.startsWith(u8, out, "True|"));
++    try std.testing.expect(std.mem.endsWith(u8, out, ",éa,éa"));
++    var msgs = std.json.Array.init(d);
++    for (0..3000) |i| try msgs.append(.{ .integer = @intCast(i) });
++    var t = try template.compile(a, "{% set ns = namespace(xs=[]) %}{% for m in messages %}{% set ns.xs = ns.xs + [m] %}{% endfor %}{{ ns.xs | tojson | length }}", null);
++    defer t.deinit();
++    const prov = try template.renderProvenance(a, &t, .{ .array = msgs }, .null, .null, false, null);
++    defer a.free(prov.s);
++    defer a.free(prov.spans);
++    try std.testing.expect(prov.s.len > 0);
++}
+diff --git c/zig/src/core/template/methods.zig i/zig/src/core/template/methods.zig
+index ee56bf6b..7af9a581 100644
+--- c/zig/src/core/template/methods.zig
++++ i/zig/src/core/template/methods.zig
+@@ -165,11 +165,16 @@ fn split(rt: *Rt, source: v.Str, sep_: ?Value, max_: ?Value, from_right: bool) E
+             if (i == 0) break;
+             const j = i;
+             while (i > 0 and !sp.is(cps[i - 1])) i -= 1;
+-            try parts.append(rt.a, s[uni.offset(s, i)..uni.offset(s, j)]);
++            const lo = @intFromPtr(cps[i].ptr) - @intFromPtr(s.ptr);
++            const hi = @intFromPtr(cps[j - 1].ptr) - @intFromPtr(s.ptr) + cps[j - 1].len;
++            try parts.append(rt.a, s[lo..hi]);
+         }
+         if (i > 0) {
+             while (i > 0 and sp.is(cps[i - 1])) i -= 1;
+-            if (i > 0) try parts.append(rt.a, s[0..uni.offset(s, i)]);
++            if (i > 0) {
++                const hi = @intFromPtr(cps[i - 1].ptr) - @intFromPtr(s.ptr) + cps[i - 1].len;
++                try parts.append(rt.a, s[0..hi]);
++            }
+         }
+         std.mem.reverse([]const u8, parts.items);
+     }
+diff --git c/zig/src/core/template/value.zig i/zig/src/core/template/value.zig
+index 2c1ef879..742a315d 100644
+--- c/zig/src/core/template/value.zig
++++ i/zig/src/core/template/value.zig
+@@ -345,9 +345,7 @@ fn requestAt(x: Value, depth: usize) bool {
+         .ns => |n| n.request_keys or for (n.map.values()) |item| {
+             if (requestAt(item, depth + 1)) break true;
+         } else false,
+-        .list => |l| for (0..l.count()) |i| {
+-            if (requestAt(l.at(i), depth + 1)) break true;
+-        } else false,
++        .list => |l| listHasRequest(l, 0, l.count(), depth + 1),
+         .iter => |it| for (it.items) |item| {
+             if (requestAt(item, depth + 1)) break true;
+         } else false,
+@@ -355,6 +353,47 @@ fn requestAt(x: Value, depth: usize) bool {
+     };
+ }
+ 
++/// Heavy-light walk over a lazy concat/slice rope in O(N) time and O(log N) stack depth.
++fn listHasRequest(list: *const List, lo_init: usize, hi_init: usize, depth: usize) bool {
++    var node = list;
++    var lo = lo_init;
++    var hi = hi_init;
++    while (lo < hi) {
++        if (node.flat orelse (if (node.left == null) node.items else null)) |items| {
++            for (items[lo..hi]) |item| if (requestAt(item, depth)) return true;
++            return false;
++        }
++        const left = node.left.?;
++        if (node.right) |right| {
++            const split = left.count();
++            if (hi <= split) {
++                node = left;
++            } else if (lo >= split) {
++                lo -= split;
++                hi -= split;
++                node = right;
++            } else if (left == right and lo == 0 and hi == node.count()) {
++                node = left;
++                hi = split;
++            } else if (split - lo <= hi - split) {
++                if (listHasRequest(left, lo, split, depth)) return true;
++                hi -= split;
++                lo = 0;
++                node = right;
++            } else {
++                if (listHasRequest(right, 0, hi - split, depth)) return true;
++                hi = split;
++                node = left;
++            }
++        } else {
++            lo += node.start;
++            hi += node.start;
++            node = left;
++        }
++    }
++    return false;
++}
++
+ pub fn key(rt: *Rt, d: *const Dict, text: []const u8) Error!Value {
+     if (d.key_provenance.get(text)) |s| return .{ .str = s };
+     return .{ .str = try Str.derived(rt.a, text, d.request_keys) };
+diff --git c/zig/src/core/tokenizer/tiktoken.zig i/zig/src/core/tokenizer/tiktoken.zig
+index 65502dfa..a8bb34d6 100644
+--- c/zig/src/core/tokenizer/tiktoken.zig
++++ i/zig/src/core/tokenizer/tiktoken.zig
+@@ -168,16 +168,23 @@ pub const TikToken = struct {
+         const text = try std.Io.Dir.cwd().readFileAlloc(io, model, a, .limited(1 << 30));
+         defer a.free(text);
+         var size: usize = 0;
++        var line_count: usize = 0;
+         var lines = std.mem.tokenizeScalar(u8, text, '\n');
+-        while (lines.next()) |line| size += std.base64.standard.Decoder.calcSizeForSlice(line[0 .. std.mem.indexOfScalar(u8, line, ' ') orelse return error.BadModel]) catch return error.BadModel;
++        while (lines.next()) |line| {
++            const sp = std.mem.indexOfScalar(u8, line, ' ') orelse return error.BadModel;
++            const n = std.base64.standard.Decoder.calcSizeForSlice(line[0..sp]) catch return error.BadModel;
++            size = std.math.add(usize, size, n) catch return error.BadModel;
++            line_count += 1;
++            if (line_count > (1 << 24)) return error.BadModel;
++        }
+         t.bytes = try a.alloc(u8, size);
+         var at: usize = 0;
+         lines = std.mem.tokenizeScalar(u8, text, '\n');
+         while (lines.next()) |line| {
+-            const sp = std.mem.indexOfScalar(u8, line, ' ').?;
+-            const n = try std.base64.standard.Decoder.calcSizeForSlice(line[0..sp]);
+-            try std.base64.standard.Decoder.decode(t.bytes[at .. at + n], line[0..sp]);
+-            const rank = try std.fmt.parseInt(u32, std.mem.trim(u8, line[sp + 1 ..], " \r"), 10);
++            const sp = std.mem.indexOfScalar(u8, line, ' ') orelse return error.BadModel;
++            const n = std.base64.standard.Decoder.calcSizeForSlice(line[0..sp]) catch return error.BadModel;
++            std.base64.standard.Decoder.decode(t.bytes[at .. at + n], line[0..sp]) catch return error.BadModel;
++            const rank = std.fmt.parseInt(u32, std.mem.trim(u8, line[sp + 1 ..], " \r"), 10) catch return error.BadModel;
+             if (rank != t.tokens.items.len) return error.BadModel;
+             if (t.ranks.contains(t.bytes[at .. at + n])) return error.BadModel;
+             try t.tokens.append(a, t.bytes[at .. at + n]);
+@@ -190,14 +197,27 @@ pub const TikToken = struct {
+         defer a.free(cfg_path);
+         const cfg = try std.Io.Dir.cwd().readFileAlloc(io, cfg_path, a, .limited(1 << 26));
+         defer a.free(cfg);
+-        const parsed = try std.json.parseFromSlice(std.json.Value, a, cfg, .{});
++        const depth = @import("json_depth.zig");
++        if (depth.deeperThan(cfg, depth.max_depth)) return error.BadModel;
++        const parsed = std.json.parseFromSlice(std.json.Value, a, cfg, .{}) catch return error.BadModel;
+         defer parsed.deinit();
+-        const named = if (parsed.value.object.get("added_tokens_decoder")) |v| v.object else null;
++        if (parsed.value != .object) return error.BadModel;
++        const named: ?std.json.ObjectMap = if (parsed.value.object.get("added_tokens_decoder")) |v| switch (v) {
++            .object => |o| o,
++            .null => null,
++            else => return error.BadModel,
++        } else null;
+         for (0..256) |k| {
+-            const id = t.first_special + @as(u32, @intCast(k));
++            const id = std.math.add(u32, t.first_special, @intCast(k)) catch return error.BadModel;
+             var buf: [16]u8 = undefined;
+             const key = try std.fmt.bufPrint(&buf, "{d}", .{id});
+-            const name = if (named) |m| (if (m.get(key)) |e| e.object.get("content").?.string else null) else null;
++            const name: ?[]const u8 = if (named) |m| blk: {
++                const e = m.get(key) orelse break :blk null;
++                if (e != .object) return error.BadModel;
++                const c = e.object.get("content") orelse return error.BadModel;
++                if (c != .string) return error.BadModel;
++                break :blk c.string;
++            } else null;
+             try t.specials.append(a, if (name) |s| try a.dupe(u8, s) else try std.fmt.allocPrint(a, "<|reserved_token_{d}|>", .{id}));
+         }
+         return t;
+@@ -214,6 +234,7 @@ pub const TikToken = struct {
+     /// tiktoken's byte-pair merge of one piece: repeatedly the leftmost lowest-ranked adjacent pair.
+     fn bpe(t: *const TikToken, p: []const u8, out: *std.ArrayList(u32)) !void {
+         if (t.ranks.get(p)) |r| return out.append(t.a, r);
++        if (p.len > 64) return t.bpeHeap(p, out);
+         const none = std.math.maxInt(u32);
+         var starts: std.ArrayList(usize) = .empty;
+         defer starts.deinit(t.a);
+@@ -242,6 +263,41 @@ pub const TikToken = struct {
+         for (0..starts.items.len - 1) |i| try out.append(t.a, t.ranks.get(p[starts.items[i]..starts.items[i + 1]]) orelse return error.UnknownPiece);
+     }
+ 
++    fn bpeHeap(t: *const TikToken, p: []const u8, out: *std.ArrayList(u32)) !void {
++        const Node = struct { end: usize, prev: usize, next: usize, alive: bool = true };
++        const Cand = struct { rank: u32, left: usize, right: usize, end: usize };
++        const Cmp = struct {
++            fn order(_: void, x: Cand, y: Cand) std.math.Order {
++                return if (x.rank != y.rank) std.math.order(x.rank, y.rank) else std.math.order(x.left, y.left);
++            }
++        };
++        const none = std.math.maxInt(usize);
++        const nodes = try t.a.alloc(Node, p.len);
++        defer t.a.free(nodes);
++        for (nodes, 0..) |*nd, i| nd.* = .{ .end = i + 1, .prev = if (i == 0) none else i - 1, .next = if (i + 1 < p.len) i + 1 else none };
++        var queue: std.PriorityQueue(Cand, void, Cmp.order) = .empty;
++        defer queue.deinit(t.a);
++        for (0..p.len - 1) |i| if (t.ranks.get(p[i .. i + 2])) |r| try queue.push(t.a, .{ .rank = r, .left = i, .right = i + 1, .end = i + 2 });
++        while (queue.pop()) |top| {
++            if (!nodes[top.left].alive or nodes[top.left].next != top.right or nodes[top.right].end != top.end) continue;
++            const next_idx = nodes[top.right].next;
++            nodes[top.left].end = top.end;
++            nodes[top.left].next = next_idx;
++            nodes[top.right].alive = false;
++            if (next_idx != none) nodes[next_idx].prev = top.left;
++            const prev_idx = nodes[top.left].prev;
++            if (prev_idx != none) if (t.ranks.get(p[prev_idx..top.end])) |r| try queue.push(t.a, .{ .rank = r, .left = prev_idx, .right = top.left, .end = top.end });
++            if (next_idx != none) {
++                const merged_end = nodes[next_idx].end;
++                if (t.ranks.get(p[top.left..merged_end])) |r| try queue.push(t.a, .{ .rank = r, .left = top.left, .right = next_idx, .end = merged_end });
++            }
++        }
++        var cur: usize = 0;
++        while (cur != none) : (cur = nodes[cur].next) {
++            try out.append(t.a, t.ranks.get(p[cur..nodes[cur].end]) orelse return error.UnknownPiece);
++        }
++    }
++
+     fn ordinary(t: *const TikToken, s: []const u8, out: *std.ArrayList(u32)) !void {
+         const txt = Text{ .s = s };
+         var i: usize = 0;
+diff --git c/zig/src/core/tokenizer/unicode.zig i/zig/src/core/tokenizer/unicode.zig
+index 3768d9c4..17112d87 100644
+--- c/zig/src/core/tokenizer/unicode.zig
++++ i/zig/src/core/tokenizer/unicode.zig
+@@ -174,6 +174,33 @@ fn decompose(cp: u21, compat: bool, out: *std.ArrayList(Mark), a: std.mem.Alloca
+ 
+ pub const Form = enum { nfc, nfd, nfkc, nfkd };
+ 
++/// Stable O(N) counting sort by canonical combining class for long mark runs, avoiding O(N^2) insertion sort.
++fn sortCombiningRun(a: std.mem.Allocator, run: []Mark) !void {
++    if (run.len <= 16) {
++        std.sort.insertion(Mark, run, {}, struct {
++            fn lt(_: void, x: Mark, y: Mark) bool {
++                return x.ccc < y.ccc;
++            }
++        }.lt);
++        return;
++    }
++    var counts: [256]usize = @splat(0);
++    for (run) |m| counts[m.ccc] += 1;
++    var offsets: [256]usize = undefined;
++    var sum: usize = 0;
++    for (0..256) |k| {
++        offsets[k] = sum;
++        sum += counts[k];
++    }
++    const tmp = try a.alloc(Mark, run.len);
++    defer a.free(tmp);
++    for (run) |m| {
++        tmp[offsets[m.ccc]] = m;
++        offsets[m.ccc] += 1;
++    }
++    @memcpy(run, tmp);
++}
++
+ /// Canonical or compatibility normalization of valid UTF-8 (UAX #15); the result is owned by `a`.
+ pub fn normalize(a: std.mem.Allocator, text: []const u8, form: Form) ![]u8 {
+     // Below U+0300 every character is NFC-stable and never the second half of a composition.
+@@ -184,7 +211,7 @@ pub fn normalize(a: std.mem.Allocator, text: []const u8, form: Form) ![]u8 {
+     // Keep the preceding starter: a combining mark can change its normalized bytes.
+     if (suffix > 0) {
+         suffix -= 1;
+-        while (text[suffix] & 0xc0 == 0x80) suffix -= 1;
++        while (suffix > 0 and text[suffix] & 0xc0 == 0x80) suffix -= 1;
+     }
+     var marks: std.ArrayList(Mark) = .empty;
+     defer marks.deinit(a);
+@@ -200,11 +227,7 @@ pub fn normalize(a: std.mem.Allocator, text: []const u8, form: Form) ![]u8 {
+         if (items[start].ccc == 0) continue;
+         var end = start;
+         while (end < items.len and items[end].ccc != 0) end += 1;
+-        std.sort.insertion(Mark, items[start..end], {}, struct {
+-            fn lt(_: void, x: Mark, y: Mark) bool {
+-                return x.ccc < y.ccc;
+-            }
+-        }.lt);
++        try sortCombiningRun(a, items[start..end]);
+         start = end;
+     }
+     var len = items.len;
+diff --git c/zig/src/server/grammar.zig i/zig/src/server/grammar.zig
+index a77a45c3..21c9a5c2 100644
+--- c/zig/src/server/grammar.zig
++++ i/zig/src/server/grammar.zig
+@@ -15,9 +15,11 @@ pub const fields = [_][]const u8{ "response_format", "guided_json", "guided_rege
+ pub const max_text = 512 * 1024;
+ pub const max_nesting = 128;
+ 
+-/// Reject recursive-descent inputs before they reach xgrammar's fixed-size compile-thread stack.
+-pub fn checkNesting(cx: *Cx, kind: Kind, text_value: []const u8, field: []const u8) errors.Refused!void {
+-    if (kind != .grammar and kind != .regex) return;
++fn isDepthError(msg: []const u8) bool {
++    return std.mem.startsWith(u8, msg, "maximum recursion depth exceeded");
++}
++
++fn tooNested(is_regex: bool, text_value: []const u8) bool {
+     var depth: usize = 0;
+     var quote: ?u8 = null;
+     var escaped = false;
+@@ -35,11 +37,11 @@ pub fn checkNesting(cx: *Cx, kind: Kind, text_value: []const u8, field: []const
+             if (ch == q) quote = null;
+             continue;
+         }
+-        if (kind == .grammar and (ch == '"' or ch == '\'')) {
++        if (!is_regex and (ch == '"' or ch == '\'')) {
+             quote = ch;
+             continue;
+         }
+-        if (kind == .regex) {
++        if (is_regex) {
+             if (ch == '[' and !character_class) {
+                 character_class = true;
+                 continue;
+@@ -52,11 +54,111 @@ pub fn checkNesting(cx: *Cx, kind: Kind, text_value: []const u8, field: []const
+         }
+         if (ch == '(') {
+             depth += 1;
+-            if (depth > max_nesting) return cx.fail(.request, "{s}: nesting exceeds the {d}-level limit", .{ field, max_nesting });
++            if (depth > max_nesting) return true;
+         } else if (ch == ')') {
+             depth -|= 1;
+         }
+     }
++    return false;
++}
++
++fn isSchemaMapKeyword(k: []const u8) bool {
++    return std.mem.eql(u8, k, "properties") or std.mem.eql(u8, k, "$defs") or std.mem.eql(u8, k, "definitions") or std.mem.eql(u8, k, "dependentSchemas");
++}
++
++fn isSingleSchemaKeyword(k: []const u8) bool {
++    return std.mem.eql(u8, k, "items") or std.mem.eql(u8, k, "additionalProperties") or std.mem.eql(u8, k, "not") or
++        std.mem.eql(u8, k, "if") or std.mem.eql(u8, k, "then") or std.mem.eql(u8, k, "else") or
++        std.mem.eql(u8, k, "contains") or std.mem.eql(u8, k, "propertyNames") or std.mem.eql(u8, k, "unevaluatedProperties") or
++        std.mem.eql(u8, k, "unevaluatedItems") or std.mem.eql(u8, k, "prefixItems") or std.mem.eql(u8, k, "additionalItems");
++}
++
++fn isSchemaListKeyword(k: []const u8) bool {
++    return std.mem.eql(u8, k, "anyOf") or std.mem.eql(u8, k, "oneOf") or std.mem.eql(u8, k, "allOf");
++}
++
++/// Checks schema-recognized regex and subschema positions, skipping literal data under const/enum/default/examples.
++fn schemaTooNested(v: Value, depth: usize) bool {
++    if (depth > max_nesting) return true;
++    if (v != .object) return false;
++    const o = v.object;
++    for (o.keys(), o.values()) |k, item| {
++        if (std.mem.eql(u8, k, "pattern")) {
++            if (item == .string and tooNested(true, item.string)) return true;
++        } else if (std.mem.eql(u8, k, "patternProperties")) {
++            if (item == .object) for (item.object.keys(), item.object.values()) |pk, pv| {
++                if (tooNested(true, pk) or schemaTooNested(pv, depth + 1)) return true;
++            };
++        } else if (isSchemaMapKeyword(k)) {
++            if (item == .object) for (item.object.values()) |sv| if (schemaTooNested(sv, depth + 1)) return true;
++        } else if (isSingleSchemaKeyword(k)) {
++            if (item == .object and schemaTooNested(item, depth + 1)) return true;
++            if (item == .array and (std.mem.eql(u8, k, "items") or std.mem.eql(u8, k, "prefixItems"))) {
++                for (item.array) |el| if (schemaTooNested(el, depth + 1)) return true;
++            }
++        } else if (isSchemaListKeyword(k)) {
++            if (item == .array) for (item.array) |el| if (schemaTooNested(el, depth + 1)) return true;
++        }
++    }
++    return false;
++}
++
++fn schemaValueTooNested(a: std.mem.Allocator, sv: Value, depth: usize) std.mem.Allocator.Error!bool {
++    if (sv == .object) return schemaTooNested(sv, depth);
++    if (sv == .string) return switch (try json.parseText(a, sv.string)) {
++        .ok => |parsed| schemaTooNested(parsed, depth),
++        .err => |msg| isDepthError(msg),
++    };
++    return false;
++}
++
++/// Walks structural_tag nodes by type so regex/grammar/schema children stay bounded and literals stay free.
++fn structuralTagTooNested(a: std.mem.Allocator, v: Value, depth: usize) std.mem.Allocator.Error!bool {
++    if (depth > max_nesting) return true;
++    if (v != .object) return false;
++    const o = v.object;
++    const kind = if (o.get("type")) |tv| (if (tv == .string) tv.string else "") else "";
++    if (std.mem.eql(u8, kind, "regex")) {
++        if (o.get("pattern")) |pv| if (pv == .string and tooNested(true, pv.string)) return true;
++        return false;
++    }
++    if (std.mem.eql(u8, kind, "grammar")) {
++        if (o.get("grammar")) |gv| if (gv == .string and tooNested(false, gv.string)) return true;
++        return false;
++    }
++    if (std.mem.eql(u8, kind, "json_schema")) {
++        for ([_][]const u8{ "json_schema", "schema" }) |sk| if (o.get(sk)) |sv| {
++            if (try schemaValueTooNested(a, sv, depth + 1)) return true;
++        };
++        return false;
++    }
++    if (std.mem.eql(u8, kind, "qwen_xml_parameter")) {
++        if (o.get("schema")) |sv| if (try schemaValueTooNested(a, sv, depth + 1)) return true;
++        return false;
++    }
++    for ([_][]const u8{ "format", "content", "inner", "element", "default" }) |ck| {
++        if (o.get(ck)) |cv| if (try structuralTagTooNested(a, cv, depth + 1)) return true;
++    }
++    for ([_][]const u8{ "elements", "tags", "formats", "alternatives", "options", "items" }) |lk| {
++        if (o.get(lk)) |lv| if (lv == .array) for (lv.array) |el| {
++            if (try structuralTagTooNested(a, el, depth + 1)) return true;
++        };
++    }
++    return false;
++}
++
++/// Reject recursive-descent inputs before they reach xgrammar's fixed-size compile-thread stack.
++pub fn checkNesting(cx: *Cx, kind: Kind, text_value: []const u8, field: []const u8) errors.Refused!void {
++    const deep = if (kind == .grammar or kind == .regex)
++        tooNested(kind == .regex, text_value)
++    else if (kind == .json_schema) switch (try json.parseText(cx.a, text_value)) {
++        .ok => |schema| schemaTooNested(schema, 0),
++        .err => |msg| isDepthError(msg),
++    } else if (kind == .structural_tag) switch (try json.parseText(cx.a, text_value)) {
++        .ok => |tag| try structuralTagTooNested(cx.a, tag, 0),
++        .err => |msg| isDepthError(msg),
++    } else false;
++    if (deep) return cx.fail(.request, "{s}: nesting exceeds the {d}-level limit", .{ field, max_nesting });
+ }
+ 
+ pub const Kind = @FieldType(api.Structure, "kind");
+@@ -219,3 +321,30 @@ test "grammar and regex nesting is refused before compiler recursion" {
+     const regex_class = "[()\\\\(]{2}";
+     try checkNesting(&cx, .regex, regex_class, "regex");
+ }
++
++
++fn times(a: std.mem.Allocator, s: []const u8, n: usize) ![]u8 {
++    const out = try a.alloc(u8, s.len * n);
++    for (0..n) |i| @memcpy(out[i * s.len ..][0..s.len], s);
++    return out;
++}
++
++test "security: deeply nested JSON schemas and structural tags meet the nesting limit" {
++    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    var cx: Cx = .{ .a = a };
++    const deep_items = try std.mem.concat(a, u8, &.{ try times(a, "{\"items\":", max_nesting + 1), "{\"type\":\"string\"}", try times(a, "}", max_nesting + 1) });
++    try std.testing.expectError(error.Refused, checkNesting(&cx, .json_schema, deep_items, "schema"));
++    const ok_items = try std.mem.concat(a, u8, &.{ try times(a, "{\"items\":", max_nesting), "{\"type\":\"string\"}", try times(a, "}", max_nesting) });
++    try checkNesting(&cx, .json_schema, ok_items, "schema");
++    const deep_any = try std.mem.concat(a, u8, &.{ try times(a, "{\"anyOf\":[", max_nesting + 1), "{\"type\":\"string\"}", try times(a, "]}", max_nesting + 1) });
++    try std.testing.expectError(error.Refused, checkNesting(&cx, .json_schema, deep_any, "schema"));
++    const deep_tag = try std.mem.concat(a, u8, &.{ try times(a, "{\"type\":\"optional\",\"content\":", max_nesting + 1), "{\"type\":\"const_string\",\"value\":\"x\"}", try times(a, "}", max_nesting + 1) });
++    try std.testing.expectError(error.Refused, checkNesting(&cx, .structural_tag, deep_tag, "tools"));
++    const ok_tag = try std.mem.concat(a, u8, &.{ try times(a, "{\"type\":\"optional\",\"content\":", max_nesting), "{\"type\":\"const_string\",\"value\":\"x\"}", try times(a, "}", max_nesting) });
++    try checkNesting(&cx, .structural_tag, ok_tag, "tools");
++    const deep_re = try std.mem.concat(a, u8, &.{ try times(a, "(", max_nesting + 1), "a", try times(a, ")", max_nesting + 1) });
++    const qwen_str_schema = try std.mem.concat(a, u8, &.{ "{\"type\":\"qwen_xml_parameter\",\"schema\":\"{\\\"type\\\":\\\"string\\\",\\\"pattern\\\":\\\"", deep_re, "\\\"}\"}" });
++    try std.testing.expectError(error.Refused, checkNesting(&cx, .structural_tag, qwen_str_schema, "tools"));
++}
+diff --git c/zig/src/server/responses_durable_record.zig i/zig/src/server/responses_durable_record.zig
+index 56f34984..99978dd6 100644
+--- c/zig/src/server/responses_durable_record.zig
++++ i/zig/src/server/responses_durable_record.zig
+@@ -57,7 +57,10 @@ pub fn decode(gpa: Allocator, bytes: []const u8) !Record {
+     };
+     errdefer record.arena.deinit();
+     const a = record.arena.allocator();
+-    const root = (try json.parse(a, bytes)).ok;
++    const root = switch (try json.parse(a, bytes)) {
++        .ok => |v| v,
++        .err => return error.BadConversationRecord,
++    };
+     if (root != .object) return error.BadConversationRecord;
+     const schema = (root.get("schema") orelse return error.BadConversationRecord).int64() orelse return error.BadConversationRecord;
+     if (schema != 1) return error.BadConversationRecord;
+diff --git c/zig/src/server/responses_durable_test.zig i/zig/src/server/responses_durable_test.zig
+index ffec8943..f36f87d5 100644
+--- c/zig/src/server/responses_durable_test.zig
++++ i/zig/src/server/responses_durable_test.zig
+@@ -152,3 +152,8 @@ test "durable Responses record decoding rejects malformed identity and parent fi
+     try t.expectError(error.BadConversationRecord, codec.decode(t.allocator, "{}"));
+     try t.expectError(error.BadConversationRecord, codec.decode(t.allocator, "{\"schema\":1}"));
+ }
++
++test "security: durable Responses record decoding rejects malformed JSON without panicking" {
++    try t.expectError(error.BadConversationRecord, codec.decode(t.allocator, "{truncated"));
++    try t.expectError(error.BadConversationRecord, codec.decode(t.allocator, ""));
++}
+diff --git c/zig/src/server/responses_translate.zig i/zig/src/server/responses_translate.zig
+index f7f0a781..ecdd35fc 100644
+--- c/zig/src/server/responses_translate.zig
++++ i/zig/src/server/responses_translate.zig
+@@ -163,12 +163,54 @@ pub fn writeCallName(a: Allocator, item: *json.Object, declared: ?Value, name: [
+     } else try item.put(a, "name", .{ .string = name });
+ }
+ 
+-fn flushThought(a: Allocator, out: *std.ArrayList(*json.Object), thought: *std.ArrayList(u8)) Allocator.Error!void {
++const AssistantRun = struct {
++    owner: ?*json.Object = null,
++    reasoning: std.ArrayList(u8) = .empty,
++    has_reasoning: bool = false,
++    calls: std.ArrayList(Value) = .empty,
++
++    fn bind(r: *AssistantRun, a: Allocator, target: *json.Object) Allocator.Error!void {
++        if (r.owner == target) return;
++        try r.flush(a);
++        r.owner = target;
++    }
++
++    fn appendReasoning(r: *AssistantRun, a: Allocator, target: *json.Object, text: []const u8) Allocator.Error!void {
++        try r.bind(a, target);
++        if (!r.has_reasoning) {
++            if (target.get("reasoning_content")) |v| {
++                try r.reasoning.appendSlice(a, v.string);
++            } else try target.put(a, "reasoning_content", .{ .string = "" });
++            r.has_reasoning = true;
++        }
++        try r.reasoning.appendSlice(a, text);
++    }
++
++    fn appendCall(r: *AssistantRun, a: Allocator, target: *json.Object, call: Value) Allocator.Error!void {
++        try r.bind(a, target);
++        if (r.calls.items.len == 0) {
++            if (target.get("tool_calls")) |existing| {
++                if (existing == .array) try r.calls.appendSlice(a, existing.array);
++            } else try target.put(a, "tool_calls", .{ .array = &.{} });
++        }
++        try r.calls.append(a, call);
++    }
++
++    fn flush(r: *AssistantRun, a: Allocator) Allocator.Error!void {
++        const target = r.owner orelse return;
++        if (r.has_reasoning) try target.put(a, "reasoning_content", .{ .string = r.reasoning.items });
++        if (r.calls.items.len > 0) try target.put(a, "tool_calls", .{ .array = r.calls.items });
++        r.* = .{};
++    }
++};
++
++fn flushThought(a: Allocator, out: *std.ArrayList(*json.Object), thought: *std.ArrayList(u8), run: *AssistantRun) Allocator.Error!void {
+     if (thought.items.len == 0) return;
+-    const text = try a.dupe(u8, thought.items);
+-    thought.clearRetainingCapacity();
+     const role = if (out.items.len > 0) (Value{ .object = out.items[out.items.len - 1] }).strField("role") orelse "" else "";
+     if (out.items.len == 0 or !std.mem.eql(u8, role, "assistant")) {
++        try run.flush(a);
++        const text = try a.dupe(u8, thought.items);
++        thought.clearRetainingCapacity();
+         const m = try json.newObject(a);
+         try m.put(a, "role", .{ .string = "assistant" });
+         try m.put(a, "content", .{ .string = "" });
+@@ -177,8 +219,8 @@ fn flushThought(a: Allocator, out: *std.ArrayList(*json.Object), thought: *std.A
+         return;
+     }
+     const last = out.items[out.items.len - 1];
+-    const prior = if (last.get("reasoning_content")) |v| v.string else "";
+-    try last.put(a, "reasoning_content", .{ .string = try std.mem.concat(a, u8, &.{ prior, text }) });
++    try run.appendReasoning(a, last, thought.items);
++    thought.clearRetainingCapacity();
+ }
+ 
+ /// Input items (output items too) as chat messages: a turn's reasoning, text and calls are one assistant message.
+@@ -190,6 +232,7 @@ pub fn messagesMode(cx: *Cx, items: []const Value, strict: bool) errors.Refused!
+     const a = cx.a;
+     var out: std.ArrayList(*json.Object) = .empty;
+     var thought: std.ArrayList(u8) = .empty;
++    var run: AssistantRun = .{};
+     for (items) |item| {
+         if (item != .object) return cx.refuse("each input item must be an object");
+         var kind: ?Value = item.get("type");
+@@ -201,7 +244,8 @@ pub fn messagesMode(cx: *Cx, items: []const Value, strict: bool) errors.Refused!
+                 if (std.mem.eql(u8, r, role)) break true;
+             } else false;
+             if (!ok or item.get("role").? != .string) return cx.refuse("a message's role must be user, assistant, system or developer");
+-            if (strict and !std.mem.eql(u8, role, "assistant")) try flushThought(a, &out, &thought);
++            if (strict and !std.mem.eql(u8, role, "assistant")) try flushThought(a, &out, &thought, &run);
++            try run.flush(a);
+             const m = try json.newObject(a);
+             try m.put(a, "role", .{ .string = role });
+             try m.put(a, "content", try content(cx, item.get("content")));
+@@ -235,6 +279,7 @@ pub fn messagesMode(cx: *Cx, items: []const Value, strict: bool) errors.Refused!
+             }
+             const last_role = if (out.items.len > 0) (Value{ .object = out.items[out.items.len - 1] }).strField("role") orelse "" else "";
+             if (out.items.len == 0 or !std.mem.eql(u8, last_role, "assistant")) {
++                try run.flush(a);
+                 const m = try json.newObject(a);
+                 try m.put(a, "role", .{ .string = "assistant" });
+                 try m.put(a, "content", .{ .string = "" });
+@@ -242,20 +287,18 @@ pub fn messagesMode(cx: *Cx, items: []const Value, strict: bool) errors.Refused!
+             }
+             const last = out.items[out.items.len - 1];
+             if (thought.items.len > 0) {
+-                const prior = if (last.get("reasoning_content")) |v| v.string else "";
+-                try last.put(a, "reasoning_content", .{ .string = try std.mem.concat(a, u8, &.{ prior, thought.items }) });
++                try run.appendReasoning(a, last, thought.items);
+                 thought.clearRetainingCapacity();
+             }
+-            const existing = last.get("tool_calls");
+-            const before: []const Value = if (existing != null and existing.? == .array) existing.?.array else &.{};
+-            try last.put(a, "tool_calls", .{ .array = try std.mem.concat(a, Value, &.{ before, &.{.{ .object = call }} }) });
++            try run.appendCall(a, last, .{ .object = call });
+         } else if (std.mem.eql(u8, k, "function_call_output") or std.mem.eql(u8, k, "custom_tool_call_output")) {
+             const call_id = item.strField("call_id") orelse return cx.refuse("a tool call output item needs the call_id of its call");
+             const m = try json.newObject(a);
+             try m.put(a, "role", .{ .string = "tool" });
+             try m.put(a, "tool_call_id", .{ .string = call_id });
+             try m.put(a, "content", try output(cx, item.get("output")));
+-            if (strict) try flushThought(a, &out, &thought);
++            if (strict) try flushThought(a, &out, &thought, &run);
++            try run.flush(a);
+             try out.append(a, m);
+         } else if (std.mem.eql(u8, k, "reasoning")) {
+             var texts: std.ArrayList(u8) = .empty;
+@@ -281,7 +324,8 @@ pub fn messagesMode(cx: *Cx, items: []const Value, strict: bool) errors.Refused!
+             return cx.fail(.request, "input items of type {s} are not supported: send messages, function_call, custom_tool_call, tool outputs and reasoning items", .{try pyrepr.repr(a, kind)});
+         } else return cx.fail(.request, "input items of type {s} are not supported: send messages, function_call, function_call_output and reasoning items", .{try pyrepr.repr(a, kind)});
+     }
+-    try flushThought(a, &out, &thought);
++    try flushThought(a, &out, &thought, &run);
++    try run.flush(a);
+     const result = try a.alloc(Value, out.items.len);
+     for (out.items, result) |m, *slot| slot.* = .{ .object = m };
+     return result;
+@@ -456,3 +500,48 @@ test "background Responses: pending reasoning stays ahead of following user and
+ test {
+     _ = @import("responses_tools_test.zig");
+ }
++
++test "security: responses_translate handles consecutive tool calls and reasoning in linear memory" {
++    const gpa = std.testing.allocator;
++    var parse_arena: std.heap.ArenaAllocator = .init(gpa);
++    defer parse_arena.deinit();
++    const pa = parse_arena.allocator();
++    var calls_json: std.ArrayList(u8) = .empty;
++    try calls_json.append(pa, '[');
++    const n_calls: usize = 2000;
++    for (0..n_calls) |i| {
++        if (i > 0) try calls_json.append(pa, ',');
++        try calls_json.print(pa, "{{\"type\":\"function_call\",\"call_id\":\"c{d}\",\"name\":\"f\",\"arguments\":\"{{}}\"}}", .{i});
++    }
++    try calls_json.append(pa, ']');
++    const call_items = (try json.parse(pa, calls_json.items)).ok.array;
++    const cap_buf = try gpa.alloc(u8, 8 << 20);
++    defer gpa.free(cap_buf);
++    var fba = std.heap.FixedBufferAllocator.init(cap_buf);
++    var cx: Cx = .{ .a = fba.allocator() };
++    const got = try messagesMode(&cx, call_items, false);
++    try std.testing.expectEqual(@as(usize, 1), got.len);
++    const tc = got[0].get("tool_calls").?.array;
++    try std.testing.expectEqual(n_calls, tc.len);
++    try std.testing.expectEqualStrings("c0", tc[0].strField("id").?);
++    try std.testing.expectEqualStrings("c1999", tc[n_calls - 1].strField("id").?);
++    var alt_json: std.ArrayList(u8) = .empty;
++    try alt_json.append(pa, '[');
++    const chunk: [2048]u8 = @splat('r');
++    const n_alt: usize = 400;
++    for (0..n_alt) |i| {
++        if (i > 0) try alt_json.append(pa, ',');
++        try alt_json.print(pa, "{{\"type\":\"reasoning\",\"content\":[{{\"text\":\"{s}\"}}]}},{{\"type\":\"function_call\",\"call_id\":\"a{d}\",\"name\":\"g\",\"arguments\":\"{{}}\"}}", .{ chunk, i });
++    }
++    try alt_json.append(pa, ']');
++    const alt_items = (try json.parse(pa, alt_json.items)).ok.array;
++    fba.reset();
++    var cx2: Cx = .{ .a = fba.allocator() };
++    const got2 = try messagesMode(&cx2, alt_items, false);
++    try std.testing.expectEqual(@as(usize, 1), got2.len);
++    try std.testing.expectEqual(n_alt * chunk.len, got2[0].strField("reasoning_content").?.len);
++    try std.testing.expectEqual(n_alt, got2[0].get("tool_calls").?.array.len);
++    const keys = got2[0].object.keys();
++    try std.testing.expectEqualStrings("reasoning_content", keys[2]);
++    try std.testing.expectEqualStrings("tool_calls", keys[3]);
++}
+diff --git c/zig/src/server/root.zig i/zig/src/server/root.zig
+index 0e5ac470..01acc33f 100644
+--- c/zig/src/server/root.zig
++++ i/zig/src/server/root.zig
+@@ -521,4 +521,7 @@ test {
+     _ = @import("responses_strict_compat_test.zig");
+     _ = @import("responses_strict_test.zig");
+     _ = @import("clamp_max_tokens_test.zig");
++    _ = @import("responses_translate.zig");
++    _ = @import("tool_schema.zig");
++    _ = @import("grammar.zig");
+ }
+diff --git c/zig/src/server/tool_kinds.zig i/zig/src/server/tool_kinds.zig
+index 85996e92..71fb2432 100644
+--- c/zig/src/server/tool_kinds.zig
++++ i/zig/src/server/tool_kinds.zig
+@@ -31,6 +31,8 @@ fn insertKind(kinds: *Kinds, kind: Kind) void {
+ 
+ /// How deep a chain of references may go before the schema is left alone.
+ const max_ref_depth = 32;
++const max_depth = 128;
++const max_steps = 4096;
+ 
+ /// What a reference resolved to: still being resolved, or the kinds it names.
+ const Resolution = union(enum) {
+@@ -48,12 +50,24 @@ const Resolver = struct {
+     memo: std.StringHashMapUnmanaged(Resolution) = .empty,
+     /// The references resolved so far.
+     resolved: usize = 0,
++    ref_depth: usize = 0,
+     depth: usize = 0,
++    steps: usize = 0,
++    exhausted: bool = false,
+ 
+     /// The kinds the schema accepts: its own kinds and its combiners' kinds.
+     fn kinds(self: *Resolver, schema: Value) Allocator.Error!?Kinds {
++        if (self.exhausted or self.depth >= max_depth or self.steps >= max_steps) {
++            self.exhausted = true;
++            return null;
++        }
++        self.depth += 1;
++        defer self.depth -= 1;
++        self.steps += 1;
+         const own = try self.ownKinds(schema);
++        if (self.exhausted) return null;
+         const combined = try self.combinedKinds(schema);
++        if (self.exhausted) return null;
+         const named = intersectKinds(own, combined) orelse return null;
+         var result = named;
+         if (result.contains(.number)) result.insert(.integer);
+@@ -84,7 +98,10 @@ const Resolver = struct {
+             if (branches != .array) continue;
+             var either: ?Kinds = null;
+             for (branches.array) |branch| {
+-                const branch_kinds = (try self.kinds(branch)) orelse continue;
++                const branch_kinds = (try self.kinds(branch)) orelse {
++                    if (self.exhausted) return null;
++                    continue;
++                };
+                 if (branch_kinds.count() == 0) continue;
+                 either = if (either) |e| e.unionWith(branch_kinds) else branch_kinds;
+             }
+@@ -94,7 +111,10 @@ const Resolver = struct {
+             if (branches == .array) {
+                 var all: ?Kinds = null;
+                 for (branches.array) |branch| {
+-                    const branch_kinds = (try self.kinds(branch)) orelse continue;
++                    const branch_kinds = (try self.kinds(branch)) orelse {
++                        if (self.exhausted) return null;
++                        continue;
++                    };
+                     if (branch_kinds.count() == 0) continue;
+                     all = if (all) |a| a.intersectWith(branch_kinds) else branch_kinds;
+                 }
+@@ -106,7 +126,7 @@ const Resolver = struct {
+ 
+     /// The kinds the reference points at, or null when it names none.
+     fn refKinds(self: *Resolver, ref: []const u8) Allocator.Error!?Kinds {
+-        if (self.depth >= max_ref_depth) return null;
++        if (self.exhausted or self.ref_depth >= max_ref_depth) return null;
+         if (self.memo.getEntry(ref)) |entry| switch (entry.value_ptr.*) {
+             .in_progress => return null,
+             .done => |found| return found,
+@@ -117,9 +137,13 @@ const Resolver = struct {
+         };
+         try self.memo.put(self.a, ref, .in_progress);
+         self.resolved += 1;
+-        self.depth += 1;
+-        defer self.depth -= 1;
++        self.ref_depth += 1;
++        defer self.ref_depth -= 1;
+         const found = try self.kinds(target);
++        if (self.exhausted) {
++            _ = self.memo.remove(ref);
++            return null;
++        }
+         try self.memo.put(self.a, ref, .{ .done = found });
+         return found;
+     }
+@@ -128,7 +152,9 @@ const Resolver = struct {
+ /// The kinds a schema accepts, with every reference it points into resolved once.
+ pub fn schemaKinds(a: Allocator, value: Value, root: Value) Allocator.Error!?Kinds {
+     var resolver: Resolver = .{ .a = a, .root = root };
+-    return resolver.kinds(value);
++    defer resolver.memo.deinit(a);
++    const result = try resolver.kinds(value);
++    return if (resolver.exhausted) null else result;
+ }
+ 
+ /// The kinds a schema's type names: one name, or a list of them.
+@@ -269,3 +295,40 @@ test "a chain of definitions is resolved once each, not once per path" {
+     try std.testing.expect(resolver.resolved <= depth + 1);
+     try std.testing.expect(resolver.resolved > 1);
+ }
++
++test "security: schemaKinds bounds nested combiners, chained refs and wide fan-out" {
++    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    var nested: std.ArrayList(u8) = .empty;
++    for (0..200) |_| try nested.appendSlice(a, "{\"anyOf\":[");
++    try nested.appendSlice(a, "{\"type\":\"integer\"}");
++    for (0..200) |_| try nested.appendSlice(a, "]}");
++    const deep_schema = (try json.parse(a, nested.items)).ok;
++    try std.testing.expectEqual(@as(?Kinds, null), try schemaKinds(a, deep_schema, deep_schema));
++    var defs: std.ArrayList(u8) = .empty;
++    try defs.appendSlice(a, "{\"$defs\":{");
++    for (0..24) |i| {
++        if (i > 0) try defs.appendSlice(a, ",");
++        try defs.print(a, "\"D{d}\":", .{i});
++        for (0..40) |_| try defs.appendSlice(a, "{\"anyOf\":[");
++        if (i + 1 == 24)
++            try defs.appendSlice(a, "{\"type\":\"integer\"}")
++        else
++            try defs.print(a, "{{\"$ref\":\"#/$defs/D{d}\"}}", .{i + 1});
++        for (0..40) |_| try defs.appendSlice(a, "]}");
++    }
++    try defs.appendSlice(a, "}}");
++    const root = (try json.parse(a, defs.items)).ok;
++    const entry = (try json.parse(a, "{\"$ref\":\"#/$defs/D0\"}")).ok;
++    try std.testing.expectEqual(@as(?Kinds, null), try schemaKinds(a, entry, root));
++    var wide: std.ArrayList(u8) = .empty;
++    try wide.appendSlice(a, "{\"anyOf\":[");
++    for (0..4500) |i| {
++        if (i > 0) try wide.appendSlice(a, ",");
++        try wide.appendSlice(a, "{\"type\":\"integer\"}");
++    }
++    try wide.appendSlice(a, ",{\"type\":\"string\"}]}");
++    const wide_schema = (try json.parse(a, wide.items)).ok;
++    try std.testing.expectEqual(@as(?Kinds, null), try schemaKinds(a, wide_schema, wide_schema));
++}
+diff --git c/zig/src/server/tool_schema.zig i/zig/src/server/tool_schema.zig
+index 3ab85bac..120465cd 100644
+--- c/zig/src/server/tool_schema.zig
++++ i/zig/src/server/tool_schema.zig
+@@ -42,53 +42,110 @@ pub fn supported(schema: Value) bool {
+     return true;
+ }
+ 
++const max_steps: usize = 65_536;
++
++const MemoKey = struct {
++    schema: *const json.Object,
++    value: *const Value,
++    depth_one: bool,
++};
++
++const MemoEntry = union(enum) {
++    in_progress,
++    done: bool,
++};
++
+ /// Whether `value` satisfies `schema`, including required children and local references.
+ pub fn valid(a: Allocator, value: Value, schema: Value) Allocator.Error!bool {
+     if (!supported(schema) or !tool_params.finiteDecoded(value)) return false;
+-    return node(a, value, schema, schema, 0);
++    var v: Validator = .{ .a = a, .root = schema };
++    defer v.memo.deinit(a);
++    var hit_limit = false;
++    const ok = try node(&v, &value, schema, 0, &hit_limit);
++    return ok and !v.exhausted;
+ }
+ 
+-fn node(a: Allocator, value: Value, schema: Value, root: Value, depth: usize) Allocator.Error!bool {
+-    if (depth > 64 or schema != .object) return depth <= 64;
++const Validator = struct {
++    a: Allocator,
++    root: Value,
++    memo: std.AutoHashMapUnmanaged(MemoKey, MemoEntry) = .empty,
++    steps: usize = 0,
++    exhausted: bool = false,
++};
++
++fn node(v: *Validator, value: *const Value, schema: Value, depth: usize, hit_limit: *bool) Allocator.Error!bool {
++    if (depth > 64) {
++        hit_limit.* = true;
++        return false;
++    }
++    if (schema != .object) return true;
++    if (v.steps >= max_steps) {
++        v.exhausted = true;
++        hit_limit.* = true;
++        return false;
++    }
++    v.steps += 1;
++    const key: MemoKey = .{ .schema = schema.object, .value = value, .depth_one = depth == 1 };
++    if (v.memo.get(key)) |entry| switch (entry) {
++        .in_progress => {
++            hit_limit.* = true;
++            return false;
++        },
++        .done => |ok| return ok,
++    };
++    try v.memo.put(v.a, key, .in_progress);
++    var sub_limit = false;
++    const ok = try checkObject(v, value, schema, depth, &sub_limit);
++    if (sub_limit or v.exhausted) {
++        hit_limit.* = true;
++        _ = v.memo.remove(key);
++    } else try v.memo.put(v.a, key, .{ .done = ok });
++    return ok;
++}
++
++fn checkObject(v: *Validator, value: *const Value, schema: Value, depth: usize, hit_limit: *bool) Allocator.Error!bool {
++    const a = v.a;
++    const root = v.root;
+     if (schema.get("$ref") != null) {
+         const target = (try tool_kinds.resolved(a, schema, root)) orelse return false;
++        if (!try node(v, value, target, depth + 1, hit_limit)) return false;
++        if (schema.object.count() == 1) return true;
+         var own = try json.copyObject(a, schema.object);
+         _ = own.orderedRemove("$ref");
+-        if (!try node(a, value, target, root, depth + 1)) return false;
+-        return node(a, value, .{ .object = own }, root, depth + 1);
++        return node(v, value, .{ .object = own }, depth + 1, hit_limit);
+     }
+     if (try tool_kinds.schemaKinds(a, schema, root)) |kinds| {
+-        const scalar_fallback = depth == 1 and value != .object and value != .array and !kinds.contains(.object) and !kinds.contains(.array);
+-        if (!scalar_fallback and !accepts(kinds, value)) return false;
++        const scalar_fallback = depth == 1 and value.* != .object and value.* != .array and !kinds.contains(.object) and !kinds.contains(.array);
++        if (!scalar_fallback and !accepts(kinds, value.*)) return false;
+     }
+-    if (schema.get("const")) |fixed| if (!equal(value, fixed)) return false;
++    if (schema.get("const")) |fixed| if (!equal(value.*, fixed)) return false;
+     if (schema.get("enum")) |choices| {
+         if (choices != .array) return false;
+         var any = false;
+         for (choices.array) |choice| {
+-            any = any or equal(value, choice);
++            any = any or equal(value.*, choice);
+         }
+         if (!any) return false;
+     }
+     for ([_][]const u8{ "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum" }) |key| if (schema.get(key)) |limit| {
+-        const n = number(value) orelse return false;
++        const n = number(value.*) orelse return false;
+         const bound = number(limit) orelse return false;
+         const below = std.mem.startsWith(u8, key, "minimum") or std.mem.startsWith(u8, key, "exclusiveMinimum");
+         const exclusive = std.mem.startsWith(u8, key, "exclusive");
+         if (below and (n < bound or (exclusive and n == bound))) return false;
+         if (!below and (n > bound or (exclusive and n == bound))) return false;
+     };
+-    if (value == .string) {
++    if (value.* == .string) {
+         const len = std.unicode.utf8CountCodepoints(value.string) catch return false;
+         if (schema.get("minLength")) |limit| if (try integer(limit)) |n| if (len < n) return false;
+         if (schema.get("maxLength")) |limit| if (try integer(limit)) |n| if (len > n) return false;
+     }
+-    if (value == .array) {
++    if (value.* == .array) {
+         if (schema.get("minItems")) |limit| if (try integer(limit)) |n| if (value.array.len < n) return false;
+         if (schema.get("maxItems")) |limit| if (try integer(limit)) |n| if (value.array.len > n) return false;
+-        if (schema.get("items")) |items| for (value.array) |item| if (!try node(a, item, items, root, depth + 1)) return false;
++        if (schema.get("items")) |items| for (value.array) |*item| if (!try node(v, item, items, depth + 1, hit_limit)) return false;
+     }
+-    if (value == .object) {
++    if (value.* == .object) {
+         const properties = schema.get("properties");
+         if (schema.get("minProperties")) |limit| if (try integer(limit)) |n| if (value.object.count() < n) return false;
+         if (schema.get("maxProperties")) |limit| if (try integer(limit)) |n| if (value.object.count() > n) return false;
+@@ -97,18 +154,22 @@ fn node(a: Allocator, value: Value, schema: Value, root: Value, depth: usize) Al
+             for (required.array) |key| if (key != .string or value.object.get(key.string) == null) return false;
+         }
+         if (properties != null and properties.? == .object) for (properties.?.object.keys(), properties.?.object.values()) |key, child| {
+-            if (value.object.get(key)) |item| if (!try node(a, item, child, root, depth + 1)) return false;
++            if (value.object.getPtr(key)) |item| if (!try node(v, item, child, depth + 1, hit_limit)) return false;
+         };
+-        if (schema.get("additionalProperties")) |additional| for (value.object.keys(), value.object.values()) |key, item| {
++        if (schema.get("additionalProperties")) |additional| for (value.object.keys(), value.object.values()) |key, *item| {
+             if (properties != null and properties.? == .object and properties.?.object.get(key) != null) continue;
+             if (additional == .bool and !additional.bool) return false;
+-            if (additional == .object and !try node(a, item, additional, root, depth + 1)) return false;
++            if (additional == .object and !try node(v, item, additional, depth + 1, hit_limit)) return false;
+         };
+     }
+     if (schema.get("anyOf")) |branches| {
+         var any = false;
+         if (branches == .array) for (branches.array) |branch| {
+-            any = any or try node(a, value, branch, root, depth + 1);
++            if (try node(v, value, branch, depth + 1, hit_limit)) {
++                any = true;
++                break;
++            }
++            if (v.exhausted) return false;
+         };
+         if (!any) return false;
+     }
+@@ -116,13 +177,14 @@ fn node(a: Allocator, value: Value, schema: Value, root: Value, depth: usize) Al
+         if (branches != .array) return false;
+         var matches: usize = 0;
+         for (branches.array) |branch| {
+-            matches += @intFromBool(try node(a, value, branch, root, depth + 1));
++            matches += @intFromBool(try node(v, value, branch, depth + 1, hit_limit));
++            if (v.exhausted or matches > 1) return false;
+         }
+         if (matches != 1) return false;
+     }
+     if (schema.get("allOf")) |branches| {
+         if (branches != .array) return false;
+-        for (branches.array) |branch| if (!try node(a, value, branch, root, depth + 1)) return false;
++        for (branches.array) |branch| if (!try node(v, value, branch, depth + 1, hit_limit)) return false;
+     }
+     return true;
+ }
+@@ -178,3 +240,61 @@ fn equal(left: Value, right: Value) bool {
+         },
+     };
+ }
++
++test "security: tool_schema validates diamond definitions in linear work" {
++    const gpa = std.testing.allocator;
++    var parse_arena: std.heap.ArenaAllocator = .init(gpa);
++    defer parse_arena.deinit();
++    const pa = parse_arena.allocator();
++    const depth = 24;
++    var src: std.ArrayList(u8) = .empty;
++    try src.appendSlice(pa, "{\"$defs\":{");
++    for (0..depth) |i| {
++        if (i > 0) try src.append(pa, ',');
++        try src.print(pa, "\"D{d}\":{{\"anyOf\":[{{\"$ref\":\"#/$defs/D{d}\"}},{{\"$ref\":\"#/$defs/D{d}\"}}]}}", .{ i, i + 1, i + 1 });
++    }
++    try src.print(pa, ",\"D{d}\":{{\"type\":\"integer\",\"minimum\":100}}}},\"$ref\":\"#/$defs/D0\"}}", .{depth});
++    const schema = (try json.parse(pa, src.items)).ok;
++    const mismatch = (try json.parse(pa, "42")).ok;
++    const match = (try json.parse(pa, "100")).ok;
++    const cap_buf = try gpa.alloc(u8, 2 << 20);
++    defer gpa.free(cap_buf);
++    var fba = std.heap.FixedBufferAllocator.init(cap_buf);
++    var arena: std.heap.ArenaAllocator = .init(fba.allocator());
++    defer arena.deinit();
++    try std.testing.expect(!try valid(arena.allocator(), mismatch, schema));
++    try std.testing.expect(try valid(arena.allocator(), match, schema));
++    const cyclic = (try json.parse(pa, "{\"$defs\":{\"c\":{\"anyOf\":[{\"$ref\":\"#/$defs/c\"},{\"type\":\"string\"}]}},\"$ref\":\"#/$defs/c\"}")).ok;
++    const text_val = (try json.parse(pa, "\"ok\"")).ok;
++    try std.testing.expect(try valid(arena.allocator(), text_val, cyclic));
++    try std.testing.expect(!try valid(arena.allocator(), match, cyclic));
++    const tree = (try json.parse(pa, "{\"$defs\":{\"n\":{\"type\":\"object\",\"properties\":{\"next\":{\"$ref\":\"#/$defs/n\"}},\"additionalProperties\":false}},\"$ref\":\"#/$defs/n\"}")).ok;
++    const nested_ok = (try json.parse(pa, "{\"next\":{\"next\":{}}}")).ok;
++    const nested_bad = (try json.parse(pa, "{\"next\":{\"extra\":1}}")).ok;
++    try std.testing.expect(try valid(arena.allocator(), nested_ok, tree));
++    try std.testing.expect(!try valid(arena.allocator(), nested_bad, tree));
++}
++
++test "security: tool_schema oneOf fails closed when a later branch exhausts the step budget" {
++    const gpa = std.testing.allocator;
++    var parse_arena: std.heap.ArenaAllocator = .init(gpa);
++    defer parse_arena.deinit();
++    const pa = parse_arena.allocator();
++    var val_src: std.ArrayList(u8) = .empty;
++    try val_src.append(pa, '[');
++    for (0..260) |i| {
++        if (i > 0) try val_src.append(pa, ',');
++        try val_src.append(pa, '0');
++    }
++    try val_src.append(pa, ']');
++    const arr_val = (try json.parse(pa, val_src.items)).ok;
++    var sch_src: std.ArrayList(u8) = .empty;
++    try sch_src.appendSlice(pa, "{\"oneOf\":[{\"type\":\"array\"},{\"allOf\":[");
++    for (0..260) |i| {
++        if (i > 0) try sch_src.append(pa, ',');
++        try sch_src.appendSlice(pa, "{\"items\":{\"type\":\"integer\"}}");
++    }
++    try sch_src.appendSlice(pa, "]}]}");
++    const schema = (try json.parse(pa, sch_src.items)).ok;
++    try std.testing.expect(!try valid(gpa, arr_val, schema));
++}
