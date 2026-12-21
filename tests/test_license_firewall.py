@@ -161,13 +161,18 @@ def test_surgical_and_147_patch_and_helper_pin_integrity() -> None:
 
 
 def test_v155_opt_in_perf_flags_default_off() -> None:
-    """New V1.55 opt-in performance flags must stay default-off in engine knobs, launcher, and systemd units."""
+    """Engine-level V1.55 opt-in flags stay default-off in patch 0004; DRAFT_AUTOSKIP stays off everywhere.
+    TF_DSV41_CUDA_FUSE_DEC=1 was promoted in launcher/systemd units after passing 7/7 parity, M6-4 19/20, and 30m c=4 soak."""
     p4 = (PROJECT_ROOT / "upstream" / "patches-upstream-147" / "0004-dsv41-cuda-engram-fuse-dec.patch").read_text(encoding="utf-8")
     assert "+    cuda_fuse_dec: bool = false," in p4
     assert 'value(bool, "TF_DSV41_CUDA_FUSE_DEC", get("TF_DSV41_CUDA_FUSE_DEC"), false)' in p4
 
     for rel in ("scripts/launch_tf_tp2.sh", "systemd/dsv41-tf-rank0.service", "systemd/dsv41-tf-rank1.service"):
         txt = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
-        assert "TF_DSV41_CUDA_FUSE_DEC=1" not in txt, f"{rel} must not enable TF_DSV41_CUDA_FUSE_DEC=1 by default"
         assert "TF_DSV41_DRAFT_AUTOSKIP=1" not in txt, f"{rel} must not enable TF_DSV41_DRAFT_AUTOSKIP=1 by default"
         assert "TF_DSV41_DRAFT_AUTOSKIP=2" not in txt, f"{rel} must not enable TF_DSV41_DRAFT_AUTOSKIP=2 by default"
+    for rel in ("systemd/dsv41-tf-rank0.service", "systemd/dsv41-tf-rank1.service"):
+        txt = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
+        assert "-e TF_DSV41_CUDA_FUSE_DEC=1" in txt, f"{rel} should enable promoted TF_DSV41_CUDA_FUSE_DEC=1"
+    launch_txt = (PROJECT_ROOT / "scripts/launch_tf_tp2.sh").read_text(encoding="utf-8")
+    assert 'CUDA_FUSE_DEC="${CUDA_FUSE_DEC:-1}"' in launch_txt

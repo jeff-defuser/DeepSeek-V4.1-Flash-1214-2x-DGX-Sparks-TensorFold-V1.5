@@ -1,0 +1,2777 @@
+{
+  "task": "V1.55-c4-soak-30m",
+  "label": "v1.55-c4-soak-30m-fuse1",
+  "timestamp_utc": "2026-12-21T02:17:46.033396+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "image": "dsv41-tf-surgical:v1.55",
+  "cuda_fuse_dec": 1,
+  "concurrency": 4,
+  "wall_s": 1869.63,
+  "completed_requests": 110,
+  "http_errors": [],
+  "http_error_count": 0,
+  "total_prompt_tokens_req": 2009904,
+  "total_cached_tokens_req": 1758528,
+  "total_completion_tokens_req": 159310,
+  "aggregate_decode_tok_s": 85.21,
+  "mtp_delta_soak": {
+    "drafted": 119951,
+    "accepted": 89530,
+    "acceptance_pct": 74.64,
+    "gen_tokens_delta": 159310,
+    "prompt_tokens_delta": 2009904,
+    "cached_tokens_delta": 1758528
+  },
+  "graph_cache_capture_failures_delta": 0,
+  "request_failures_delta": 0,
+  "restore_fallbacks_delta": 0,
+  "single_stream_thinking_probe": {
+    "wall_s": 83.82,
+    "completion_tokens": 4096,
+    "tok_s": 48.87,
+    "finish_reason": "length",
+    "mtp_drafted": 3584,
+    "mtp_accepted": 2406,
+    "mtp_acceptance_pct": 67.13
+  },
+  "node_summary": {
+    "asus": {
+      "mem_avail_gib_min": 7.233,
+      "mem_avail_gib_max": 7.909,
+      "mem_avail_gib_end": 7.561,
+      "swap_used_mib_pre": 194.44,
+      "swap_used_mib_max": 194.44,
+      "swap_used_mib_end": 194.39,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0
+    },
+    "msi": {
+      "mem_avail_gib_min": 6.971,
+      "mem_avail_gib_max": 7.567,
+      "mem_avail_gib_end": 7.24,
+      "swap_used_mib_pre": 60.28,
+      "swap_used_mib_max": 60.28,
+      "swap_used_mib_end": 59.96,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0
+    }
+  },
+  "vision_pre": {
+    "status": "running",
+    "hits": null,
+    "misses": null,
+    "evict": null,
+    "res": null,
+    "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+  },
+  "vision_post": {
+    "status": "running",
+    "hits": null,
+    "misses": null,
+    "evict": null,
+    "res": null,
+    "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+  },
+  "dmesg_pre": {
+    "asus": [
+      "Dec 21 08:05:45 gx10-3896 kernel: NVRM: nvCheckOkFailedNoLog: Check failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from _memdescAllocInternal(pMemDesc) @ mem_desc.c:1359",
+      "Dec 21 08:18:54 gx10-3896 kernel: NVRM: nvCheckOkFailedNoLog: Check failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from _memdescAllocInternal(pMemDesc) @ mem_desc.c:1359"
+    ],
+    "msi": [
+      "Dec 21 08:18:54 edgexpert-0b13 kernel: NVRM: nvCheckOkFailedNoLog: Check failed: Out of memory [NV_ERR_NO_MEMORY] (0x00000051) returned from _memdescAllocInternal(pMemDesc) @ mem_desc.c:1359"
+    ]
+  },
+  "dmesg_post": {
+    "asus": [],
+    "msi": []
+  },
+  "gates": {
+    "duration_ge_1800s": true,
+    "swap_growth_zero_asus": true,
+    "swap_growth_zero_msi": true,
+    "mem_avail_floor_asus_ge_3_5_gib": true,
+    "mem_avail_floor_msi_ge_3_5_gib": true,
+    "graph_cache_capture_failures_zero": true,
+    "request_failures_zero": true,
+    "http_errors_zero": true,
+    "cuda_nvrm_errors_zero": true
+  },
+  "all_gates_passed": true,
+  "metrics_pre": {
+    "tensorfold:requests_running": 0.0,
+    "tensorfold:requests_waiting": 0.0,
+    "tensorfold:prompt_tokens_total": 45227.0,
+    "tensorfold:prompt_tokens_cached_total": 0.0,
+    "tensorfold:generation_tokens_total": 24533.0,
+    "tensorfold:kv_cache_usage_ratio{pool=\"0\"}": 0.0,
+    "tensorfold:mtp_drafted_total": 20806.0,
+    "tensorfold:mtp_accepted_total": 16073.0,
+    "tensorfold:num_requests_running": 0.0,
+    "tensorfold:num_requests_waiting": 0.0,
+    "tensorfold:graph_cache_held": 98.0,
+    "tensorfold:graph_cache_captured_total": 112.0,
+    "tensorfold:graph_cache_replayed_total": 25252.0,
+    "tensorfold:graph_cache_eager_total": 0.0,
+    "tensorfold:graph_cache_floor_hits_total": 0.0,
+    "tensorfold:graph_cache_capture_failures_total": 0.0,
+    "tensorfold:graph_cache_failed_keys": 0.0,
+    "tensorfold:graph_cache_under_floor": 0.0,
+    "tensorfold:graph_cache_degraded": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_prompt\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_round\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"lane_memory_alone\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"prompt_too_large\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"planner_refused\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"engine_stale\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_busy\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_unavailable\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_pressure\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"kv_pool\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_floor\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefill_concurrent\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefix_cut\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"state_read\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"remote_fill\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"ledger_bytes\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"pool_room\"}": 0.0,
+    "tensorfold:restore_fallbacks_total": 0.0
+  },
+  "metrics_post": {
+    "tensorfold:requests_running": 0.0,
+    "tensorfold:requests_waiting": 0.0,
+    "tensorfold:prompt_tokens_total": 2055227.0,
+    "tensorfold:prompt_tokens_cached_total": 1758528.0,
+    "tensorfold:generation_tokens_total": 187939.0,
+    "tensorfold:kv_cache_usage_ratio{pool=\"0\"}": 0.0,
+    "tensorfold:mtp_drafted_total": 144341.0,
+    "tensorfold:mtp_accepted_total": 108009.0,
+    "tensorfold:num_requests_running": 0.0,
+    "tensorfold:num_requests_waiting": 0.0,
+    "tensorfold:graph_cache_held": 108.0,
+    "tensorfold:graph_cache_captured_total": 216.0,
+    "tensorfold:graph_cache_replayed_total": 86029.0,
+    "tensorfold:graph_cache_eager_total": 0.0,
+    "tensorfold:graph_cache_floor_hits_total": 0.0,
+    "tensorfold:graph_cache_capture_failures_total": 0.0,
+    "tensorfold:graph_cache_failed_keys": 0.0,
+    "tensorfold:graph_cache_under_floor": 0.0,
+    "tensorfold:graph_cache_degraded": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_prompt\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_round\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"lane_memory_alone\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"prompt_too_large\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"planner_refused\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"engine_stale\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_busy\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_unavailable\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_pressure\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"kv_pool\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_floor\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefill_concurrent\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefix_cut\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"state_read\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"remote_fill\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"ledger_bytes\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"pool_room\"}": 0.0,
+    "tensorfold:restore_fallbacks_total": 0.0
+  },
+  "samples": [
+    {
+      "t_s": 0.0,
+      "ts": "2026-12-21T01:45:09.888284+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817508.4,
+        "mem_avail_gib": 7.909,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 21.24,
+        "gpu_temp_c": 61.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817508.9,
+        "mem_avail_gib": 7.567,
+        "swap_used_mib": 60.28,
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 39.55,
+        "gpu_temp_c": 66.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 20806.0,
+        "mtp_accepted": 16073.0,
+        "gen_toks": 24533.0,
+        "prompt_toks": 45227.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 32.3,
+      "ts": "2026-12-21T01:45:42.494484+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817540.9,
+        "mem_avail_gib": 7.863,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 35.55,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817541.8,
+        "mem_avail_gib": 7.241,
+        "swap_used_mib": 60.28,
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 36.29,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 20806.0,
+        "mtp_accepted": 16073.0,
+        "gen_toks": 24533.0,
+        "prompt_toks": 45227.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 64.9,
+      "ts": "2026-12-21T01:46:15.020684+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817573.6,
+        "mem_avail_gib": 7.856,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.33,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817574.1,
+        "mem_avail_gib": 7.464,
+        "swap_used_mib": 60.25,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.29,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 20806.0,
+        "mtp_accepted": 16073.0,
+        "gen_toks": 24533.0,
+        "prompt_toks": 45227.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 97.4,
+      "ts": "2026-12-21T01:46:46.217497+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817605.4,
+        "mem_avail_gib": 7.798,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 35.51,
+        "gpu_temp_c": 66.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817605.8,
+        "mem_avail_gib": 7.43,
+        "swap_used_mib": 60.25,
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 36.73,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 22212.0,
+        "mtp_accepted": 17171.0,
+        "gen_toks": 26336.0,
+        "prompt_toks": 81719.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 128.6,
+      "ts": "2026-12-21T01:47:20.536786+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817636.8,
+        "mem_avail_gib": 7.815,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.92,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817639.0,
+        "mem_avail_gib": 7.424,
+        "swap_used_mib": 60.24,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.54,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 22212.0,
+        "mtp_accepted": 17171.0,
+        "gen_toks": 26336.0,
+        "prompt_toks": 81719.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 162.9,
+      "ts": "2026-12-21T01:47:52.341946+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817671.1,
+        "mem_avail_gib": 7.803,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.24,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817671.8,
+        "mem_avail_gib": 7.415,
+        "swap_used_mib": 60.24,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.48,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 23872.0,
+        "mtp_accepted": 18318.0,
+        "gen_toks": 28384.0,
+        "prompt_toks": 99999.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 194.7,
+      "ts": "2026-12-21T01:48:26.788859+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817703.6,
+        "mem_avail_gib": 7.524,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.71,
+        "gpu_temp_c": 66.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817705.4,
+        "mem_avail_gib": 7.409,
+        "swap_used_mib": 60.23,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.3,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 26122.0,
+        "mtp_accepted": 20021.0,
+        "gen_toks": 31456.0,
+        "prompt_toks": 136557.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 229.2,
+      "ts": "2026-12-21T01:48:58.501936+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817737.3,
+        "mem_avail_gib": 7.697,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.45,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817737.9,
+        "mem_avail_gib": 7.323,
+        "swap_used_mib": 60.23,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.36,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 29601.0,
+        "mtp_accepted": 22646.0,
+        "gen_toks": 36141.0,
+        "prompt_toks": 191397.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 260.9,
+      "ts": "2026-12-21T01:49:31.103587+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817769.7,
+        "mem_avail_gib": 7.687,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.39,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817770.3,
+        "mem_avail_gib": 7.287,
+        "swap_used_mib": 60.21,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.18,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 30895.0,
+        "mtp_accepted": 23662.0,
+        "gen_toks": 37804.0,
+        "prompt_toks": 227891.0,
+        "cached_toks": 34432.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 293.5,
+      "ts": "2026-12-21T01:50:02.845260+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817801.8,
+        "mem_avail_gib": 7.649,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.47,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817802.3,
+        "mem_avail_gib": 7.287,
+        "swap_used_mib": 60.21,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.11,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 32395.0,
+        "mtp_accepted": 24706.0,
+        "gen_toks": 39852.0,
+        "prompt_toks": 246203.0,
+        "cached_toks": 51680.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 325.2,
+      "ts": "2026-12-21T01:50:34.643007+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817833.4,
+        "mem_avail_gib": 7.637,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.88,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817834.1,
+        "mem_avail_gib": 7.283,
+        "swap_used_mib": 60.21,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.87,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 34388.0,
+        "mtp_accepted": 26250.0,
+        "gen_toks": 42519.0,
+        "prompt_toks": 282730.0,
+        "cached_toks": 86176.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 357.0,
+      "ts": "2026-12-21T01:51:06.106741+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817865.1,
+        "mem_avail_gib": 7.605,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.83,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817865.6,
+        "mem_avail_gib": 7.246,
+        "swap_used_mib": 60.21,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.88,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 38275.0,
+        "mtp_accepted": 29133.0,
+        "gen_toks": 47639.0,
+        "prompt_toks": 337567.0,
+        "cached_toks": 137920.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 388.5,
+      "ts": "2026-12-21T01:51:37.560571+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817896.6,
+        "mem_avail_gib": 7.602,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.96,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817897.1,
+        "mem_avail_gib": 7.27,
+        "swap_used_mib": 60.14,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.36,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 39496.0,
+        "mtp_accepted": 30116.0,
+        "gen_toks": 49214.0,
+        "prompt_toks": 374061.0,
+        "cached_toks": 172352.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 419.9,
+      "ts": "2026-12-21T01:52:09.379293+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817928.2,
+        "mem_avail_gib": 7.624,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.5,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817928.8,
+        "mem_avail_gib": 7.277,
+        "swap_used_mib": 60.14,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.15,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 41057.0,
+        "mtp_accepted": 31268.0,
+        "gen_toks": 51262.0,
+        "prompt_toks": 392342.0,
+        "cached_toks": 189600.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 451.8,
+      "ts": "2026-12-21T01:52:42.929248+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817960.2,
+        "mem_avail_gib": 7.601,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.75,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817962.0,
+        "mem_avail_gib": 7.272,
+        "swap_used_mib": 60.14,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.85,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 43390.0,
+        "mtp_accepted": 33001.0,
+        "gen_toks": 54334.0,
+        "prompt_toks": 428901.0,
+        "cached_toks": 224096.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 485.3,
+      "ts": "2026-12-21T01:53:15.524053+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797817993.8,
+        "mem_avail_gib": 7.562,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.04,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797817994.5,
+        "mem_avail_gib": 7.242,
+        "swap_used_mib": 60.12,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.02,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 46815.0,
+        "mtp_accepted": 35524.0,
+        "gen_toks": 58956.0,
+        "prompt_toks": 483741.0,
+        "cached_toks": 275840.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 517.9,
+      "ts": "2026-12-21T01:53:47.375559+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818026.1,
+        "mem_avail_gib": 7.584,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.86,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818026.7,
+        "mem_avail_gib": 7.255,
+        "swap_used_mib": 60.11,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.1,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 48123.0,
+        "mtp_accepted": 36566.0,
+        "gen_toks": 60660.0,
+        "prompt_toks": 520233.0,
+        "cached_toks": 310272.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 549.7,
+      "ts": "2026-12-21T01:54:20.028950+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818058.1,
+        "mem_avail_gib": 7.578,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.4,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818059.1,
+        "mem_avail_gib": 7.271,
+        "swap_used_mib": 60.11,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.99,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 49649.0,
+        "mtp_accepted": 37629.0,
+        "gen_toks": 62708.0,
+        "prompt_toks": 538544.0,
+        "cached_toks": 327520.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 582.4,
+      "ts": "2026-12-21T01:54:52.679454+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818090.8,
+        "mem_avail_gib": 7.558,
+        "swap_used_mib": 194.44,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.83,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818091.6,
+        "mem_avail_gib": 7.278,
+        "swap_used_mib": 60.11,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.0,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 51648.0,
+        "mtp_accepted": 39148.0,
+        "gen_toks": 65415.0,
+        "prompt_toks": 575071.0,
+        "cached_toks": 362016.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 615.1,
+      "ts": "2026-12-21T01:55:24.541477+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818123.3,
+        "mem_avail_gib": 7.573,
+        "swap_used_mib": 194.41,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.23,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818123.9,
+        "mem_avail_gib": 7.267,
+        "swap_used_mib": 60.11,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.6,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 55560.0,
+        "mtp_accepted": 41964.0,
+        "gen_toks": 70535.0,
+        "prompt_toks": 629911.0,
+        "cached_toks": 413760.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 646.9,
+      "ts": "2026-12-21T01:55:57.786666+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818155.3,
+        "mem_avail_gib": 7.537,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.05,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818156.4,
+        "mem_avail_gib": 7.266,
+        "swap_used_mib": 60.1,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.93,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 56787.0,
+        "mtp_accepted": 42953.0,
+        "gen_toks": 72126.0,
+        "prompt_toks": 666405.0,
+        "cached_toks": 448192.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 680.2,
+      "ts": "2026-12-21T01:56:32.212501+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818188.8,
+        "mem_avail_gib": 7.546,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.92,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818190.1,
+        "mem_avail_gib": 7.27,
+        "swap_used_mib": 60.09,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.75,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 58295.0,
+        "mtp_accepted": 44099.0,
+        "gen_toks": 74174.0,
+        "prompt_toks": 684686.0,
+        "cached_toks": 465440.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 714.6,
+      "ts": "2026-12-21T01:57:05.606544+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818222.9,
+        "mem_avail_gib": 7.539,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.3,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818223.8,
+        "mem_avail_gib": 7.254,
+        "swap_used_mib": 60.08,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.72,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 62105.0,
+        "mtp_accepted": 47011.0,
+        "gen_toks": 79294.0,
+        "prompt_toks": 739524.0,
+        "cached_toks": 517184.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 748.0,
+      "ts": "2026-12-21T01:57:38.179680+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818256.5,
+        "mem_avail_gib": 7.551,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.37,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818257.4,
+        "mem_avail_gib": 7.259,
+        "swap_used_mib": 60.08,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.01,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 64028.0,
+        "mtp_accepted": 48354.0,
+        "gen_toks": 81961.0,
+        "prompt_toks": 776081.0,
+        "cached_toks": 551680.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 780.6,
+      "ts": "2026-12-21T01:58:10.470304+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818289.0,
+        "mem_avail_gib": 7.53,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.2,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818289.7,
+        "mem_avail_gib": 7.259,
+        "swap_used_mib": 60.08,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.44,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 65392.0,
+        "mtp_accepted": 49414.0,
+        "gen_toks": 83781.0,
+        "prompt_toks": 812575.0,
+        "cached_toks": 586112.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 812.8,
+      "ts": "2026-12-21T01:58:43.281752+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818321.3,
+        "mem_avail_gib": 7.545,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.28,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818322.2,
+        "mem_avail_gib": 7.263,
+        "swap_used_mib": 60.07,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.43,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 66882.0,
+        "mtp_accepted": 50453.0,
+        "gen_toks": 85829.0,
+        "prompt_toks": 830887.0,
+        "cached_toks": 603360.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 845.7,
+      "ts": "2026-12-21T01:59:15.467216+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818354.0,
+        "mem_avail_gib": 7.312,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 34.59,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818354.7,
+        "mem_avail_gib": 7.24,
+        "swap_used_mib": 60.05,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.28,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 70347.0,
+        "mtp_accepted": 53019.0,
+        "gen_toks": 90523.0,
+        "prompt_toks": 885727.0,
+        "cached_toks": 655104.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 877.8,
+      "ts": "2026-12-21T01:59:48.489037+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818386.4,
+        "mem_avail_gib": 7.293,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.31,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 90.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818387.3,
+        "mem_avail_gib": 7.247,
+        "swap_used_mib": 60.05,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.56,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 93.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 73091.0,
+        "mtp_accepted": 55223.0,
+        "gen_toks": 94212.0,
+        "prompt_toks": 940501.0,
+        "cached_toks": 706816.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 910.9,
+      "ts": "2026-12-21T02:00:20.687669+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818419.2,
+        "mem_avail_gib": 7.549,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.24,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818420.0,
+        "mem_avail_gib": 7.263,
+        "swap_used_mib": 60.05,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.46,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 73896.0,
+        "mtp_accepted": 55880.0,
+        "gen_toks": 95236.0,
+        "prompt_toks": 958747.0,
+        "cached_toks": 724032.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 943.1,
+      "ts": "2026-12-21T02:00:53.009615+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818451.4,
+        "mem_avail_gib": 7.567,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.07,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818452.1,
+        "mem_avail_gib": 7.262,
+        "swap_used_mib": 60.05,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.15,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 75444.0,
+        "mtp_accepted": 57072.0,
+        "gen_toks": 97284.0,
+        "prompt_toks": 977027.0,
+        "cached_toks": 741280.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 975.4,
+      "ts": "2026-12-21T02:01:24.461828+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818483.5,
+        "mem_avail_gib": 7.54,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.71,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818484.0,
+        "mem_avail_gib": 7.255,
+        "swap_used_mib": 60.05,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.54,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 79292.0,
+        "mtp_accepted": 59950.0,
+        "gen_toks": 102404.0,
+        "prompt_toks": 1031866.0,
+        "cached_toks": 793024.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1006.8,
+      "ts": "2026-12-21T02:01:56.429110+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818515.0,
+        "mem_avail_gib": 7.533,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.78,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818515.5,
+        "mem_avail_gib": 7.249,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.61,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 81217.0,
+        "mtp_accepted": 61339.0,
+        "gen_toks": 105087.0,
+        "prompt_toks": 1068425.0,
+        "cached_toks": 827520.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1038.8,
+      "ts": "2026-12-21T02:02:28.353790+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818547.2,
+        "mem_avail_gib": 7.545,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.88,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818547.8,
+        "mem_avail_gib": 7.243,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.93,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 93.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 82512.0,
+        "mtp_accepted": 62349.0,
+        "gen_toks": 106742.0,
+        "prompt_toks": 1104919.0,
+        "cached_toks": 861952.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1070.7,
+      "ts": "2026-12-21T02:02:59.889784+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818578.8,
+        "mem_avail_gib": 7.559,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.29,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818579.4,
+        "mem_avail_gib": 7.257,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.31,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 85611.0,
+        "mtp_accepted": 64634.0,
+        "gen_toks": 110838.0,
+        "prompt_toks": 1141512.0,
+        "cached_toks": 896480.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1102.3,
+      "ts": "2026-12-21T02:03:31.793360+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818610.5,
+        "mem_avail_gib": 7.549,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.92,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818611.0,
+        "mem_avail_gib": 7.249,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.37,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 93.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 86180.0,
+        "mtp_accepted": 65065.0,
+        "gen_toks": 111606.0,
+        "prompt_toks": 1159758.0,
+        "cached_toks": 913696.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1134.2,
+      "ts": "2026-12-21T02:04:03.670082+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818642.3,
+        "mem_avail_gib": 7.531,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.5,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818643.0,
+        "mem_avail_gib": 7.264,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.14,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 90046.0,
+        "mtp_accepted": 67912.0,
+        "gen_toks": 116726.0,
+        "prompt_toks": 1214595.0,
+        "cached_toks": 965440.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1166.0,
+      "ts": "2026-12-21T02:04:35.556738+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818674.2,
+        "mem_avail_gib": 7.55,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.95,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818675.0,
+        "mem_avail_gib": 7.249,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.96,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 91320.0,
+        "mtp_accepted": 68913.0,
+        "gen_toks": 118350.0,
+        "prompt_toks": 1251089.0,
+        "cached_toks": 999872.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1197.9,
+      "ts": "2026-12-21T02:05:07.202880+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818706.1,
+        "mem_avail_gib": 7.535,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.7,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818706.6,
+        "mem_avail_gib": 7.253,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.82,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 92816.0,
+        "mtp_accepted": 70064.0,
+        "gen_toks": 120398.0,
+        "prompt_toks": 1269370.0,
+        "cached_toks": 1017120.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1229.6,
+      "ts": "2026-12-21T02:05:39.326882+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818737.8,
+        "mem_avail_gib": 7.293,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.03,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818738.5,
+        "mem_avail_gib": 6.996,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 34.61,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 89.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 96741.0,
+        "mtp_accepted": 73000.0,
+        "gen_toks": 125518.0,
+        "prompt_toks": 1324210.0,
+        "cached_toks": 1068864.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1261.7,
+      "ts": "2026-12-21T02:06:11.181710+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818769.8,
+        "mem_avail_gib": 7.534,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.7,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818770.5,
+        "mem_avail_gib": 7.221,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.42,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 97191.0,
+        "mtp_accepted": 73332.0,
+        "gen_toks": 126126.0,
+        "prompt_toks": 1342457.0,
+        "cached_toks": 1086080.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1293.6,
+      "ts": "2026-12-21T02:06:42.930800+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818801.7,
+        "mem_avail_gib": 7.55,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.08,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818802.2,
+        "mem_avail_gib": 7.264,
+        "swap_used_mib": 60.04,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.46,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 99564.0,
+        "mtp_accepted": 75079.0,
+        "gen_toks": 129198.0,
+        "prompt_toks": 1379015.0,
+        "cached_toks": 1120576.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1325.3,
+      "ts": "2026-12-21T02:07:14.572884+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818833.5,
+        "mem_avail_gib": 7.261,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 34.68,
+        "gpu_temp_c": 70.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818834.0,
+        "mem_avail_gib": 7.248,
+        "swap_used_mib": 60.02,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.96,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 103135.0,
+        "mtp_accepted": 77642.0,
+        "gen_toks": 133911.0,
+        "prompt_toks": 1433852.0,
+        "cached_toks": 1172320.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1356.9,
+      "ts": "2026-12-21T02:07:46.193814+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818865.2,
+        "mem_avail_gib": 7.553,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.06,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818865.7,
+        "mem_avail_gib": 7.232,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.0,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 103596.0,
+        "mtp_accepted": 77987.0,
+        "gen_toks": 134532.0,
+        "prompt_toks": 1452099.0,
+        "cached_toks": 1189536.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1388.6,
+      "ts": "2026-12-21T02:08:18.534213+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818896.8,
+        "mem_avail_gib": 7.533,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.29,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818898.0,
+        "mem_avail_gib": 7.256,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.63,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 107493.0,
+        "mtp_accepted": 80929.0,
+        "gen_toks": 139652.0,
+        "prompt_toks": 1506939.0,
+        "cached_toks": 1241280.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1420.9,
+      "ts": "2026-12-21T02:08:50.340063+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818929.3,
+        "mem_avail_gib": 7.553,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.45,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818929.8,
+        "mem_avail_gib": 7.258,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.95,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 108743.0,
+        "mtp_accepted": 81929.0,
+        "gen_toks": 141293.0,
+        "prompt_toks": 1543433.0,
+        "cached_toks": 1275712.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1452.7,
+      "ts": "2026-12-21T02:09:21.937449+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818960.8,
+        "mem_avail_gib": 7.538,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.6,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818961.3,
+        "mem_avail_gib": 7.246,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.67,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 110256.0,
+        "mtp_accepted": 83065.0,
+        "gen_toks": 143341.0,
+        "prompt_toks": 1561714.0,
+        "cached_toks": 1292960.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1484.3,
+      "ts": "2026-12-21T02:09:53.875006+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797818992.6,
+        "mem_avail_gib": 7.233,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 35.01,
+        "gpu_temp_c": 70.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797818993.1,
+        "mem_avail_gib": 6.971,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.67,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 114136.0,
+        "mtp_accepted": 85954.0,
+        "gen_toks": 148461.0,
+        "prompt_toks": 1616552.0,
+        "cached_toks": 1344704.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1516.2,
+      "ts": "2026-12-21T02:10:26.177477+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819024.7,
+        "mem_avail_gib": 7.276,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.81,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 85.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819025.6,
+        "mem_avail_gib": 7.244,
+        "swap_used_mib": 60.0,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.38,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 116117.0,
+        "mtp_accepted": 87364.0,
+        "gen_toks": 151139.0,
+        "prompt_toks": 1653109.0,
+        "cached_toks": 1379200.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1548.5,
+      "ts": "2026-12-21T02:10:57.590729+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819056.7,
+        "mem_avail_gib": 7.542,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.34,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819057.1,
+        "mem_avail_gib": 7.252,
+        "swap_used_mib": 59.99,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.82,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 117414.0,
+        "mtp_accepted": 88390.0,
+        "gen_toks": 152801.0,
+        "prompt_toks": 1689603.0,
+        "cached_toks": 1413632.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1580.0,
+      "ts": "2026-12-21T02:11:29.364530+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819088.1,
+        "mem_avail_gib": 7.286,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 32.55,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819088.6,
+        "mem_avail_gib": 7.005,
+        "swap_used_mib": 59.99,
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 33.99,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 118907.0,
+        "mtp_accepted": 89472.0,
+        "gen_toks": 154849.0,
+        "prompt_toks": 1707915.0,
+        "cached_toks": 1430880.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1611.7,
+      "ts": "2026-12-21T02:12:01.623716+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819120.3,
+        "mem_avail_gib": 7.514,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.44,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819121.0,
+        "mem_avail_gib": 7.245,
+        "swap_used_mib": 59.99,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.61,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 120894.0,
+        "mtp_accepted": 90991.0,
+        "gen_toks": 157532.0,
+        "prompt_toks": 1744443.0,
+        "cached_toks": 1465376.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1644.0,
+      "ts": "2026-12-21T02:12:33.449018+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819152.2,
+        "mem_avail_gib": 7.541,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.45,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819152.7,
+        "mem_avail_gib": 7.256,
+        "swap_used_mib": 59.98,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.81,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 124732.0,
+        "mtp_accepted": 93910.0,
+        "gen_toks": 162652.0,
+        "prompt_toks": 1799283.0,
+        "cached_toks": 1517120.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1675.8,
+      "ts": "2026-12-21T02:13:04.989453+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819184.0,
+        "mem_avail_gib": 7.537,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.79,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819184.4,
+        "mem_avail_gib": 7.24,
+        "swap_used_mib": 59.98,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.29,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 125957.0,
+        "mtp_accepted": 94869.0,
+        "gen_toks": 164263.0,
+        "prompt_toks": 1835775.0,
+        "cached_toks": 1551552.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1707.4,
+      "ts": "2026-12-21T02:13:37.271663+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819216.0,
+        "mem_avail_gib": 7.534,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.77,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819216.7,
+        "mem_avail_gib": 7.235,
+        "swap_used_mib": 59.98,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.13,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 127488.0,
+        "mtp_accepted": 96032.0,
+        "gen_toks": 166311.0,
+        "prompt_toks": 1854055.0,
+        "cached_toks": 1568800.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1739.6,
+      "ts": "2026-12-21T02:14:08.612815+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819247.7,
+        "mem_avail_gib": 7.558,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.78,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819248.2,
+        "mem_avail_gib": 7.261,
+        "swap_used_mib": 59.98,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.19,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 129809.0,
+        "mtp_accepted": 97738.0,
+        "gen_toks": 169383.0,
+        "prompt_toks": 1890613.0,
+        "cached_toks": 1603296.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1771.0,
+      "ts": "2026-12-21T02:14:39.949698+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819279.1,
+        "mem_avail_gib": 7.553,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.3,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819279.5,
+        "mem_avail_gib": 7.26,
+        "swap_used_mib": 59.98,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.67,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 133042.0,
+        "mtp_accepted": 100032.0,
+        "gen_toks": 173751.0,
+        "prompt_toks": 1945453.0,
+        "cached_toks": 1655040.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1802.3,
+      "ts": "2026-12-21T02:15:11.294154+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819310.4,
+        "mem_avail_gib": 7.551,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.61,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819310.9,
+        "mem_avail_gib": 7.258,
+        "swap_used_mib": 59.97,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.65,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 134532.0,
+        "mtp_accepted": 101201.0,
+        "gen_toks": 175651.0,
+        "prompt_toks": 1981947.0,
+        "cached_toks": 1689472.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1833.7,
+      "ts": "2026-12-21T02:15:42.645848+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819341.7,
+        "mem_avail_gib": 7.532,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.77,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819342.2,
+        "mem_avail_gib": 7.259,
+        "swap_used_mib": 59.97,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.93,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 134532.0,
+        "mtp_accepted": 101201.0,
+        "gen_toks": 175651.0,
+        "prompt_toks": 1981947.0,
+        "cached_toks": 1689472.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 1865.0,
+      "ts": "2026-12-21T02:16:14.166216+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1797819373.2,
+        "mem_avail_gib": 7.578,
+        "swap_used_mib": 194.39,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 27.78,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1797819373.7,
+        "mem_avail_gib": 7.276,
+        "swap_used_mib": 59.97,
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 28.02,
+        "gpu_temp_c": 67.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 2.0,
+        "waiting": 0.0,
+        "mtp_drafted": 137554.0,
+        "mtp_accepted": 103317.0,
+        "gen_toks": 179747.0,
+        "prompt_toks": 2018540.0,
+        "cached_toks": 1724000.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "01:35:26 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    }
+  ]
+}

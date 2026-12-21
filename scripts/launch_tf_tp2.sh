@@ -64,7 +64,7 @@ ARENA="${ARENA:-pack}"
 EX_STACKS="${EX_STACKS:-1}"
 STREAM_LAZY="${STREAM_LAZY:-1}"
 # V1.55 opt-in native CUDA Engram _fuse_dec epilogue (default OFF=0 for Triton _fuse_dec parity)
-CUDA_FUSE_DEC="${CUDA_FUSE_DEC:-0}"
+CUDA_FUSE_DEC="${CUDA_FUSE_DEC:-1}"
 
 CPUSET="${CPUSET:-5-9,15-19}"
 ROCE_HCAS="${ROCE_HCAS:-rocep1s0f1,roceP2p1s0f1}"

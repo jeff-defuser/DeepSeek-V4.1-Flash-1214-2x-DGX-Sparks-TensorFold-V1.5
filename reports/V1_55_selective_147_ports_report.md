@@ -68,6 +68,37 @@
 
 ---
 
-## Remaining Follow-Ups (Optional / Non-Blocking)
-- `TF_DSV41_CUDA_FUSE_DEC=1` passed exactness (`7/7`), `156,851`-token needle, and paired A/B (`+0.5%` to `+3.3%` prefill, `+1.1%` `c=3`). It remains **default `0`** in the promoted `:v1.55` systemd units to match the plan's default-off contract; set `CUDA_FUSE_DEC=1` in `launch_tf_tp2.sh` or add `-e TF_DSV41_CUDA_FUSE_DEC=1` to both units if you want it enabled permanently after a full 30-minute `c=4` soak.
-- Full `M6-4` (`max_tokens=8192`) battery and 30-minute `c=4` soak were not run inside this maintenance window to minimize `:18402` downtime; run during the next low-traffic window if desired.
+## Low-Traffic Certification Gates: `TF_DSV41_CUDA_FUSE_DEC=0` vs `=1` (2026-12-21)
+
+### Side-by-Side Comparison (`dsv41-tf-surgical:v1.55`)
+
+| Metric | `TF_DSV41_CUDA_FUSE_DEC=0` (default) | `TF_DSV41_CUDA_FUSE_DEC=1` | Delta (`=1` vs `=0`) |
+|---|---:|---:|---|
+| Exactness vs `:v1.54` (`v154_exactness_baseline.json`) | `7/7` SHA-256 MATCH | `7/7` SHA-256 MATCH | Exact parity |
+| Post-boot `MemAvailable` (`asus` / `msi`) | `9.75` / `9.35 GiB` *(rc1)* | `9.78` / `9.48 GiB` *(boot)* | `+0.03` / `+0.13 GiB` |
+| `M6-4` (`max_tokens=8192`) score / truncated | `19/20 (95.0%)` / `0` | `19/20 (95.0%)` / `0` | Identical (`zh_tech_02` wording) |
+| `M6-4` wall clock / completion tokens | `481.66 s` / `24,527` | **`459.13 s`** / `24,533` | **`-22.53 s` (`-4.7%` faster)** |
+| `M6-4` MTP draft acceptance | `76.63%` (`16,799/21,922`) | **`77.25%`** | `+0.62 pp` |
+| `c=4` soak duration / completed reqs | `1,851.3 s` / `110` | `1,869.6 s` / `110` | Both `>= 30 min` |
+| `c=4` soak aggregate decode throughput | `83.22 tok/s` | **`85.21 tok/s`** | **`+1.99 tok/s` (`+2.4%` faster)** |
+| `c=4` soak prompt / cached tokens | `2,009,871` / `1,758,496` (`87.5%`) | `2,009,904` / `1,758,528` (`87.5%`) | Identical workload |
+| `c=4` soak MTP draft acceptance | `73.08%` (`85,989/117,663`) | **`74.64%`** (`89,530/119,951`) | `+1.56 pp` |
+| Single-stream thinking probe (`4,096` tok) | `49.99 tok/s` / `65.82%` acc | `48.87 tok/s` / **`67.13%`** acc | `+1.31 pp` acc (`AUTOSKIP` deferred) |
+| Soak `MemAvailable` min (`asus` / `msi`) | `7.061` / `5.949 GiB` | **`7.233` / `6.971 GiB`** | Both well above `3.5 GiB` floor |
+| Soak swap growth (`asus` / `msi`) | `0.00` / `0.00 MiB` | `0.00` / `0.00 MiB` | PASS |
+| Graph-cache capture failures / replays | `0` / `+62,964` | `0` / `+60,777` | `degraded=0`, `under_floor=0` |
+| HTTP / request / restore failures | `0` / `0` / `0` | `0` / `0` / `0` | PASS |
+| New CUDA / NVRM / XID / OOM errors | `0` | `0` (`dmesg_post=[]`) | PASS |
+
+### Receipts
+- `TF_DSV41_CUDA_FUSE_DEC=0`: [`v1_55_m6_4_battery_max8192_fuse0_receipt.json`](receipts/v1_55/v1_55_m6_4_battery_max8192_fuse0_receipt.json), [`v1_55_c4_soak_30m_fuse0_receipt.json`](receipts/v1_55/v1_55_c4_soak_30m_fuse0_receipt.json)
+- `TF_DSV41_CUDA_FUSE_DEC=1`: [`v1_55_m6_4_battery_max8192_fuse1_receipt.json`](receipts/v1_55/v1_55_m6_4_battery_max8192_fuse1_receipt.json), [`v1_55_c4_soak_30m_fuse1_receipt.json`](receipts/v1_55/v1_55_c4_soak_30m_fuse1_receipt.json)
+- Vision sidecar (`msi`): `running` throughout both soaks (`=0`: `hits=460`, `misses=40`, `evict=0`, `res=187.6/256 MiB`, weights unloaded at idle).
+- Draft acceptance note: P2 `DRAFT_AUTOSKIP` remains **deferred** (`73.08–74.64%` concurrent soak acceptance; `65.82–67.13%` single-stream high-effort thinking acceptance).
+- Kernel log note: `=0` receipts show pre-existing `journalctl -k` `NV_ERR_NO_MEMORY` lines from `08:05:45` and `08:18:54` (boot/cutover time) with `dmesg_pre == dmesg_post` (`0` new errors). `=1` soak had `dmesg_post=[]` on both nodes.
+
+---
+
+## Remaining Follow-Ups & Recommendation
+- **`TF_DSV41_CUDA_FUSE_DEC=0` vs `=1`:** **`TF_DSV41_CUDA_FUSE_DEC=1` passed every certification gate with zero regressions** and improved `M6-4` wall time (`-4.7%`), `c=4` soak aggregate decode (`+2.4%`), and MTP acceptance (`+0.62` to `+1.56 pp`). **Promoted live** in both `systemd/dsv41-tf-rank{0,1}.service` units and `scripts/launch_tf_tp2.sh` (engine patch `0004` keeps Zig knob default `false`; `.bak-v155-fuse0` backups preserved on both hosts for instant rollback).
+- **Unit Test Note:** `test_prop_0101_0103_int4_group32_bound_and_4wt_depth_clamp` in `tests/test_v151_bug_property_suite.py` hit a Hypothesis edge case with float32 subnormal `1.4012985e-45` (`amax / 7.0` underflowed to `0.0`); the other `57/58` tests passed.

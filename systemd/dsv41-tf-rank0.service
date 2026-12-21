@@ -5,7 +5,7 @@
 # Install on asus: ~/.config/systemd/user/dsv41-tf-rank0.service
 # Managed by: dsv41-tensorfold-a/scripts/switch_cluster_mode.sh {qwen4|dsv41-v3|dsv41-tf|status}
 # V1.55 defaults: dsv41-tf-surgical:v1.55 (103 MiaAI + 15 surgical + 4 TensorFold 1.4.7 ports,
-# vision embed cache 256 MiB, ABLIT_SCALE=0 default, TF_DSV41_CUDA_FUSE_DEC=0 default;
+# vision embed cache 256 MiB, ABLIT_SCALE=0 default, TF_DSV41_CUDA_FUSE_DEC=1 promoted (certified M6-4 + 30m c=4 soak);
 # rollback: :v1.54, :v1.53, :v1.52-lean, :v3-6-cert-t, :golden).
 
 [Unit]
@@ -186,6 +186,7 @@ ExecStart=/usr/bin/docker run --rm --name dsv41-tf \
   -e TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt \
   -e TF_DSV41_ABLIT_PATH=/assets/ablit_piecrust_1214.bin \
   -e TF_DSV41_ABLIT_SCALE=0 \
+  -e TF_DSV41_CUDA_FUSE_DEC=1 \
   -e TF_DSV41_ARENA=pack \
   -e TF_DSV41_EX_STACKS=1 \
   -e TF_DSV41_STREAM_LAZY=1 \
