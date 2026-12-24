@@ -1,0 +1,18 @@
+2026-12-21T20:27:13+08:00
+StartedAt=2026-12-21T12:26:10.996690285Z Image=dsv41-tf-surgical:v1.55 ImageID=sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0
+visionStartedAt=2026-12-21T12:26:01.725728548Z Status=running
+info(dsv41): device arena: rank 1: pack, 2048 KiB granularity, boot's buffers back to back
+info: dsv41 load: weights 44862 ms (27019 ms images, 12096 ms upload + digest), 98.5 GiB; prepared /prepared/a867367a6c3df5c300ae79bfb8e687c15ed48559dc651689cfe24fddf4c56ee3/rank1: 44 read (98.5 GiB in 27015 ms), 0 built, 0 written (0 ms)
+info: kv: before the pool: rank 1 pool 1,048,576 tokens = 1.75 GiB (1790 B a token); predicted worst MemAvailable 11.18 GiB (hard floor 2.0); the boot's growth is measured at its end
+info(dsv41): device arena: rank 1: 3152 boot buffers packed, 103.47 GiB in 1 mapping(s), 2.2 MiB slack, 6 freed during boot
+info: kv: rank 1: boot growth 3.63 GiB measured (MemAvailable 14.93 at the check - pool 1.75 - 9.55 now); worst serving point 7.55 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)
+rank 1: loaded, following rank 0
+[vision_encoder] image_processor=/vision/inference/image_processor.py vision=/vision/inference/vision.py
+12:26:03 embed cache: max=256 MiB ns=f112565138c1
+12:26:10 loaded 266 tensors in 6.7 s; cuda allocated 0.95 GiB
+12:26:10 listening on 10.1.1.11:18950
+12:26:40 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)
+---MEM---
+MemAvailable:    9886148 kB
+SwapTotal:      16777212 kB
+SwapFree:       16723964 kB

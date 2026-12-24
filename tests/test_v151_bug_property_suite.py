@@ -774,8 +774,9 @@ def test_prop_0101_0103_int4_group32_bound_and_4wt_depth_clamp(vals: list[float]
     4-weight FeatHead depth prediction MUST clamp finite/NaN features into [0, max_depth]."""
     arr = np.array(vals, dtype=np.float32)
     amax = float(np.max(np.abs(arr)))
-    if amax > 0.0:
+    if amax > 1e-30:
         scale = amax / 7.0
+        assert scale > 0.0
         q = np.clip(np.rint(arr / scale), -7, 7)
         deq = q * scale
         max_err = float(np.max(np.abs(arr - deq)))

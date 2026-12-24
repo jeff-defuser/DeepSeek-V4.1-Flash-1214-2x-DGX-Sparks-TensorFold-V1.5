@@ -1,0 +1,149 @@
+{
+  "phase": "V2 Phase 0",
+  "generated_utc": "2026-12-21T11:49:31.079219+00:00",
+  "repo": {
+    "worktree": "/home/jeff/Projects/agy/local-AI-v155-wt",
+    "branch": "deepseek-v4.1-flash",
+    "commit": "73f9a3b5176bed1c69b3ccd17b2eada699c70f0c",
+    "pytest_baseline": "58 passed (after subnormal guard fix in test_prop_0101_0103_int4_group32_bound_and_4wt_depth_clamp)",
+    "agpl_firewall": "0 violations (PLAN_V2.md allowlisted)"
+  },
+  "live_images": {
+    "v1.55_digest": "sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0",
+    "rollback_preserved_asus": [
+      "v1.55",
+      "v1.54(41321e0337e3)",
+      "v1.53(269ea65ad276)",
+      "v3-6-cert-t(298a4f69e8ff)",
+      "golden(fb227164e655)",
+      "v1.52-lean(556ce751015a)"
+    ],
+    "rollback_preserved_msi": [
+      "v1.55",
+      "v1.54(41321e0337e3)",
+      "v1.53(269ea65ad276)",
+      "v3-6-cert-t(8949299875fd)",
+      "golden(fb227164e655)",
+      "v1.52-lean(e9ee75ed4fba)"
+    ]
+  },
+  "baseline_live_memory": {
+    "asus": {
+      "mem_total_kb": 127533096,
+      "mem_available_kib": 7571512,
+      "mem_available_gib": 7.221,
+      "swap_total_kb": 16777212,
+      "swap_free_kb": 16578200,
+      "swap_used_mib": 194.35
+    },
+    "msi": {
+      "mem_total_kb": 127531732,
+      "mem_available_kib": 6208756,
+      "mem_available_gib": 5.921,
+      "swap_total_kb": 16777212,
+      "swap_free_kb": 16723736,
+      "swap_used_mib": 52.22
+    }
+  },
+  "boot_timeline": {
+    "asus": {
+      "unit_active": "2026-12-21T10:31:28+08:00",
+      "container_started": "2026-12-21T02:31:28.847416939Z",
+      "weights_load_log": "10:33:18 weights 107232 ms (89920 ms images, 11755 ms upload + digest), 98.5 GiB; prepared 44 read (98.5 GiB in 89913 ms), 0 built, 0 written (0 ms)",
+      "kv_pool": "1,048,576 tokens = 1.75 GiB (1790 B a token); boot growth 3.29 GiB; worst serving point 7.49 GiB",
+      "draft_costs": "cached /cache/calib/calib-zig-fcbf96ea1272a0f0.json, verify 1 / 16 rows 34.755 / 88.809 ms, pass 4.176 ms",
+      "serving_loaded": "10:33:20 loaded in 110.9s",
+      "health_200": "10:33:21"
+    },
+    "msi": {
+      "unit_starting": "2026-12-21T10:31:17+08:00",
+      "vision_container_started": "2026-12-21T02:31:17.442944828Z",
+      "vision_listening": "02:31:25 (7.5s after vision start; 266 tensors loaded 6.9s)",
+      "unit_active": "2026-12-21T10:31:26+08:00",
+      "rank1_waited_on_vision_18950": true,
+      "estimated_vision_wait_s": 6.0,
+      "container_started": "2026-12-21T02:31:26.403672663Z",
+      "weights_load_log": "10:33:18 weights 107896 ms (90245 ms images, 11946 ms upload + digest), 98.5 GiB; prepared 44 read (98.5 GiB in 90242 ms), 0 built, 0 written (0 ms)",
+      "kv_pool": "1,048,576 tokens = 1.75 GiB (1790 B a token); boot growth 3.10 GiB; worst serving point 7.54 GiB",
+      "rank1_loaded": "10:33:19 loaded, following rank 0"
+    },
+    "boot_dominants": [
+      "prepared read / full verify 89.9-90.2s (44 files, 98.5 GiB)",
+      "upload + digest 11.8-11.9s",
+      "vision preload wait ~6-7.5s on msi",
+      "total engine loaded 110.9s; /health 200 at active+1m53s (row: 10:31:28 -> 10:33:21)"
+    ]
+  },
+  "calibration": {
+    "cached_file": "calib-zig-fcbf96ea1272a0f0.json",
+    "meta_shape": {
+      "slots": 4,
+      "world": 2,
+      "dspark": true,
+      "context": 524288,
+      "id": 17913226034089505830
+    },
+    "meta_time": "2026-12-20T10:15:38",
+    "status_log": "dsv41 draft costs: cached",
+    "calibConfigId_includes_candidate_flags": {
+      "INDEX_BUDGET_MIB": true,
+      "L2PF_SITE_MASK": true,
+      "L2PF_O_NO_IX": true,
+      "L2PF_X_REORDER": true,
+      "DENSE_PDL": true,
+      "DSPARK_WIDTH": true,
+      "DSPARK_NARROW": true,
+      "DSPARK_W1": true,
+      "DSPARK_W2": true,
+      "DSPARK_EMIT_J": true,
+      "DSPARK_FORCE_W": true,
+      "PREFILL_DECODE_ROWS": false,
+      "PF_OVERLAP": false,
+      "PF_OVERLAP_SITE": false,
+      "PF_TBO": false,
+      "PF_4K": false,
+      "PREFILL_ROWS": false,
+      "GM_GU2": false,
+      "STREAM_RB": false,
+      "ENGRAM_CACHE": false,
+      "ENGRAM_URING": false,
+      "ENGRAM_QD": false,
+      "PREFILL_CONCURRENT": false,
+      "LONG_PROMPT": false,
+      "PREFILL_SHARE": false,
+      "BATCH_SHORT": false,
+      "ADAPT_BYPASS": false,
+      "COPY_FIRST": false,
+      "PREDICTION": false,
+      "DEPTH_JOINT": false,
+      "ROWS_CAP": false,
+      "CONTEXT": false,
+      "POOL_TOKENS": false,
+      "FLOOR_GIB": false,
+      "CUDA_FUSE_DEC": false,
+      "ARENA": false,
+      "EX_STACKS": false,
+      "STREAM_LAZY": false,
+      "PREPARED_VERIFY": false
+    }
+  },
+  "live_metrics_snapshot_asus": {
+    "device_memory_bytes": 111177021236,
+    "device_memory_peak_bytes": 111648038708,
+    "graph_cache_capture_failures_total": 0,
+    "request_failures_total_sum": 0,
+    "restore_fallbacks_total": 0,
+    "kv_cache_usage_ratio": 0,
+    "lanes": 4,
+    "requests_running": 0,
+    "requests_waiting": 0
+  },
+  "session_disk_usage": {
+    "asus_sessions_r0": "68K",
+    "asus_cache_r0": "28K",
+    "msi_sessions_r1": "68K",
+    "msi_cache_r1": "8.0K",
+    "disk_free_asus_gb": 165,
+    "disk_free_msi_gb": 775
+  }
+}

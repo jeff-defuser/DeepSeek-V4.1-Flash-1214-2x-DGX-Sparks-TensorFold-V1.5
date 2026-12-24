@@ -1,0 +1,10 @@
+[launch_tf_tp2] Stopping dsv41-tf on asus and msi, plus dsv41-tf-vision on msi
+[launch_tf_tp2] Ensuring state/cache directories, seccomp profile, vision tools, and shared rank secret
+[launch_tf_tp2] Verified identical image digest on both Sparks: sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0
+[launch_tf_tp2] Evicting prepared layer page cache (POSIX_FADV_DONTNEED) on asus and msi
+[launch_tf_tp2] Starting dsv41-tf-vision on msi (10.1.1.11:18950, VISION_PRELOAD=1, idle_unload=30s)
+[launch_tf_tp2] dsv41-tf-vision listening on 10.1.1.11:18950 (6s)
+[launch_tf_tp2] Starting Rank 1 Worker (dsv41-tf) on msi: tf-dsv41 follow /model /assets
+[launch_tf_tp2] Starting Rank 0 Head (dsv41-tf) on asus: tensorfold-dsv41 serve /model --host 0.0.0.0 --port 18402 --name DeepSeek-V4.1-Flash-1214 --context 327680 --parallel 4 --max-tokens 32768 --reasoning-effort high --api-key-file /run/secrets/api-key
+[launch_tf_tp2] Waiting for http://100.73.4.119:18402/health (timeout 600s)...
+[launch_tf_tp2] READY: http://100.73.4.119:18402/health answered 200 OK in 49s

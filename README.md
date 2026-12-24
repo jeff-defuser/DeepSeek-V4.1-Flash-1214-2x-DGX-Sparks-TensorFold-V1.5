@@ -1,4 +1,4 @@
-# DeepSeek-V4.1-Flash-1214 (763B) on Two NVIDIA DGX Sparks — Custom TensorFold Engine (`V1.55`)
+# DeepSeek-V4.1-Flash-1214 (763B) on Two NVIDIA DGX Sparks — Custom TensorFold Engine (`V1.56`)
 
 <p align="center">
   <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
@@ -6,12 +6,12 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.55%20(1.4.7%20Selective%20Ports%20%26%20Vision%20Cache)-goldenrod.svg" alt="Version: TensorFold V1.55">
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.56%20(512K%20Context%2C%202M%20KV%20%26%20Prefill%20Ports)-goldenrod.svg" alt="Version: TensorFold V1.56">
   <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
   <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
 </p>
 
-**Clean-room Apache-2.0 custom `TensorFold` inference engine (`V1.55`, image `dsv41-tf-surgical:v1.55`, `sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0`) for hosting [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (`763.2B` parameters, `475.25 GiB` native) on `2× NVIDIA DGX Spark` (`GB10 sm_121a`, `2× 128 GiB` Unified RAM, dual-rail `200GbE` ConnectX-7 RoCEv2).**
+**Clean-room Apache-2.0 custom `TensorFold` inference engine (`V1.56`, image `dsv41-tf-surgical:v1.56`, `sha256:a8788e773e213dac1e6bce654592d51211fc6882c6963501e149dc7846e38274`) for hosting [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (`763.2B` parameters, `475.25 GiB` native) on `2× NVIDIA DGX Spark` (`GB10 sm_121a`, `2× 128 GiB` Unified RAM, dual-rail `200GbE` ConnectX-7 RoCEv2).**
 
 - **Self-Learning Engineering Course (Why, How, Roadmap & Metrics):**
   - [English Course (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
@@ -34,11 +34,12 @@
    - `0107`: **Formal Z3 Hardening (`CE1..CE9`), Kernel Micro-Opts & `68.1%`-Pruned Engine** — Fixed all 9 Z3-discovered V1.51 edge-case bugs; accelerated `ablit_proj` **`1.26×–1.61×`**, `CertNucleus` **`-33..-130 µs`** (`33.9%` saved at `M=16`), and offline GPU probe **`1.50×`**; pruned **68.1%** of upstream TensorFold (`-1.88M` LOC). See [`reports/V1_52_hardening_pruning_and_speed_report.md`](reports/V1_52_hardening_pruning_and_speed_report.md).
    - `0108` (`V1.53`): **CUDA Graph Cache Resilience, Auth Hardening & Vision Preload Fix** — Per-key failure isolation (`failed_keys`), `prepareCapture` side-stream drain, `/health`+`/metrics` graph-cache telemetry, mandatory `--api-key-file` auth, `TF_DSV41_PREPARED_VERIFY=1`, rank-1 `Restart=always`, `VISION_PRELOAD=1` (`idle_unload=30s`) + fail-closed vision health. See [`reports/V1_53_graph_resilience_and_live_assessment_report.md`](reports/V1_53_graph_resilience_and_live_assessment_report.md).
    - `V1.54`: **Memory Reclaim, `#284` Streaming Vision Loader, `ABLIT_SCALE=0` Default & 11 Upstream Cherry-Picks** — `asus` `MemAvailable` **`4.49 → 10.01 GiB`** (`+5.52 GiB`) / `msi` **`3.09 → 9.75 GiB`** (`+6.66 GiB`); exact `c=1` parity vs `V1.53` (seeded 3/3 + greedy); `0114` `tool_choice="none"` prefix cache (`1600/1615`), `0116` nested DSML (`85.7 tok/s`), `0115` pre-image swap cache (`1104/2069`), `0118` multi-image batch, `0109` `136,848`-token needle PASS; **`M6-4` (`max_tokens=8192`): `19/20 (95.0%)`, `0/20` truncated**. See [`reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md`](reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md).
-   - `V1.55` *(New)*: **Selective `ashhart/TensorFold@v1.4.7` Ports, Vision Embedding Cache & Promoted `CUDA_FUSE_DEC=1` (`122` patches: `103` MiaAI + `15` surgical + `4` `v1.4.7` ports)** — `256 MiB` bounded LRU vision cache (`6,398 ms` → `0.0 ms` server-side / `2.9 ms` TCP post-unload, `0` ViT reloads), `0001` server/core security hardening (135-level `json_schema` → HTTP 400), `0002` host batch-invariance auditor, `0003` warp-paired `router_group_rot` (preserving `0011` shared-first), and `0004` native CUDA Engram `fuse_dec` (**promoted `TF_DSV41_CUDA_FUSE_DEC=1`** in live systemd units & `launch_tf_tp2.sh` after passing `7/7` exact SHA-256 parity vs `:v1.54`, `156,851`-token needle PASS at `2,450.7 tok/s`, `M6-4` **`19/20 (95.0%)`** / `0` truncated in **`459.13 s`** [`-4.7%` vs `=0`], and 30-min `c=4` soak at **`85.21 tok/s`** agg / `74.64%` MTP acc / `0.00 MiB` swap growth / `0` errors). Live profile: `CONTEXT=327680` / `POOL_TOKENS=1048576` (`PARALLEL=4`). See [`reports/V1_55_selective_147_ports_report.md`](reports/V1_55_selective_147_ports_report.md).
+   - `V1.55`: **Selective `ashhart/TensorFold@v1.4.7` Ports, Vision Embedding Cache & Promoted `CUDA_FUSE_DEC=1` (`122` patches: `103` MiaAI + `15` surgical + `4` `v1.4.7` ports)** — `256 MiB` bounded LRU vision cache (`6,398 ms` → `0.0 ms` server-side / `2.9 ms` TCP post-unload, `0` ViT reloads), `0001` server/core security hardening (135-level `json_schema` → HTTP 400), `0002` host batch-invariance auditor, `0003` warp-paired `router_group_rot` (preserving `0011` shared-first), and `0004` native CUDA Engram `fuse_dec` (**promoted `TF_DSV41_CUDA_FUSE_DEC=1`** in live systemd units & `launch_tf_tp2.sh` after passing `7/7` exact SHA-256 parity vs `:v1.54`, `156,851`-token needle PASS at `2,450.7 tok/s`, `M6-4` **`19/20 (95.0%)`** / `0` truncated in **`459.13 s`** [`-4.7%` vs `=0`], and 30-min `c=4` soak at **`85.21 tok/s`** agg / `74.64%` MTP acc / `0.00 MiB` swap growth / `0` errors). See [`reports/V1_55_selective_147_ports_report.md`](reports/V1_55_selective_147_ports_report.md).
+   - `V1.56` *(Live)*: **`123`-patch stack (`+1` V1.56 port patch, 8 upstream commits)** — `PREFILL_SHARE=0.3`, `512K` context / `2M` KV pool, `ABLIT_SCALE=1.0` ON, `CUDA_FUSE_DEC=1` promoted, `A3` TP-sharded long-context indexer (`TF_DSV41_INDEX_TP_SHARD`), `cone` prefill mode, wide `3840` workspace, split-KV default-on + padding omission, `A5` prefill debt bound, `A4` top-position fast path. Image `dsv41-tf-surgical:v1.56` (`sha256:a8788e77`); `KV_SPLIT=0` live fallback due to missing `_fused COMP=1 PSH=0 PT=none RING=256` AOT variant; `PREFILL_ROWS=2048` keeps `msi` above the `3.0 GiB` floor. `500K` needle PASS (`2,300.45 tok/s`), 3-min `c=4` soak (`14` reqs, `0` errors, `49.81 tok/s`, `0.00 MiB` swap growth). See [`reports/V1_56_upgrade_report.md`](reports/V1_56_upgrade_report.md).
 
-## Headline Verified Metrics (`V1.54` vs. `V1.5` vs. `V1` vs. `vLLM V1`)
+## Headline Verified Metrics (`V1.56` vs. `V1.5` vs. `V1` vs. `vLLM V1`)
 
-| Metric | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.54` (Current)** |
+| Metric | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.56` (Current)** |
 |---|---:|---:|---:|---:|
 | **Native-1214 Panel KLD** (`246,855` pos) ↓ | — | `0.036054` | `0.015441` | **`0.015441`** (`0-ULP` bit-identical to `V1.5`, `#1` on 2× Spark) |
 | **HumanEval+ / MBPP+ / IFEval Strict** | — | — | `91.46%` / `77.51%` / `88.35%` | **`91.46%` / `77.51%` / `88.35%`** (`0-ULP` parity; `c=1` SHA-256 exact) |
@@ -64,19 +65,20 @@
 - **`TensorFold V1.52`** (`:v1.52-lean`) → Formal Z3 verification (`I1..I10`, `9/9` `CE1..CE9` fixed in `0107`), `52/52` pytest + `75/75` Zig surgical tests, **68.1% upstream codebase pruned** (`-1.88M` LOC), `ablit_proj` `1.26×–1.61×`, `CertNucleus` `-33..-130 µs`
 - **`TensorFold V1.53`** (`:v1.53`) → Clean full `upstream/Dockerfile` build (`0001..0108`), `0108` per-key CUDA graph failure isolation + pre-capture side-stream drain + `/health`/`/metrics` graph-cache counters (`279,896` live replays, `0` failures over `13.5 h`), mandatory `--api-key-file` auth, `TF_DSV41_PREPARED_VERIFY=1`, rank-1 `Restart=always`, and `VISION_PRELOAD=1` + fail-closed vision sidecar
 - **`TensorFold V1.54`** (`:v1.54`, rollback) → Zero-rebuild memory reclaim (`10.01 / 9.75 GiB` post-boot `MemAvailable`), `#284` streaming vision loader, `ABLIT_SCALE=0` default (stock `0-ULP`; `1.0` opt-in), `11` MiaAI `v1.5.2` cherry-picks (`103` upstream + `15` surgical patches), `0114` `tool_choice="none"` cache (`1600/1615`), `0116` nested DSML, `0115` image-swap cache (`1104/2069`), `0118` multi-image batch, `0109` `136,848`-token needle PASS, and **`M6-4` `19/20 (95.0%)`** (`max_tokens=8192`, `0/20` truncated)
-- **`TensorFold V1.55`** (`:v1.55`, `sha256:791e478b60fe…`, **this release**) → Selective `v1.4.7` ports (`0001..0004`, `122` total patches), `256 MiB` LRU vision embedding cache (`0.0 ms` server-side post-unload hit, `0` ViT reloads), `7/7` exact SHA-256 match vs `:v1.54`, `156,851`-token needle PASS (`2,450.7 tok/s`), `58/58` pytest + `6/6` Zig host/surgical suites, **certified & promoted `TF_DSV41_CUDA_FUSE_DEC=1`** (`M6-4` `19/20` in `459.13 s` [`-4.7%` vs `=0`], 30-min `c=4` soak `85.21 tok/s` agg [`+2.4%` vs `=0`], `0.00 MiB` swap growth, `0` errors)
+- **`TensorFold V1.55`** (`:v1.55`, `sha256:791e478b60fe…`, superseded) → Selective `v1.4.7` ports (`0001..0004`, `122` total patches), `256 MiB` LRU vision embedding cache (`0.0 ms` server-side post-unload hit, `0` ViT reloads), `7/7` exact SHA-256 match vs `:v1.54`, `156,851`-token needle PASS (`2,450.7 tok/s`), `58/58` pytest + `6/6` Zig host/surgical suites, **certified & promoted `TF_DSV41_CUDA_FUSE_DEC=1`** (`M6-4` `19/20` in `459.13 s` [`-4.7%` vs `=0`], 30-min `c=4` soak `85.21 tok/s` agg [`+2.4%` vs `=0`], `0.00 MiB` swap growth, `0` errors)
+- **`TensorFold V1.56`** (`:v1.56`, `sha256:a8788e77…`, **this release / live**) → `123`-patch stack (`+1` V1.56 port patch, 8 upstream commits), `512K` context / `2M` KV pool, `ABLIT_SCALE=1.0` ON, `PREFILL_SHARE=0.3`, `A3` TP-sharded indexer, `cone` prefill mode, `3840` wide workspace, split-KV default-on, `A5` prefill-debt bound, `A4` top-position fast path; `KV_SPLIT=0` live fallback before split-KV AOT cubins were generated; `500K` needle PASS (`2,300.45 tok/s`), 3-min `c=4` soak (`14` reqs, `0` errors, `49.81 tok/s`), `ABLIT_SCALE=1.0` ON
 
 ## Quick Commands
 
 ```bash
 # Switch cluster mode (1-command 3-way systemd switcher)
-bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.55 (:18402 + Vision :18950, stock ABLIT_SCALE=0 + CertHead + vision embed cache)
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.56 (:18402 + Vision :18950, ABLIT_SCALE=1.0 + CertHead + KV_SPLIT=0 + PREFILL_ROWS=2048 + vision embed cache)
 bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
 bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi idle)
 bash scripts/switch_cluster_mode.sh status     # Dual-node health, RAM, Swap & GPU telemetry
 
-# Opt in to Plan B runtime abliteration without touching disk weights:
-ABLIT_SCALE=1.0 bash scripts/launch_tf_tp2.sh restart
+# Opt out of Plan B runtime abliteration without touching disk weights:
+ABLIT_SCALE=0 bash scripts/launch_tf_tp2.sh restart
 
 # Run license firewall + Z3 formal proofs + Golden-v2 test suite (< 1s)
 pytest tests -v

@@ -180,6 +180,18 @@ RUN cd /tensorfold && \
     done; \
     echo "Applied ${count} TensorFold 1.4.7 port patches" && test "${count}" -eq 4
 
+# Apply V1.56 upstream ports (1 combined patch from v1.4.8/main: cone, wide 3840/4K prefill, split KV default, TP-sharded long-context indexer, top-position/fast-path and prefill-debt fixes)
+COPY upstream/patches-v156 /opt/tf-patches-v156
+RUN cd /tensorfold && \
+    count=0; \
+    for p in /opt/tf-patches-v156/*.patch; do \
+      [ -e "$p" ] || continue; \
+      echo "applying v1.56 port $(basename "$p")"; \
+      git apply --check "$p" && git apply "$p" || exit 1; \
+      count=$((count + 1)); \
+    done; \
+    echo "Applied ${count} TensorFold v1.56 port patches" && test "${count}" -eq 1
+
 # Optional build-time zig unit tests (enable in S1/staging via --build-arg RUN_ZIG_TESTS=1)
 ARG RUN_ZIG_TESTS=0
 RUN if [ "${RUN_ZIG_TESTS}" = "1" ]; then \
@@ -213,7 +225,7 @@ RUN cd /tensorfold && \
 COPY upstream/tools/vision /opt/tensorfold/share/vision
 COPY NOTICE /opt/tensorfold/share/doc/tensorfold/NOTICE.tensorfold-surgical
 
-ARG IMAGE_HASH=v1.55
+ARG IMAGE_HASH=v1.56
 LABEL tf.hash=${IMAGE_HASH} tf.engine=zig-dsv41-surgical tf.repo=${TF_REPO} tf.ref=${TF_REF}
 ENV PATH=/opt/tensorfold/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:${LD_LIBRARY_PATH}

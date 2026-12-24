@@ -1,0 +1,59 @@
+{
+  "task": "V2-Phase0-PREPARED_VERIFY0-baseline-boot",
+  "timestamp_utc": "2026-12-21T12:27:27.610158+00:00",
+  "image": "dsv41-tf-surgical:v1.55",
+  "image_id": "sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0",
+  "mode": "staging boot via scripts/launch_tf_tp2.sh with PREPARED_VERIFY=0 (not systemd restarted)",
+  "log": "reports/receipts/v2/v155_verify0_staging_boot.log",
+  "asus": {
+    "container_started_utc": "2026-12-21T12:26:11.551374543Z",
+    "weights_total_ms": 45285,
+    "images_ms": 27139,
+    "upload_digest_ms": 12123,
+    "prepared_read_ms": 27132,
+    "prepared_read_note": "44 read (98.5 GiB in 27132 ms), 0 built, 0 written; aligns with V3-0 25.4 s reference",
+    "loaded_s": 48.3,
+    "kv_pool": "1,048,576 tokens = 1.75 GiB (1790 B/token); boot growth 3.28 GiB; worst serving point 7.46 GiB",
+    "draft_costs": "cached /cache/calib/calib-zig-fcbf96ea1272a0f0.json, verify 1 / 16 rows 34.755 / 88.809 ms, pass 4.176 ms",
+    "mem_available_kib": 10268056,
+    "mem_available_gib": 9.79,
+    "swap_used_mib": 194.34,
+    "device_memory_bytes": 111132080936,
+    "device_memory_peak_bytes": 111132080936,
+    "graph_cache_capture_failures": 0,
+    "request_failures": 0,
+    "restore_fallbacks": 0,
+    "cu_fuse_dec_log": "Engram CUDA fuse_dec enabled"
+  },
+  "msi": {
+    "vision_started_utc": "2026-12-21T12:26:01.725728548Z",
+    "vision_listening_s": 6,
+    "rank1_started_utc": "2026-12-21T12:26:10.996690285Z",
+    "weights_total_ms": 44862,
+    "images_ms": 27019,
+    "upload_digest_ms": 12096,
+    "prepared_read_ms": 27015,
+    "loaded": "rank 1 loaded, following rank 0",
+    "kv_pool": "1,048,576 tokens = 1.75 GiB (1790 B/token); boot growth 3.63 GiB; worst serving point 7.55 GiB",
+    "mem_available_kib": 9886148,
+    "mem_available_gib": 9.43,
+    "swap_used_mib": 52.0,
+    "vision_idle_unload": "12:26:40 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+  },
+  "launcher_health_ready_s": 49,
+  "comparison_baseline_v155_verify1": {
+    "weights_total_ms": 107232,
+    "images_ms": 89920,
+    "prepared_read_ms": 89913,
+    "loaded_s": 110.9,
+    "baseline_health_ready_note": "unit active 10:31:28 -> health 200 at 10:33:21 (~113 s)"
+  },
+  "savings_verify1_to_verify0": {
+    "prepared_read_saved_ms_asus": 62781,
+    "weights_total_saved_ms_asus": 61947,
+    "loaded_saved_s_asus": 62.6,
+    "prepared_read_saved_ms_msi": 63227,
+    "weights_total_saved_ms_msi": 63034
+  },
+  "note": "confirms full per-tensor SHA-256 verification dominates boot (~61.9-63.2 s per rank) and removing it brings prepared read near V3-0 25.4 s reference; Plan B manifest fast verification targets retaining integrity while avoiding that ~62 s cost."
+}

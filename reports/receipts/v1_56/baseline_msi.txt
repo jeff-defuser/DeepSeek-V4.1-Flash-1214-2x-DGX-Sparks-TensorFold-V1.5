@@ -1,0 +1,26 @@
+2026-12-23T11:14:14Z
+MemTotal:       127531736 kB
+MemFree:         4706464 kB
+MemAvailable:    5846600 kB
+Buffers:          186992 kB
+Cached:          2232640 kB
+SwapCached:            0 kB
+Active:          6412696 kB
+Inactive:        1858272 kB
+Active(anon):    5754500 kB
+Inactive(anon):   455888 kB
+Active(file):     658196 kB
+Inactive(file):  1402384 kB
+Unevictable:        8164 kB
+Mlocked:              64 kB
+SwapTotal:      16777212 kB
+SwapFree:       16777176 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:               284 kB
+Writeback:             0 kB
+Node 0, zone      DMA      8      6      7      7      9     13     11      8      7      9      9      8      3     13 
+Node 0, zone   Normal   8153   3726   5116   3976   1809   1444   1306    590    528    220    222     56     12     10 
+---vision---
+curl: (52) Empty reply from server
+

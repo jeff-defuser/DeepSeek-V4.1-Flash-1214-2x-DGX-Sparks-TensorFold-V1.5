@@ -1,0 +1,29 @@
+{
+  "task": "V2-Phase0-restore-live-v1.55-verify1",
+  "timestamp_utc": "2026-12-21T12:30:10.468313+00:00",
+  "image": "dsv41-tf-surgical:v1.55",
+  "image_id": "sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0",
+  "asus": {
+    "unit_active": true,
+    "active_enter": "2026-12-21T20:27:44+08:00",
+    "weights_total_ms": 107427,
+    "images_ms": 90036,
+    "upload_digest_ms": 11800,
+    "prepared_read_ms": 90028,
+    "loaded_s": 120.6,
+    "mem_available_gib": 9.71,
+    "swap_used_mib": 194.34,
+    "draft_costs": "cached /cache/calib/calib-zig-fcbf96ea1272a0f0.json"
+  },
+  "msi": {
+    "unit_active": true,
+    "active_enter": "2026-12-21T20:27:54+08:00",
+    "weights_total_ms": 107959,
+    "images_ms": 90228,
+    "upload_digest_ms": 11966,
+    "prepared_read_ms": 90224,
+    "mem_available_gib": 9.43,
+    "swap_used_mib": 51.77
+  },
+  "health": "200 OK (ready 49x2s after systemd start; ~2m total)"
+}

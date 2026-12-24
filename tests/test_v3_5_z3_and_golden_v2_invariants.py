@@ -45,8 +45,8 @@ def _prove(claim: z3.BoolRef, constraints: list[z3.BoolRef] | None = None) -> No
 # 1. Z3 Proof — 320K Context & 1M KV Pool Multiple-of-4096 Alignment
 # =============================================================================
 
-def test_z3_320k_context_and_1m_pool_alignment() -> None:
-    """Prove CONTEXT=327680 and POOL_TOKENS=1048576 satisfy 4096-token KV page alignment and 3.2x ratio."""
+def test_z3_524k_context_and_2m_pool_alignment() -> None:
+    """Prove CONTEXT=524288 and POOL_TOKENS=2097152 satisfy 4096-token KV page alignment and 4x ratio (V1.56)."""
     ctx = z3.Int("ctx")
     pool = z3.Int("pool")
     page = z3.Int("page")
@@ -55,12 +55,18 @@ def test_z3_320k_context_and_1m_pool_alignment() -> None:
         z3.And(
             ctx % page == 0,
             pool % page == 0,
-            pool >= 3 * ctx,
-            pool * 5 == ctx * 16,
-            ctx == 320 * 1024,
-            pool == 1024 * 1024,
+            pool == 4 * ctx,
+            ctx == 128 * 4096,
+            pool == 512 * 4096,
         ),
-        [ctx == 327680, pool == 1048576, page == 4096],
+        [ctx == 524288, pool == 2097152, page == 4096],
+    )
+
+    # fallback 1.5M pool: 1,572,864 = 384 * 4096, 3x ratio
+    pool_fb = z3.Int("pool_fb")
+    _prove(
+        z3.And(pool_fb % page == 0, pool_fb == 3 * ctx),
+        [ctx == 524288, pool_fb == 1572864, page == 4096],
     )
 
 
@@ -115,19 +121,20 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
         [hot_total == 1520, mul1_total == 13840, min_hot_per_layer == 1],
     )
 
-    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 1M KV pool (1.75 GiB)
+    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 2M KV pool replicated (3.50 GiB, V1.56)
     usable_uma_mib = int(121.63 * 1024)       # 124,549 MiB
     stage_c_weights_mib = int(98.50 * 1024)   # 100,864 MiB
-    kv_pool_1m_mib = int(1.75 * 1024)         # 1,792 MiB (1,048,576 tokens FP8 MLA)
+    kv_pool_2m_mib = int(3.50 * 1024)         # 3,584 MiB (2,097,152 tokens FP8 MLA replicated)
     graphs_and_rt_mib = int(14.50 * 1024)     # 14,848 MiB CUDA graphs + Zig/NCCL runtime upper bound
     ablit_gpu_mib = 1                         # 40 KiB (< 1 MiB) Plan B Q+scales
     vision_idle_mib = 128                     # 0.125 GiB pre-load
     vision_peak_mib = 1536                    # 1.50 GiB active OCR peak (< 6 GiB cgroup cap)
-    os_floor_mib = 4 * 1024                   # 4.0 GiB MemAvailable floor at idle/steady
+    os_floor_mib = 3 * 1024                   # 3.0 GiB approved V1.56 MemAvailable soft floor
+    hard_floor_mib = 2 * 1024                 # 2.0 GiB hard floor
 
     mem_lim, swap_lim = z3.Ints("mem_lim swap_lim")
     v_mem_lim, v_swap_lim = z3.Ints("v_mem_lim v_swap_lim")
-    r0_total = stage_c_weights_mib + kv_pool_1m_mib + graphs_and_rt_mib + ablit_gpu_mib
+    r0_total = stage_c_weights_mib + kv_pool_2m_mib + graphs_and_rt_mib + ablit_gpu_mib
     r1_idle_total = r0_total + vision_idle_mib
     r1_peak_total = r0_total + vision_peak_mib
 
@@ -139,7 +146,8 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
             vision_peak_mib <= v_mem_lim,
             usable_uma_mib - r0_total >= os_floor_mib,
             usable_uma_mib - r1_idle_total >= os_floor_mib,
-            usable_uma_mib - r1_peak_total >= int(3.0 * 1024),
+            usable_uma_mib - r1_peak_total >= hard_floor_mib,
+            usable_uma_mib - r1_peak_total >= os_floor_mib,
         ),
         [
             mem_lim == 118 * 1024,
@@ -192,20 +200,24 @@ def test_z3_planb_abliteration_tp2_linearity_and_mtp_exclusion() -> None:
 # =============================================================================
 
 def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
-    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 320K/1M, ABLIT_SCALE=0 (opt-in 1.0), and memory reclaim."""
+    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K/2M, ABLIT_SCALE=1.0, 3.0/2.0 floors, and PREFILL_ROWS=2048 with KV_SPLIT=0 (V1.56)."""
     r0 = (TF_UNIT_DIR / "dsv41-tf-rank0.service").read_text(encoding="utf-8")
     r1 = (TF_UNIT_DIR / "dsv41-tf-rank1.service").read_text(encoding="utf-8")
     sh = LAUNCHER.read_text(encoding="utf-8")
 
     for txt in (r0, r1):
         assert "dsv41-tf-stagec-model-stub:/model:ro" in txt
-        assert "TF_DSV41_CONTEXT=327680" in txt
-        assert "TF_DSV41_POOL_TOKENS=1048576" in txt
+        assert "TF_DSV41_CONTEXT=524288" in txt
+        assert "TF_DSV41_POOL_TOKENS=2097152" in txt
+        assert "TF_DSV41_FLOOR_GIB=3.0" in txt
+        assert "TF_DSV41_FLOOR_HARD_GIB=2.0" in txt
         assert "TF_DSV41_DSPARK_INT4_HEAD=1" in txt
         assert "TF_DSV41_CERT_HEAD=1" in txt
         assert "TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt" in txt
         assert "TF_DSV41_ABLIT_PATH=/assets/ablit_piecrust_1214.bin" in txt
-        assert "TF_DSV41_ABLIT_SCALE=0" in txt
+        assert "TF_DSV41_ABLIT_SCALE=1.0" in txt
+        assert "TF_DSV41_KV_SPLIT=0" in txt
+        assert "TF_DSV41_PREFILL_ROWS=2048" in txt
         assert "TF_DSV41_ARENA=pack" in txt
         assert "TF_DSV41_EX_STACKS=1" in txt
         assert "TF_DSV41_STREAM_LAZY=1" in txt
@@ -215,12 +227,12 @@ def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
         assert "MALLOC_ARENA_MAX=2" in txt
     assert "dsv41-tf-stagec-prepared-r0:/prepared:ro" in r0
     assert "dsv41-tf-stagec-prepared-r1:/prepared:ro" in r1
-    assert "--context 327680" in r0
+    assert "--context 524288" in r0
 
-    assert 'CONTEXT="${CONTEXT:-327680}"' in sh
-    assert 'POOL_TOKENS="${POOL_TOKENS:-1048576}"' in sh
+    assert 'CONTEXT="${CONTEXT:-524288}"' in sh
+    assert 'POOL_TOKENS="${POOL_TOKENS:-2097152}"' in sh
     assert 'ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"' in sh
-    assert 'ABLIT_SCALE="${ABLIT_SCALE:-0}"' in sh
+    assert 'ABLIT_SCALE="${ABLIT_SCALE:-1.0}"' in sh
     assert 'PREPARED_R0_DIR="${PREPARED_R0_DIR:-/home/jeff/models/dsv41-tf-stagec-prepared-r0}"' in sh
     assert 'PREPARED_R1_DIR="${PREPARED_R1_DIR:-/home/jeff/models/dsv41-tf-stagec-prepared-r1}"' in sh
     assert 'CERT_HEAD="${CERT_HEAD:-1}"' in sh

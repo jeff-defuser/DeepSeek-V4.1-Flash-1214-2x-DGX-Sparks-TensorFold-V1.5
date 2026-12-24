@@ -1,0 +1,20 @@
+{
+  "task": "V1.56-Phase0-Phase1-baseline",
+  "timestamp_utc": "2026-12-23T11:35:00Z",
+  "live_baseline_image": "dsv41-tf-surgical:v1.55",
+  "asus_mem_available_gib": 7.53,
+  "msi_mem_available_gib": 5.58,
+  "swap_growth_mib": 0.0,
+  "pytest_before": "58 passed",
+  "pytest_after_v156_tests": "59 passed",
+  "ablit_scale_live": "1.0",
+  "phase1_prefill_share_03": {
+    "boot_health_s": 105,
+    "post_boot_mem_available_gib": {"asus": 10.2, "msi": 9.79},
+    "bench_short_decode_tok_s": 89.32,
+    "bench_long32k_prefill_tok_s": 2382.58,
+    "bench_c3_agg_tok_s": 103.24,
+    "note": "PREFILL_SHARE=0.3 kept live; decode healthy, zero swap, zero errors"
+  },
+  "patch_stack": "103 MiaAI + 15 surgical + 4 v1.4.7 + 1 combined V1.56 port patch (8 upstream commits) = 123 patches; B1/B2/A1/A2/A3/A4/A5 ported"
+}

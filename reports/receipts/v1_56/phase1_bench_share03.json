@@ -1,0 +1,308 @@
+{
+  "task": "V2-bench",
+  "timestamp_utc": "2026-12-23T11:21:08.500868+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "short": {
+    "ok": true,
+    "http_status": 200,
+    "prompt_tokens": 18,
+    "cached_tokens": 0,
+    "completion_tokens": 44,
+    "ttft_s": 0.2396,
+    "decode_tok_s": 89.32,
+    "prefill_tok_s": 75.11,
+    "total_s": 0.7211,
+    "finish_reason": "stop"
+  },
+  "long_32k": {
+    "ok": true,
+    "http_status": 200,
+    "prompt_tokens": 35995,
+    "cached_tokens": 0,
+    "completion_tokens": 19,
+    "ttft_s": 15.1076,
+    "decode_tok_s": 44.05,
+    "prefill_tok_s": 2382.58,
+    "total_s": 15.5162,
+    "finish_reason": "stop"
+  },
+  "edit": {
+    "ok": true,
+    "http_status": 200,
+    "prompt_tokens": 889,
+    "cached_tokens": 0,
+    "completion_tokens": 512,
+    "ttft_s": 0.5985,
+    "decode_tok_s": 87.26,
+    "prefill_tok_s": 1485.31,
+    "total_s": 6.4548,
+    "finish_reason": "length"
+  },
+  "concurrent_c3": {
+    "wall_s": 6.79,
+    "streams": [
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search in O(log n) time and O(1) space.\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- **Empty list** \u2192 loop never runs, returns `-1`.\n- **Single element** \u2192 `lo == hi == 0`, checked once.\n- **Target smaller than all / larger than all** \u2192 loop terminates, returns `-1`.\n- **Duplicates** \u2192 returns *an* index of a match (not necessarily the first); use a lower-bound variant if you need the leftmost occurrence.",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 235,
+          "total_tokens": 264,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 235,
+        "ttft_s": 0.2089,
+        "decode_s": 6.528,
+        "total_s": 6.737,
+        "decode_tok_s": 35.85,
+        "prefill_tok_s": 138.8
+      },
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search (O(log n) time, O(1) space).\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- `binary_search([], 5)` \u2192 `-1`\n- `binary_search([7], 7)` \u2192 `0`\n- `binary_search([7], 3)` \u2192 `-1`\n- Target smaller than all / larger than all elements \u2192 `-1`\n- Duplicates: returns *an* index of a match (not necessarily the first).",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 226,
+          "total_tokens": 255,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 226,
+        "ttft_s": 0.6485,
+        "decode_s": 5.8722,
+        "total_s": 6.5208,
+        "decode_tok_s": 38.32,
+        "prefill_tok_s": 44.72
+      },
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search in O(log n) time and O(1) space.\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- **Empty list** \u2192 loop never runs, returns `-1`.\n- **Single element** \u2192 `lo == hi == 0`, checked once.\n- **Target smaller than all / larger than all** \u2192 loop terminates with `lo > hi`, returns `-1`.\n- **Duplicates** \u2192 returns *an* index of a match (not necessarily the first); use a lower-bound variant if you need the leftmost occurrence.",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 240,
+          "total_tokens": 269,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 240,
+        "ttft_s": 0.6485,
+        "decode_s": 6.1377,
+        "total_s": 6.7862,
+        "decode_tok_s": 38.94,
+        "prefill_tok_s": 44.72
+      }
+    ],
+    "ok_count": 3,
+    "agg_tok_s": 103.24
+  },
+  "concurrent_c4": {
+    "wall_s": 7.728,
+    "streams": [
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search in O(log n) time and O(1) space.\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- **Empty list** \u2192 loop never runs, returns `-1`.\n- **Single element** \u2192 `lo == hi == 0`, checked once.\n- **Target smaller than all / larger than all** \u2192 loop terminates, returns `-1`.\n- **Duplicates** \u2192 returns *an* index of a match (not necessarily the first); use a lower-bound variant if you need the leftmost occurrence.",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 235,
+          "total_tokens": 264,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 235,
+        "ttft_s": 0.203,
+        "decode_s": 7.3275,
+        "total_s": 7.5305,
+        "decode_tok_s": 31.93,
+        "prefill_tok_s": 142.86
+      },
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search (O(log n) time, O(1) space).\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- `binary_search([], 5)` \u2192 `-1`\n- `binary_search([7], 7)` \u2192 `0`\n- `binary_search([7], 3)` \u2192 `-1`\n- Target smaller than all / larger than all elements \u2192 `-1`\n- Duplicates: returns *an* index of a match (not necessarily the first).",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 226,
+          "total_tokens": 255,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 226,
+        "ttft_s": 0.828,
+        "decode_s": 6.3934,
+        "total_s": 7.2214,
+        "decode_tok_s": 35.19,
+        "prefill_tok_s": 35.02
+      },
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search in O(log n) time and O(1) space.\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- **Empty list** \u2192 loop never runs, returns `-1`.\n- **Single element** \u2192 `lo == hi == 0`, checked once.\n- **Target smaller than all / larger than all** \u2192 loop terminates with `lo > hi`, returns `-1`.\n- **Duplicates** \u2192 returns *an* index of a match (not necessarily the first); use a lower-bound variant if you need the leftmost occurrence.",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 240,
+          "total_tokens": 269,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 240,
+        "ttft_s": 0.8273,
+        "decode_s": 6.8985,
+        "total_s": 7.7258,
+        "decode_tok_s": 34.65,
+        "prefill_tok_s": 35.06
+      },
+      {
+        "ok": true,
+        "http_status": 200,
+        "content": "```python\ndef binary_search(arr, target):\n    \"\"\"Return the index of `target` in sorted `arr`, or -1 if not found.\n\n    Uses iterative binary search (O(log n) time, O(1) space).\n    Handles empty lists, single-element lists, and targets outside the range.\n    \"\"\"\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n```\n\nEdge cases covered:\n- `arr = []` \u2192 returns `-1` (loop never runs)\n- `arr = [5]`, `target = 5` \u2192 returns `0`\n- `arr = [5]`, `target = 3` \u2192 returns `-1`\n- `target` smaller than `arr[0]` or larger than `arr[-1]` \u2192 returns `-1`\n- Duplicate values \u2192 returns *an* index of a match (not guaranteed first/last)",
+        "reasoning_content": "",
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 29,
+          "completion_tokens": 253,
+          "total_tokens": 282,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "prompt_tokens": 29,
+        "cached_tokens": 0,
+        "completion_tokens": 253,
+        "ttft_s": 0.8269,
+        "decode_s": 6.8443,
+        "total_s": 7.6713,
+        "decode_tok_s": 36.82,
+        "prefill_tok_s": 35.07
+      }
+    ],
+    "ok_count": 4,
+    "agg_tok_s": 123.45
+  },
+  "metrics_delta": {
+    "drafted": 1916,
+    "accepted": 1587,
+    "acceptance_pct": 82.83,
+    "generation_tokens_delta": 2230,
+    "prompt_tokens_delta": 37105,
+    "cached_tokens_delta": 0,
+    "graph_cache_capture_failures_delta": 0,
+    "request_failures_delta": 0,
+    "restore_fallbacks_delta": 0
+  },
+  "mem_pre": {
+    "asus": {
+      "host": "asus",
+      "ts": 1798024830.21,
+      "mem_avail_gib": 9.858,
+      "mem_free_gib": 9.301,
+      "swap_used_mib": 0.04,
+      "gpu_name": "NVIDIA GB10",
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 8.37,
+      "gpu_temp_c": 46.0,
+      "gpu_util_pct": 0.0
+    },
+    "msi": {
+      "host": "msi",
+      "ts": 1798024830.57,
+      "mem_avail_gib": 9.387,
+      "mem_free_gib": 8.279,
+      "swap_used_mib": 0.04,
+      "gpu_name": "NVIDIA GB10",
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 9.25,
+      "gpu_temp_c": 52.0,
+      "gpu_util_pct": 0.0
+    }
+  },
+  "mem_post": {
+    "asus": {
+      "host": "asus",
+      "ts": 1798024868.15,
+      "mem_avail_gib": 9.37,
+      "mem_free_gib": 8.803,
+      "swap_used_mib": 0.04,
+      "gpu_name": "NVIDIA GB10",
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 20.96,
+      "gpu_temp_c": 52.0,
+      "gpu_util_pct": 0.0
+    },
+    "msi": {
+      "host": "msi",
+      "ts": 1798024868.5,
+      "mem_avail_gib": 8.843,
+      "mem_free_gib": 7.725,
+      "swap_used_mib": 0.04,
+      "gpu_name": "NVIDIA GB10",
+      "gpu_clk_mhz": 1989.0,
+      "gpu_power_w": 15.65,
+      "gpu_temp_c": 59.0,
+      "gpu_util_pct": 0.0
+    }
+  }
+}

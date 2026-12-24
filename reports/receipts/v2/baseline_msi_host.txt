@@ -1,0 +1,71 @@
+MemTotal:       127531732 kB
+MemFree:         5196568 kB
+MemAvailable:    6208756 kB
+Buffers:          239004 kB
+Cached:          1819264 kB
+SwapCached:          432 kB
+Active:          6007872 kB
+Inactive:        1222744 kB
+Active(anon):    5444964 kB
+Inactive(anon):    84860 kB
+Active(file):     562908 kB
+Inactive(file):  1137884 kB
+Unevictable:        8164 kB
+Mlocked:              64 kB
+SwapTotal:      16777212 kB
+SwapFree:       16723736 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:               288 kB
+Writeback:             0 kB
+AnonPages:       5180612 kB
+Mapped:          1231744 kB
+Shmem:            357496 kB
+KReclaimable:     452540 kB
+Slab:            1592480 kB
+SReclaimable:     452540 kB
+SUnreclaim:      1139940 kB
+KernelStack:        9744 kB
+ShadowCallStack:    2468 kB
+PageTables:        25660 kB
+SecPageTables:    251000 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:    80543076 kB
+Committed_AS:    9397996 kB
+VmallocTotal:   135288315904 kB
+VmallocUsed:      856088 kB
+VmallocChunk:          0 kB
+Percpu:            18000 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:    210944 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+FileHugePages:    364544 kB
+FilePmdMapped:     43008 kB
+CmaTotal:              0 kB
+CmaFree:               0 kB
+Balloon:               0 kB
+GPUActive:             0 kB
+GPUReclaim:            0 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+Hugetlb:               0 kB
+---
+Node 0, zone      DMA     74     58     34     25     18     19     13     13     13     14      9      7      5      8 
+Node 0, zone   Normal   9524  14701  35163  31292    386    356    391    233    183     94    564      0      0      0 
+---
+dsv41-tf	dsv41-tf-surgical:v1.55	Up 9 hours
+dsv41-tf-vision	dsv41-tf-surgical:v1.55	Up 9 hours
+---
+MainPID=3809181
+ExecMainStartTimestamp=Mon 2026-12-21 10:31:26 +08
+ActiveState=active
+ActiveEnterTimestamp=Mon 2026-12-21 10:31:26 +08
+---
+/dsv41-tf Started=2026-12-21T02:31:26.403672663Z Image=dsv41-tf-surgical:v1.55 ImageID=sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0
+/dsv41-tf-vision Started=2026-12-21T02:31:17.442944828Z Image=dsv41-tf-surgical:v1.55 ImageID=sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0

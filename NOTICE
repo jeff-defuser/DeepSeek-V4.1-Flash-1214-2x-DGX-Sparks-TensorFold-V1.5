@@ -18,6 +18,8 @@ Third-Party Attributions & Reference Specifications:
      - 0002: 941a8981cd98ec96feeab8d212bef65f05174a76 (host batch-invariance auditor)
      - 0003: 064d4b6d252e9ee8728dafdc5b984f9ec29a561a (router_glue warp pairing)
      - 0004: 139772c07dd2ac7dd4494f51ca4ab2ea65d68b17 + common/l2_policy.cuh / cp_async.cuh helpers (opt-in Engram fuse_dec)
+
+     - V1.56 ports (0001-v156-ports.patch): 79e082b8ae7cb45c7137ff16143ac01b29d0a1c2 (prefill debt bound), 1b11ed2ea31e2e88e5c023bb4dcc3de20b0bbf4b (top-positions fast path), fec7a61cd71b19986efd4d027aec7012c6e4eac5 (TP-sharded indexer), 331103b9e2194815bf362edde6b0851562adbc9d / 4909acd498169139022aaffb842b18cb16500d91 / a612dbf8ded29d56186710723e300978e47d4b7c (cone prefill + wide 3840/4K workspace), d709ac66d7da500d93d9bce2455354746ebaafb3 / 8f7ee663f7337b662f03f9f6570913d90224513d (auto split KV pool default-on + padding omission)
    Vision embedding cache concept (upstream/tools/vision/vision_encoder.py): 2bbecefb0c4889bc3d2c624883784688ef96b432
    Copyright 2026 TensorFold contributors — Apache License, Version 2.0.
    TensorFold's NOTICE reads: "TensorFold / Copyright 2026 TensorFold contributors /

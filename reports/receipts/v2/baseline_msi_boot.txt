@@ -1,0 +1,67 @@
+=== DOCKER PS ===
+dsv41-tf	dsv41-tf-surgical:v1.55	Up 9 hours
+dsv41-tf-vision	dsv41-tf-surgical:v1.55	Up 9 hours
+=== VISION INSPECT ===
+Started=2026-12-21T02:31:17.442944828Z Image=dsv41-tf-surgical:v1.55
+Started=2026-12-21T02:31:26.403672663Z Image=dsv41-tf-surgical:v1.55
+=== JOURNAL BOOT ===
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: rank 1: rank 0 stopped
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): draft batched main_proj: 0 rounds (0 slots) one main_proj, 0 check rounds, 0 of 0 check rows differ
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): draft overlap: 0 rounds' ingests (0 slots) on their own stream, 0 serial
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): draft capture: 0 device-started rounds ran the regular path to capture 0 pass key(s)
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): draft graphs: device, 0 passes (0 FULL, 0 compact, 0 replay_miss), 0 graphed; 0 captured, 0 replayed, 0 eager; 0 checked, 0 mismatched
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): row graphs: 0 captured, 0 replayed, 0 eager, 0 keys held, 0 evicted, 0 dropped, 0 failed keys (0 capture failures)
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info(dsv41): draft graphs: device, 0 passes (0 FULL, 0 compact, 0 replay_miss), 0 graphed; 0 captured, 0 replayed, 0 eager; 0 checked, 0 mismatched
+Dec 21 10:31:11 edgexpert-0b13 docker[3802598]: info: [tensorfold] tp roce: rank 1 quiesced (drained): HCA 0 QP ERR; posted 10, completed 10; HCA 1 QP ERR; posted 1, completed 1; reaped 0 (flushed 0), still posted 0; GPU sync done
+Dec 21 10:31:13 edgexpert-0b13 docker[3808584]: dsv41-tf-vision
+Dec 21 10:31:13 edgexpert-0b13 docker[3808584]: Error response from daemon: No such container: dsv41-tf
+Dec 21 10:31:13 edgexpert-0b13 docker[3808687]: Error response from daemon: No such container: dsv41-tf
+Dec 21 10:31:13 edgexpert-0b13 docker[3808687]: Error response from daemon: No such container: dsv41-tf-vision
+Dec 21 10:31:13 edgexpert-0b13 systemd[1879]: Stopped dsv41-tf-rank1.service - TensorFold-Surgical V1.55 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 1 Worker + Vision Sidecar on msi).
+Dec 21 10:31:17 edgexpert-0b13 systemd[1879]: Starting dsv41-tf-rank1.service - TensorFold-Surgical V1.55 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 1 Worker + Vision Sidecar on msi)...
+Dec 21 10:31:17 edgexpert-0b13 docker[3808873]: Error response from daemon: No such container: dsv41-tf
+Dec 21 10:31:17 edgexpert-0b13 docker[3808873]: Error response from daemon: No such container: dsv41-tf-vision
+Dec 21 10:31:17 edgexpert-0b13 docker[3808888]: d3d40cc5b6405b3c421e26a849318b65d2944e8b25e440d2511733f52888d1b6
+Dec 21 10:31:26 edgexpert-0b13 systemd[1879]: Started dsv41-tf-rank1.service - TensorFold-Surgical V1.55 (DeepSeek-V4.1-Flash-1214 Stage-C + Hardened CertHead TP=2 Rank 1 Worker + Vision Sidecar on msi).
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 107520 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi3ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 110592 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi4ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 113664 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi5ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 116736 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi6ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 119808 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi7ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 122880 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi8ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info: dsv41 kernel refused on this GPU (528 + 129024 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi10ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+Dec 21 10:31:26 edgexpert-0b13 docker[3809181]: info(dsv41): lin2: 17-32-row dense3 and linear.cu launches as two-tile variants (one pass over the weights)
+Dec 21 10:31:27 edgexpert-0b13 docker[3809181]: info(dsv41): plain_blas: cuBLASLt BF16 Tensor Core GEMM enabled (4x8 MiB per-stream workspaces)
+Dec 21 10:31:29 edgexpert-0b13 docker[3809181]: info: p2p: rank 1 of 2: NCCL's init log is at /tmp/tf-p2p-8iItUI/nccl.log until startup diagnostics finish; if this rank stops before then, that file holds NCCL's last lines
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: [tensorfold] tp roce: rocep1s0f1 GID 3 (10.1.1.11), MTU enum 5
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: [tensorfold] tp roce: roceP2p1s0f1 GID 3 (10.1.2.11), MTU enum 5
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: [tensorfold] tp roce: rank 1 registered region 0xf32c0668e000 len 4202496; HCA 0 lkey 0x1beae7 rkey 0x1beae7, peer region 0xf82e44a2a000 rkey 0x1afefb; HCA 1 lkey 0x1da19f rkey 0x1da19f, peer region 0xf82e44a2a000 rkey 0x1d4343
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: p2p: rank 1 of 2: GPU 0 NVIDIA GB10 (0000000F:01:00.0); driver 580.196.07, CUDA driver API 13.5, NCCL 2.32.3
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: p2p: peer access: TensorFold enables none itself (no cuCtxEnablePeerAccess); NCCL sets up its own peers
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: p2p: set: NCCL_PROTO=Simple
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: p2p: NCCL transport (this rank's connections): rank 0 NET/IB (8 connections)
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info: [tensorfold] tp: rank 1 of 2 up (roce, NCCL 23203, fail-fast on, roce fast on: 1 poller(s), stagger 150 ns)
+Dec 21 10:31:30 edgexpert-0b13 docker[3809181]: info(dsv41): device arena: rank 1: pack, 2048 KiB granularity, boot's buffers back to back
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info: dsv41 load: weights 107896 ms (90245 ms images, 11946 ms upload + digest), 98.5 GiB; prepared /prepared/a867367a6c3df5c300ae79bfb8e687c15ed48559dc651689cfe24fddf4c56ee3/rank1: 44 read (98.5 GiB in 90242 ms), 0 built, 0 written (0 ms)
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info(dsv41): mhc: prefill boundary sites in pieces of about 512 rows
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info: kv: before the pool: rank 1 pool 1,048,576 tokens = 1.75 GiB (1790 B a token); predicted worst MemAvailable 10.64 GiB (hard floor 2.0); the boot's growth is measured at its end
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info(dsv41): ds int4 head: rank 1 built Group-32 INT4 DSpark drafter head on GPU (V=64640 K=5120, 177.54 MiB)
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info(dsv41): cert head: rank 1 built per-row INT8 certified head on GPU (V=64640 K=5120, 320.59 MiB, 0-ULP greedy + samp=true)
+Dec 21 10:33:18 edgexpert-0b13 docker[3809181]: info(dsv41): runtime ablit: TF_DSV41_ABLIT_SCALE=0 -> disabled (stock 0-ULP path)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): expert stacks (TF_DSV41_EX_STACKS): 240 stacks read in place, 0.49 GiB not allocated
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): forms in place (TF_DSV41_FORMS_INPLACE): 0 dense forms over their trellis, 0.00 GiB not allocated
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): l2pf: bulk, O=16.0/F=11.0/X=16.0/H=16.0 MiB (mask=7, ds_mask=15, ds_tables=8, f2=true, o_no_ix=false, engram_late=true, delay=0.0us), 128 tables (o 688.0 / f 473.0 / x 656.0 / h 16.0 MiB), paced at 150 GB/s on 2 CTAs, windows <= 16 rows
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): slots: 4 live, row windows of up to 64 rows, sessions on (every slot)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): row graphs: on, buckets up to 64 rows, context buckets of 2048 (split after the head's layers)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): slot drafts: width portfolio enabled (W1=false W2=false narrow=3 wide=5 force_w=0 emit_j=0)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): draft chain: native CUDA kernel enabled (direct gathered read, 0 layout 2D copies, Gumbel margins, EMC=false)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): draft capture: a device-started round over a pass size not yet graphed runs the regular path once (its graph captured there)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): slot drafts: 4 slots, DSpark passes of up to 4 slots (15 rows); chain on the device, ingests overlapped, main_proj on
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): sampling: nucleus statistics split over every SM (2048 columns a CTA)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info(dsv41): device arena: rank 1: 3152 boot buffers packed, 103.47 GiB in 1 mapping(s), 2.2 MiB slack, 6 freed during boot
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info: kv: rank 1: boot growth 3.10 GiB measured (MemAvailable 14.39 at the check - pool 1.75 - 9.54 now); worst serving point 7.54 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info: dsv41 serve: pieces_floor=0(default) comm=roce(set) graphs=1(set) side_streams=1(set)
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: rank 1: loaded, following rank 0
+Dec 21 10:33:19 edgexpert-0b13 docker[3809181]: info: [tensorfold] tp: plan link rank 1 pinned to CPU 19

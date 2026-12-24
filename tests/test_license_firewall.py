@@ -21,6 +21,7 @@ POLICY_ALLOWLIST = {
     "PLAN_A_V3.md",
     "PLAN_V1_54.md",
     "PLAN_V1_55.md",
+    "PLAN_V2.md",
     "hf-release/README.md",
     "README.md",
     "tests/test_license_firewall.py",
@@ -158,6 +159,22 @@ def test_surgical_and_147_patch_and_helper_pin_integrity() -> None:
         assert fpath.is_file(), f"Missing pinned helper: upstream/{rel}"
         digest = hashlib.sha256(fpath.read_bytes()).hexdigest()
         assert digest == expected_sha, f"SHA-256 mismatch for helper upstream/{rel}"
+
+
+def test_v156_upstream_ports_pin_integrity() -> None:
+    """Verify SHA-256 pinning for V1.56 ports (1 combined patch, 8 upstream commits, Apache-2.0)."""
+    pin = json.loads((PROJECT_ROOT / "upstream" / "UPSTREAM_PIN.json").read_text(encoding="utf-8"))
+    v156 = pin["tensorfold_v156_ports"]
+    assert v156["license"] == "Apache-2.0"
+    assert v156["patch_count"] == 1
+    pdir = PROJECT_ROOT / "upstream" / "patches-v156"
+    files = sorted(pdir.glob("*.patch"))
+    assert len(files) == 1, f"Expected 1 V1.56 port patch, found {len(files)}"
+    entry = v156["ports"][0]
+    assert entry["patch"] == files[0].name
+    assert len(entry["upstream_commits"]) >= 8
+    digest = hashlib.sha256(files[0].read_bytes()).hexdigest()
+    assert entry["sha256"] == digest, "SHA-256 mismatch for V1.56 port patch"
 
 
 def test_v155_opt_in_perf_flags_default_off() -> None:

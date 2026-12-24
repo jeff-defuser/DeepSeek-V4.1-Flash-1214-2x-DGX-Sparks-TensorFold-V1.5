@@ -1,0 +1,30 @@
+{
+  "task": "V2-needle",
+  "timestamp_utc": "2026-12-23T12:53:50.772800+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "results": {
+    "needle_500000": {
+      "ok": true,
+      "prompt_tokens": 499510,
+      "elapsed_s": 217.2912,
+      "prefill_tok_s": 2300.45,
+      "ttft_s": 217.136,
+      "answer": "ALPHA-0000-ZETA",
+      "error": null,
+      "http_status": 200
+    }
+  },
+  "all_ok": true,
+  "metrics_delta": {
+    "drafted": 8,
+    "accepted": 7,
+    "acceptance_pct": 87.5,
+    "generation_tokens_delta": 9,
+    "prompt_tokens_delta": 499510,
+    "cached_tokens_delta": 0,
+    "graph_cache_capture_failures_delta": 0,
+    "request_failures_delta": 0,
+    "restore_fallbacks_delta": 0
+  }
+}

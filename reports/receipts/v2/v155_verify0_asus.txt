@@ -1,0 +1,51 @@
+2026-12-21T20:27:12+08:00
+StartedAt=2026-12-21T12:26:11.551374543Z Image=dsv41-tf-surgical:v1.55 ImageID=sha256:791e478b60fe1f16ccf2f0280a62b6054341772a35ba0a44e88afc6101234fd0
+info(dsv41): device arena: rank 0: pack, 2048 KiB granularity, boot's buffers back to back
+info: engram wkv: output-column sharded across 2 ranks (TF_DSV41_ENGRAM_WKV_SHARD=1)
+info: dsv41 load: weights 45285 ms (27139 ms images, 12123 ms upload + digest), 98.5 GiB; prepared /prepared/37b9702de5733aa75ba29020192556a7a96fce5bff6f8f8936f868dee5ac4496/rank0: 44 read (98.5 GiB in 27132 ms), 0 built, 0 written (0 ms)
+info(dsv41): Engram CUDA fuse_dec: native CUDA epilogue enabled (TF_DSV41_CUDA_FUSE_DEC)
+info: kv: before the pool: rank 0 pool 1,048,576 tokens = 1.75 GiB (1790 B a token); predicted worst MemAvailable 10.74 GiB (hard floor 2.0); the boot's growth is measured at its end
+info(dsv41): runtime ablit: TF_DSV41_ABLIT_SCALE=0 -> disabled (stock 0-ULP path)
+info(dsv41): expert stacks (TF_DSV41_EX_STACKS): 240 stacks read in place, 0.49 GiB not allocated
+info(dsv41): device arena: rank 0: 3152 boot buffers packed, 103.47 GiB in 1 mapping(s), 2.2 MiB slack, 6 freed during boot
+info: kv: rank 0: boot growth 3.28 GiB measured (MemAvailable 14.49 at the check - pool 1.75 - 9.46 now); worst serving point 7.46 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)
+info: dsv41 draft costs: cached /cache/calib/calib-zig-fcbf96ea1272a0f0.json, verify 1 / 16 rows 34.755 / 88.809 ms, pass 4.176 ms
+[tensorfold] serving DeepSeek-V4.1-Flash-1214 at http://0.0.0.0:18402/v1 (sampling: temperature 1.0, top_p 1.0; drafts: DSpark + copies, draft KV 448512 bytes, fp8_bf16, per stream; context: 327680; loaded in 48.3s)
+---MEM---
+MemAvailable:   10268056 kB
+SwapTotal:      16777212 kB
+SwapFree:       16578204 kB
+---METRICS---
+tensorfold:requests_total{key="unauthenticated",status="200"} 1
+tensorfold:requests_running 0
+tensorfold:requests_waiting 0
+tensorfold:generation_tokens_running 0
+tensorfold:prompt_tokens_total 0
+tensorfold:prompt_tokens_cached_total 0
+tensorfold:generation_tokens_total 0
+tensorfold:kv_cache_usage_ratio{pool="0"} 0
+tensorfold:mtp_drafted_total 0
+tensorfold:mtp_accepted_total 0
+tensorfold:device_memory_bytes 111132080936
+tensorfold:device_memory_peak_bytes 111132080936
+tensorfold:kv_cache_usage_perc{stream="0"} 0
+tensorfold:server_info{model="DeepSeek-V4.1-Flash-1214",backend="cuda",version="1.4.2",instance="8da33b6e24563e1d287a7e5ffec2107e"} 1
+tensorfold:lanes 4
+tensorfold:request_failures_total{reason="backend_prompt"} 0
+tensorfold:request_failures_total{reason="backend_round"} 0
+tensorfold:request_failures_total{reason="lane_memory_alone"} 0
+tensorfold:request_failures_total{reason="prompt_too_large"} 0
+tensorfold:request_failures_total{reason="planner_refused"} 0
+tensorfold:request_failures_total{reason="engine_stale"} 0
+tensorfold:requests_waiting_by_reason{reason="engine_busy"} 0
+tensorfold:requests_waiting_by_reason{reason="engine_unavailable"} 0
+tensorfold:requests_waiting_by_reason{reason="memory_pressure"} 0
+tensorfold:requests_waiting_by_reason{reason="kv_pool"} 0
+tensorfold:requests_waiting_by_reason{reason="memory_floor"} 0
+tensorfold:requests_waiting_by_reason{reason="prefill_concurrent"} 0
+tensorfold:requests_waiting_by_reason{reason="prefix_cut"} 0
+tensorfold:requests_waiting_by_reason{reason="state_read"} 0
+tensorfold:requests_waiting_by_reason{reason="remote_fill"} 0
+tensorfold:requests_waiting_by_reason{reason="ledger_bytes"} 0
+tensorfold:requests_waiting_by_reason{reason="pool_room"} 0
+tensorfold:restore_fallbacks_total 0

@@ -1,0 +1,27 @@
+2026-12-23T11:14:13Z
+MemTotal:       127533096 kB
+MemFree:         7029416 kB
+MemAvailable:    7982604 kB
+Buffers:          284400 kB
+Cached:          1948412 kB
+SwapCached:            0 kB
+Active:          4717252 kB
+Inactive:        1522548 kB
+Active(anon):    4272880 kB
+Inactive(anon):    96704 kB
+Active(file):     444372 kB
+Inactive(file):  1425844 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:      16777212 kB
+SwapFree:       16777176 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:               244 kB
+Writeback:             0 kB
+Node 0, zone      DMA      4      5      5      5     10     13     11     11     10      8     11      7      3     13 
+Node 0, zone   Normal  21298  19306   6529   6435   2706   1664   1005    200     93     60     54    147     34     89 
+---health---
+{"status": "ok", "vision": "ok"}
+---metrics---
+{"error": {"message": "A valid API key is required", "type": "invalid_request_error", "param": null, "code": "invalid_api_key"}}

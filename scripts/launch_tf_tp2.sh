@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v1.55}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.56}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -35,8 +35,8 @@ API_PORT="${API_PORT:-18402}"
 SERVED_NAME="${SERVED_NAME:-DeepSeek-V4.1-Flash-1214}"
 MASTER_PORT="${MASTER_PORT:-29572}"
 
-CONTEXT="${CONTEXT:-327680}"
-POOL_TOKENS="${POOL_TOKENS:-1048576}"
+CONTEXT="${CONTEXT:-524288}"
+POOL_TOKENS="${POOL_TOKENS:-2097152}"
 PARALLEL="${PARALLEL:-4}"
 MAX_TOKENS="${MAX_TOKENS:-32768}"
 THINKING="${THINKING:-1}"
@@ -47,6 +47,8 @@ TOPK="${TOPK:-}"
 # MiaAI v1.4.2 (0077..0093) golden-v2 runtime defaults (set empty to disable for :golden-s4 rollback)
 PREFILL_PIECES="${PREFILL_PIECES:-1}"
 PREFILL_DECODE_ROWS="${PREFILL_DECODE_ROWS:-512}"
+PREFILL_SHARE="${PREFILL_SHARE:-0.3}"
+PREFILL_ROWS="${PREFILL_ROWS:-2048}"
 SSE_PACE="${SSE_PACE:-1}"
 SESSION_MARKS="${SESSION_MARKS:-1}"
 # V3-2/V3-3 golden-v2 head/drafter/depth defaults
@@ -54,9 +56,9 @@ DSPARK_INT4_HEAD="${DSPARK_INT4_HEAD:-1}"
 CERT_HEAD="${CERT_HEAD:-1}"
 CERT_HEAD_SAMP="${CERT_HEAD_SAMP:-1}"
 CONF_FEAT="${CONF_FEAT:-/assets/conf_feat_v33.txt}"
-# V3-4 Plan B runtime rank-2 refusal-subspace abliteration (default OFF=0 for stock 0-ULP fidelity; set ABLIT_SCALE=1.0 opt-in)
+# V3-4 Plan B runtime rank-2 refusal-subspace abliteration (default OFF=0 for stock 0-ULP fidelity; set ABLIT_SCALE=1.0 default (V1.56))
 ABLIT_PATH="${ABLIT_PATH:-/assets/ablit_piecrust_1214.bin}"
-ABLIT_SCALE="${ABLIT_SCALE:-0}"
+ABLIT_SCALE="${ABLIT_SCALE:-1.0}"
 # V1.54 Phase 1 zero-rebuild memory reclaim defaults (opt-out with 0 / empty)
 ENGINE_NCCL_TRIM="${ENGINE_NCCL_TRIM:-1}"
 ENGINE_MALLOC_TUNING="${ENGINE_MALLOC_TUNING:-1}"
@@ -153,9 +155,9 @@ build_engine_env() {
     "TENSORFOLD_TOOL_GRAMMAR=0"
     "TF_DSV41_SESSIONS=1"
     "TF_DSV41_SESSION_SLOTS=1"
-    "TF_DSV41_SESSION_RAM_MIB=256"
+    "TF_DSV41_SESSION_RAM_MIB=512"
     "TF_DSV41_SESSION_DISK=/sessions"
-    "TF_DSV41_SESSION_DISK_GIB=16"
+    "TF_DSV41_SESSION_DISK_GIB=32"
     "TF_DSV41_SESSION_DISK_MIN=1024"
     "TF_DSV41_ENGRAM_GATE=1"
     "TF_DSV41_ENGRAM_WARM=1"
@@ -239,7 +241,7 @@ build_engine_env() {
     "TF_DSV41_BRANCHES_PRIO=side"
     "TF_DSV41_GREEDY_GPU=1"
     "TF_DSV41_SCHEMA_PROMPT=1"
-    "TF_DSV41_FLOOR_GIB=3.5"
+    "TF_DSV41_FLOOR_GIB=3.0"
     "TF_DSV41_FLOOR_HARD_GIB=2.0"
     "TF_DSV41_SERVE_DIP_GIB=2.0"
     "TF_DSV41_STALL_EXIT_S=300"
@@ -265,6 +267,12 @@ build_engine_env() {
   fi
   if [[ -n "$PREFILL_DECODE_ROWS" ]]; then
     _arr+=("TF_DSV41_PREFILL_DECODE_ROWS=${PREFILL_DECODE_ROWS}")
+  fi
+  if [[ -n "$PREFILL_SHARE" ]]; then
+    _arr+=("TF_DSV41_PREFILL_SHARE=${PREFILL_SHARE}")
+  fi
+  if [[ -n "$PREFILL_ROWS" ]]; then
+    _arr+=("TF_DSV41_PREFILL_ROWS=${PREFILL_ROWS}")
   fi
   if [[ -n "$SSE_PACE" ]]; then
     _arr+=("TF_SSE_PACE=${SSE_PACE}")
