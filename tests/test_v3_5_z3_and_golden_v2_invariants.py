@@ -121,20 +121,23 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
         [hot_total == 1520, mul1_total == 13840, min_hot_per_layer == 1],
     )
 
-    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 2M KV pool replicated (3.50 GiB, V1.56)
+    # 128 GiB UMA budget with Stage-C (98.50 GiB weights) + 2M KV pool (V1.57: split KV 2.07 GiB/rank; replicated fallback 3.50 GiB)
     usable_uma_mib = int(121.63 * 1024)       # 124,549 MiB
     stage_c_weights_mib = int(98.50 * 1024)   # 100,864 MiB
-    kv_pool_2m_mib = int(3.50 * 1024)         # 3,584 MiB (2,097,152 tokens FP8 MLA replicated)
+    kv_pool_split_mib = int(2.07 * 1024)      # 2,120 MiB (2,097,152 tokens FP8 MLA split across TP=2)
+    kv_pool_repl_mib = int(3.50 * 1024)       # 3,584 MiB (2,097,152 tokens FP8 MLA replicated)
     graphs_and_rt_mib = int(14.50 * 1024)     # 14,848 MiB CUDA graphs + Zig/NCCL runtime upper bound
     ablit_gpu_mib = 1                         # 40 KiB (< 1 MiB) Plan B Q+scales
     vision_idle_mib = 128                     # 0.125 GiB pre-load
     vision_peak_mib = 1536                    # 1.50 GiB active OCR peak (< 6 GiB cgroup cap)
-    os_floor_mib = 3 * 1024                   # 3.0 GiB approved V1.56 MemAvailable soft floor
-    hard_floor_mib = 2 * 1024                 # 2.0 GiB hard floor
+    os_floor_mib = 2 * 1024                   # 2.0 GiB approved V1.57 MemAvailable soft floor
+    hard_floor_mib = int(1.5 * 1024)          # 1.5 GiB hard floor
 
     mem_lim, swap_lim = z3.Ints("mem_lim swap_lim")
     v_mem_lim, v_swap_lim = z3.Ints("v_mem_lim v_swap_lim")
-    r0_total = stage_c_weights_mib + kv_pool_2m_mib + graphs_and_rt_mib + ablit_gpu_mib
+    pool_choice = z3.Int("pool_choice")  # 0: split KV 2.07 GiB; 1: replicated fallback 3.50 GiB
+    kv_pool_mib = z3.If(pool_choice == 0, kv_pool_split_mib, kv_pool_repl_mib)
+    r0_total = stage_c_weights_mib + kv_pool_mib + graphs_and_rt_mib + ablit_gpu_mib
     r1_idle_total = r0_total + vision_idle_mib
     r1_peak_total = r0_total + vision_peak_mib
 
@@ -147,7 +150,9 @@ def test_z3_stage_c_partition_and_uma_budget() -> None:
             usable_uma_mib - r0_total >= os_floor_mib,
             usable_uma_mib - r1_idle_total >= os_floor_mib,
             usable_uma_mib - r1_peak_total >= hard_floor_mib,
-            usable_uma_mib - r1_peak_total >= os_floor_mib,
+            usable_uma_mib - r0_total >= z3.If(pool_choice == 0, 6 * 1024, 5 * 1024),
+            usable_uma_mib - r1_idle_total >= z3.If(pool_choice == 0, 6 * 1024, 4 * 1024),
+            usable_uma_mib - r1_peak_total >= z3.If(pool_choice == 0, 4 * 1024, 3 * 1024),
         ),
         [
             mem_lim == 118 * 1024,
@@ -200,7 +205,7 @@ def test_z3_planb_abliteration_tp2_linearity_and_mtp_exclusion() -> None:
 # =============================================================================
 
 def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
-    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K/2M, ABLIT_SCALE=1.0, 3.0/2.0 floors, and PREFILL_ROWS=2048 with KV_SPLIT=0 (V1.56)."""
+    """Verify Rank 0/1 systemd units and launch_tf_tp2.sh default to Stage-C, 512K/2M, ABLIT_SCALE=1.0, KV_SPLIT=1, 2.0/1.5 floors, PF_WS_FLOOR_GIB=2.0, and VISION_ADAPTIVE_TOKENS=1 (V1.57)."""
     r0 = (TF_UNIT_DIR / "dsv41-tf-rank0.service").read_text(encoding="utf-8")
     r1 = (TF_UNIT_DIR / "dsv41-tf-rank1.service").read_text(encoding="utf-8")
     sh = LAUNCHER.read_text(encoding="utf-8")
@@ -209,15 +214,17 @@ def test_golden_v2_systemd_and_launcher_defaults_planb_on() -> None:
         assert "dsv41-tf-stagec-model-stub:/model:ro" in txt
         assert "TF_DSV41_CONTEXT=524288" in txt
         assert "TF_DSV41_POOL_TOKENS=2097152" in txt
-        assert "TF_DSV41_FLOOR_GIB=3.0" in txt
-        assert "TF_DSV41_FLOOR_HARD_GIB=2.0" in txt
+        assert "TF_DSV41_FLOOR_GIB=2.0" in txt
+        assert "TF_DSV41_FLOOR_HARD_GIB=1.5" in txt
+        assert "TF_DSV41_PF_WS_FLOOR_GIB=2.0" in txt
         assert "TF_DSV41_DSPARK_INT4_HEAD=1" in txt
         assert "TF_DSV41_CERT_HEAD=1" in txt
         assert "TF_DSV41_CONF_FEAT=/assets/conf_feat_v33.txt" in txt
         assert "TF_DSV41_ABLIT_PATH=/assets/ablit_piecrust_1214.bin" in txt
         assert "TF_DSV41_ABLIT_SCALE=1.0" in txt
-        assert "TF_DSV41_KV_SPLIT=0" in txt
-        assert "TF_DSV41_PREFILL_ROWS=2048" in txt
+        assert "TF_DSV41_KV_SPLIT=1" in txt
+        assert "TF_DSV41_PREFILL_ROWS=2048" not in txt
+        assert "TF_DSV41_VISION_ADAPTIVE_TOKENS=1" in txt
         assert "TF_DSV41_ARENA=pack" in txt
         assert "TF_DSV41_EX_STACKS=1" in txt
         assert "TF_DSV41_STREAM_LAZY=1" in txt

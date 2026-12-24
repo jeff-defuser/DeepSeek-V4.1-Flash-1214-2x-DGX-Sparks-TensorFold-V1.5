@@ -1,0 +1,49 @@
+{
+  "task": "V1.57-Phase1-aot-split-kv-merge",
+  "timestamp_utc": "2026-12-23T14:30:00Z",
+  "nodes": ["msi", "asus"],
+  "live_baseline_aot_sha256": "c021c551bf98597b1779ae8e90d17ebc4db0b584fcda72c2da60a6d28b9b2c54",
+  "merged_aot_sha256": "e198b53d239c4a44eced009d60dc6db1cd45c1ad4c94adf5b8d8013a96897249",
+  "baseline_kernels": 139,
+  "merged_kernels": 144,
+  "added_variants": 5,
+  "added_fn": "_fused",
+  "variant_shape": "COMP=1 PSH=0 PT=None RING=256/4096 (with/without OR)",
+  "needs_enumerations": {
+    "needs_r0_replay.json": {"total": 128, "missing_before": 5, "missing_after": 0},
+    "needs_r1_replay.json": {"total": 128, "missing_before": 5, "missing_after": 0},
+    "needs_r0_cone.json": {"total": 128, "missing_before": 5, "missing_after": 0},
+    "needs_r1_cone.json": {"total": 128, "missing_before": 5, "missing_after": 0}
+  },
+  "triton_fill": {
+    "tool": "/home/jeff/.cache/dsv41-tensorfold/triton-tools-c2ff5c72/triton_fill.py",
+    "ref_src": "/home/jeff/.cache/dsv41-tensorfold/triton-ref-c4646171/src",
+    "options": "/home/jeff/.cache/dsv41-tensorfold/triton-tools-c2ff5c72/dsv41_triton_options.json",
+    "arch": 121,
+    "needs": 128,
+    "had": 123,
+    "compiled": 5,
+    "failed": []
+  },
+  "sass_validation": {
+    "filled": 144,
+    "served": 139,
+    "both": 139,
+    "sass_equal": 139,
+    "bytes_equal": 139,
+    "only_filled": 5,
+    "differ": []
+  },
+  "new_cubins": [
+    {"hash": "2eebe40f15b924d0433bf71e7f7572e82269e65e8139439cf5e1faa5b6678c14", "bytes": 345344, "sha256": "87c92105264004c39be31936a305862c412d3a3db42506f2440204d3cbe09e40"},
+    {"hash": "4bea74a81a4de7898c5c596596a624acd35ce8408d5b5ba80b92cb6482a37e94", "bytes": 345344, "sha256": "47cf5f60989ad3026da8e6c5c63ca7de03fc9c745c0306318f1699d0394f89d9"},
+    {"hash": "9c40233529ceac1047864d245be6027d6d52f9fdb93d6ebf407a556eea07cddc", "bytes": 345344, "sha256": "47cf5f60989ad3026da8e6c5c63ca7de03fc9c745c0306318f1699d0394f89d9"},
+    {"hash": "cdaa4e758057d7b5bf89f9183cdb47cb43646cde2bb40807d4dae26b77ad62c7", "bytes": 344168, "sha256": "8ab5eea2ab276a55a3b434a1586b0e85d49d595516ecec728fff66fc3a0ceedd"},
+    {"hash": "e55c20f4bf78559620fed70ba1d2e6166c2cf72dfbbd6b713e0dbe44b64edb72", "bytes": 345344, "sha256": "87c92105264004c39be31936a305862c412d3a3db42506f2440204d3cbe09e40"}
+  ],
+  "backups_preserved": {
+    "aot_json_bak_v156": "aot.json.bak-v156 on both nodes (sha256 c021c551...)",
+    "v156_units": "reports/receipts/v1_57/systemd-v156-backup/",
+    "images_untouched": ["dsv41-tf-surgical:v1.56", "dsv41-tf-surgical:v1.55"]
+  }
+}

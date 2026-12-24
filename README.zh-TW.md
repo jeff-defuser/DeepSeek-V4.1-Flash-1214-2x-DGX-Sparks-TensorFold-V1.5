@@ -1,4 +1,4 @@
-# 兩台 NVIDIA DGX Spark 本機運行 DeepSeek-V4.1-Flash-1214（763B）— 客製 TensorFold 引擎（`V1.56`）
+# 兩台 NVIDIA DGX Spark 本機運行 DeepSeek-V4.1-Flash-1214（763B）— 客製 TensorFold 引擎（`V1.57`）
 
 <p align="center">
   <a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <strong>繁體中文</strong>
@@ -6,12 +6,12 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.56%20(512K%20Context%2C%202M%20KV%20%26%20Prefill%20Ports)-goldenrod.svg" alt="Version: TensorFold V1.56">
+  <img src="https://img.shields.io/badge/Version-TensorFold%20V1.57%20(Split%20KV%2C%20Auto%2DWide%203840%20%26%20MiaAI%20v1.6.1%20Ports)-goldenrod.svg" alt="Version: TensorFold V1.57">
   <img src="https://img.shields.io/badge/Hardware-2x%20NVIDIA%20DGX%20Spark%20(GB10%20sm__121a)-76B900.svg" alt="Hardware: 2x DGX Spark">
   <img src="https://img.shields.io/badge/Model-DeepSeek--V4.1--Flash--1214%20(763B)-purple.svg" alt="Model: DeepSeek-V4.1-Flash-1214">
 </p>
 
-**專為兩台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 統一記憶體、雙軌 `200GbE` ConnectX-7 RoCEv2）打造的 Apache-2.0 潔淨客製 `TensorFold` 推理引擎（`V1.56`，映像 `dsv41-tf-surgical:v1.56`，`sha256:a8788e773e213dac1e6bce654592d51211fc6882c6963501e149dc7846e38274`），用於本機部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 參數，原生 `475.25 GiB`）。**
+**專為兩台 `NVIDIA DGX Spark`（`GB10 sm_121a`、`2× 128 GiB` 統一記憶體、雙軌 `200GbE` ConnectX-7 RoCEv2）打造的 Apache-2.0 潔淨客製 `TensorFold` 推理引擎（`V1.57`，映像 `dsv41-tf-surgical:v1.57`，`msi` 為 `sha256:09e5be485051ab98e2a4d223cb36619ebec69fe6c9020a3ec6246fcd57ce4c5c`；`asus` manifest `sha256:f9fea582a0ad…` 具有相同的 60 層 `RootFS`、`Config` 與二進位 SHA-256 校驗和），用於本機部署 [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)（`763.2B` 參數，原生 `475.25 GiB`）。**
 
 - **完整自學工程課程（原理、路線圖、取捨與實測指標）：**
   - [English (`docs/SELF_LEARNING_COURSE.md`)](docs/SELF_LEARNING_COURSE.md)
@@ -35,11 +35,12 @@
    - `0108`（`V1.53`）：**CUDA Graph 快取彈性、驗證加固與視覺預載入修復** —— 詳見 [`reports/V1_53_graph_resilience_and_live_assessment_report.md`](reports/V1_53_graph_resilience_and_live_assessment_report.md)。
    - `V1.54`：**記憶體回收、`#284` 串流視覺載入器、`ABLIT_SCALE=0` 預設值與 11 個上游精選補丁** —— `asus` `MemAvailable` **`4.49 → 10.01 GiB`**（`+5.52 GiB`）/ `msi` **`3.09 → 9.75 GiB`**（`+6.66 GiB`）；與 `V1.53` `c=1` 輸出嚴格一致（固定 seed 3/3 + greedy）；`0114` `tool_choice="none"` 快取重用（`1600/1615`）、`0116` 巢狀 DSML（`85.7 tok/s`）、`0115` 換圖前文字快取（`1104/2069`）、`0118` 多圖批次、`0109` `136,848`-token 大海撈針通過；**`M6-4`（`max_tokens=8192`）：`19/20 (95.0%)`，`0/20` 截斷**。詳見 [`reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md`](reports/V1_54_memory_reclaim_and_upstream_cherrypicks_report.md)。
    - `V1.55`：**精選 `ashhart/TensorFold@v1.4.7` 埠、視覺嵌入快取與 `CUDA_FUSE_DEC=1` 晉升（`122` 補丁）** —— `256 MiB` 有界 LRU 視覺快取、`0001` 安全加固、`0002` 批不變性稽核器、`0003` warp 配對 `router_group_rot`、`0004` 原生 CUDA Engram `fuse_dec`；通過 `7/7` 精確校驗、`156,851`-token 撈針、`M6-4` `19/20` 與 30 分鐘 `c=4` 壓測。
-   - `V1.56` *（目前版本，已認證）*：**`123` 補丁棧（新增 V1.56 埠補丁，8 個上游提交）** —— `512K` 上下文 / `2M` KV 池、`ABLIT_SCALE=1.0` 開啟、`PREFILL_SHARE=0.3`、`A3` TP 分片長上下文索引、`cone` 預填模式、`3840` 寬工作區、預設開啟 split-KV、`A5` 排程債務修復、`A4` 頂部位置快路徑；映像 `dsv41-tf-surgical:v1.56`（`sha256:a8788e77`），因缺少 split-KV `_fused` AOT 變體而線上回退 `KV_SPLIT=0`，並以 `PREFILL_ROWS=2048` 維持 `msi` 高於 `3.0 GiB` 下限；`500K` 撈針通過（`2,300.45 tok/s`），3 分鐘 `c=4` 壓測 14 請求、0 錯誤、`49.81 tok/s`、`0.00 MiB` swap 成長。詳見 `reports/V1_56_upgrade_report.md`。
+   - `V1.56` *（已認證）*：**`123` 補丁棧（新增 V1.56 埠補丁，8 個上游提交）** —— `512K` 上下文 / `2M` KV 池、`ABLIT_SCALE=1.0` 開啟、`PREFILL_SHARE=0.3`、`A3` TP 分片長上下文索引、`cone` 預填模式、`3840` 寬工作區、預設開啟 split-KV、`A5` 排程債務修復、`A4` 頂部位置快路徑；映像 `dsv41-tf-surgical:v1.56`（`sha256:a8788e77`），因缺少 split-KV `_fused` AOT 變體而線上回退 `KV_SPLIT=0`。詳見 `reports/V1_56_upgrade_report.md`。
+   - `V1.57` *（新增，線上）*：**`124` 補丁棧（新增 V1.57 埠補丁，11 個 MiaAI v1.6.1 提交）** —— 新增 `5` 個 split-KV `_fused` AOT cubin（合併後 `144` 個核心），啟用 `KV_SPLIT=1`（`2.07 GiB` 拆分池）、軟/硬下限 `2.0/1.5 GiB` + `PF_WS_FLOOR_GIB=2.0`、auto-wide `3840`、`VISION_ADAPTIVE_TOKENS=1`；`cone` A/B 未過門（32K 預填 `1,216.8` 對 `2,554.55 tok/s`，`-52.4%`），保持 `PREFILL=replay`。通過 `7/7` SHA-256 精確校驗、`500K` 撈針（`2,270.47 tok/s`）、`M6-4` `19/20`（0 截斷）、`50` 圖視覺批次與 30 分鐘 `c=4` 壓測（230 請求，0 錯誤，`77.44 tok/s`，最低 `MemAvailable` msi `2.492 GiB` / asus `3.68 GiB`）。詳見 `reports/V1_57_upgrade_report.md`。
 
-## 核心實測指標對比（`V1.56` vs. `V1.5` vs. `V1` vs. `vLLM V1`）
+## 核心實測指標對比（`V1.57` vs. `V1.5` vs. `V1` vs. `vLLM V1`）
 
-| 指標 | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.56`（目前線上）** |
+| 指標 | `vLLM V1` | `TensorFold V1` | `TensorFold V1.5` | **`TensorFold V1.57`（目前線上）** |
 |---|---:|---:|---:|---:|
 | **原生 `1214` 面板 KLD**（`246,855` 位置）↓ | — | `0.036054` | `0.015441` | **`0.015441`**（與 `V1.5` 0-ULP 逐位元組一致，**2×Spark 第一**） |
 | **HumanEval+ / MBPP+ / IFEval Strict** | — | — | `91.46%` / `77.51%` / `88.35%` | **`91.46%` / `77.51%` / `88.35%`**（0-ULP 無損；`c=1` SHA-256 一致） |
@@ -64,14 +65,15 @@
 - **`TensorFold V1.52`**（`:v1.52-lean`）→ Z3 形式化證明（`I1..I10`）與全部 9 個 V1.51 反例修復（`0107`），`52/52` pytest + `75/75` Zig 測試，**上游引擎裁剪 `68.1%`**（刪減 `188` 萬行），`ablit_proj` 提速 `1.26×–1.61×`、`CertNucleus` 省 `33–130 µs`
 - **`TensorFold V1.53`**（`:v1.53`）→ `upstream/Dockerfile` 全量潔淨建置（`0001..0108`），`0108` 單鍵 CUDA Graph 失敗隔離 + 冷擷取前輔助流排空 + `/health`/`/metrics` 快取指標，強制 API Key 驗證、`TF_DSV41_PREPARED_VERIFY=1`、rank 1 `Restart=always`，以及 `VISION_PRELOAD=1` 視覺側車加固
 - **`TensorFold V1.54`**（`:v1.54`，回滾）→ 零重編譯記憶體回收（啟動後 `MemAvailable` 達 `10.01 / 9.75 GiB`）、`#284` 串流視覺載入器、`ABLIT_SCALE=0` 預設值、`11` 個 MiaAI `v1.5.2` 精選補丁（`103` 上游 + `15` 自研），以及 **`M6-4` `19/20 (95.0%)`**（`max_tokens=8192`，`0/20` 截斷）
-- **`TensorFold V1.55`**（`:v1.55`，回滾）→ 精選 `v1.4.7` 埠（`0001..0004`，總計 `122` 補丁）、`256 MiB` 視覺快取、認證並晉升 `TF_DSV41_CUDA_FUSE_DEC=1`（`M6-4` `19/20`、30 分鐘 `c=4` 壓測 `85.21 tok/s`）
-- **`TensorFold V1.56`**（`:v1.56`，**目前版本**）→ `123` 補丁棧、`512K` 上下文 / `2M` KV 池、`ABLIT_SCALE=1.0`、`PREFILL_SHARE=0.3`、`A3`/`A4`/`A5` 修復、`cone` 預填與 `3840` 寬工作區；`KV_SPLIT=0` 線上回退、`PREFILL_ROWS=2048`、`500K` 撈針 `2,300.45 tok/s`、3 分鐘 `c=4` 壓測 `49.81 tok/s`（0 錯誤）
+- **`TensorFold V1.55`**（`:v1.55`）→ 精選 `v1.4.7` 埠（`0001..0004`，總計 `122` 補丁）、`256 MiB` 視覺快取、認證並晉升 `TF_DSV41_CUDA_FUSE_DEC=1`（`M6-4` `19/20`、30 分鐘 `c=4` 壓測 `85.21 tok/s`）
+- **`TensorFold V1.56`**（`:v1.56`，回滾）→ `123` 補丁棧、`512K` 上下文 / `2M` KV 池、`ABLIT_SCALE=1.0`、`PREFILL_SHARE=0.3`、`A3`/`A4`/`A5` 修復、`cone` 預填與 `3840` 寬工作區；`KV_SPLIT=0` 線上回退
+- **`TensorFold V1.57`**（`:v1.57`，**目前版本**）→ `124` 補丁棧（`+1` V1.57 埠補丁，11 個 MiaAI v1.6.1 提交）、`5` 個新增 split-KV AOT cubin（`144` 核心）、`KV_SPLIT=1`（`2.07 GiB` 拆分池）、`2.0/1.5 GiB` 下限 + `PF_WS_FLOOR_GIB=2.0`、auto-wide `3840`、`VISION_ADAPTIVE_TOKENS=1`、`PREFILL=replay`；`7/7` 精確校驗、`500K` 撈針 `2,270.47 tok/s`、`M6-4` `19/20`、`50` 圖視覺、30 分鐘 `c=4` 壓測 `77.44 tok/s`（`0` 錯誤）
 
 ## 常用維運指令
 
 ```bash
 # 一鍵切換三路叢集模式
-bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.56 (:18402 + Vision :18950, ABLIT_SCALE=1.0 + CertHead + KV_SPLIT=0 + PREFILL_ROWS=2048 + 視覺快取)
+bash scripts/switch_cluster_mode.sh dsv41-tf   # TensorFold V1.57 (:18402 + Vision :18950, ABLIT_SCALE=1.0 + CertHead + split-KV + auto-wide 3840 + 視覺快取)
 bash scripts/switch_cluster_mode.sh dsv41-v3   # vLLM V1 (:18401)
 bash scripts/switch_cluster_mode.sh qwen4      # Qwen4-V2.31 (:18301, msi 閒置)
 bash scripts/switch_cluster_mode.sh status     # 檢視雙機服務、記憶體、Swap 與 GPU 狀態

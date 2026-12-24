@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "http_status": 200,
+  "images": 50,
+  "elapsed_s": 17.89,
+  "answer": "50",
+  "usage": {
+    "prompt_tokens": 10067,
+    "completion_tokens": 2,
+    "total_tokens": 10069,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  }
+}

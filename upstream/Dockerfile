@@ -192,6 +192,18 @@ RUN cd /tensorfold && \
     done; \
     echo "Applied ${count} TensorFold v1.56 port patches" && test "${count}" -eq 1
 
+# Apply V1.57 upstream ports (1 combined patch ported from MiaAI v1.6.1 0119..0135: sessions forgetDamaged, piece GPU time accounting, whole replay cancel, 600s upload deadline, forced tool grammar schema normalization, tool_choice:none DSML strip, vision sidecar single-copy, server DSML orphan recovery, Anthropic system-reminder attach, CUDA graph capture retry/backoff, longpf window join)
+COPY upstream/patches-v157 /opt/tf-patches-v157
+RUN cd /tensorfold && \
+    count=0; \
+    for p in /opt/tf-patches-v157/*.patch; do \
+      [ -e "$p" ] || continue; \
+      echo "applying v1.57 port $(basename "$p")"; \
+      git apply --check "$p" && git apply "$p" || exit 1; \
+      count=$((count + 1)); \
+    done; \
+    echo "Applied ${count} TensorFold v1.57 port patches" && test "${count}" -eq 1
+
 # Optional build-time zig unit tests (enable in S1/staging via --build-arg RUN_ZIG_TESTS=1)
 ARG RUN_ZIG_TESTS=0
 RUN if [ "${RUN_ZIG_TESTS}" = "1" ]; then \
@@ -225,7 +237,7 @@ RUN cd /tensorfold && \
 COPY upstream/tools/vision /opt/tensorfold/share/vision
 COPY NOTICE /opt/tensorfold/share/doc/tensorfold/NOTICE.tensorfold-surgical
 
-ARG IMAGE_HASH=v1.56
+ARG IMAGE_HASH=v1.57
 LABEL tf.hash=${IMAGE_HASH} tf.engine=zig-dsv41-surgical tf.repo=${TF_REPO} tf.ref=${TF_REF}
 ENV PATH=/opt/tensorfold/bin:${PATH} \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:${LD_LIBRARY_PATH}

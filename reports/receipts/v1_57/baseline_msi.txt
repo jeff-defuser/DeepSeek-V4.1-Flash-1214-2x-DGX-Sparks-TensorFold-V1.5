@@ -1,0 +1,80 @@
+
+MemTotal:       127531736 kB
+MemAvailable:    5431864 kB
+SwapTotal:      16777212 kB
+SwapFree:       16715144 kB
+sha256:a8788e773e213dac1e6bce654592d51211fc6882c6963501e149dc7846e38274 v1.56
+=== STARTUP LOG MSI ===
+info: dsv41 kernel refused on this GPU (528 + 107520 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi3ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 110592 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi4ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 113664 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi5ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 116736 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi6ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 119808 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi7ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 122880 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi8ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 129024 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi10ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info(dsv41): lin2: 17-32-row dense3 and linear.cu launches as two-tile variants (one pass over the weights)
+info(dsv41): plain_blas: cuBLASLt BF16 Tensor Core GEMM enabled (4x8 MiB per-stream workspaces)
+info: p2p: rank 1 of 2: NCCL's init log is at /tmp/tf-p2p-Su3DIn/nccl.log until startup diagnostics finish; if this rank stops before then, that file holds NCCL's last lines
+info: [tensorfold] tp roce: rocep1s0f1 GID 3 (10.1.1.11), MTU enum 5
+info: [tensorfold] tp roce: roceP2p1s0f1 GID 3 (10.1.2.11), MTU enum 5
+info: [tensorfold] tp roce: rank 1 registered region 0xe5c09d150000 len 4202496; HCA 0 lkey 0x1bb8b6 rkey 0x1bb8b6, peer region 0xf83ce2537000 rkey 0x1bb7b4; HCA 1 lkey 0x1d9a95 rkey 0x1d9a95, peer region 0xf83ce2537000 rkey 0x1dcbc8
+info: p2p: rank 1 of 2: GPU 0 NVIDIA GB10 (0000000F:01:00.0); driver 580.196.07, CUDA driver API 13.5, NCCL 2.32.3
+info: p2p: peer access: TensorFold enables none itself (no cuCtxEnablePeerAccess); NCCL sets up its own peers
+info: p2p: set: NCCL_PROTO=Simple
+info: p2p: NCCL transport (this rank's connections): rank 0 NET/IB (8 connections)
+info: [tensorfold] tp: rank 1 of 2 up (roce, NCCL 23203, fail-fast on, roce fast on: 1 poller(s), stagger 150 ns)
+info(dsv41): device arena: rank 1: pack, 2048 KiB granularity, boot's buffers back to back
+info: dsv41 load: weights 107558 ms (90104 ms images, 11752 ms upload + digest), 98.5 GiB; prepared /prepared/a867367a6c3df5c300ae79bfb8e687c15ed48559dc651689cfe24fddf4c56ee3/rank1: 44 read (98.5 GiB in 90103 ms), 0 built, 0 written (0 ms)
+info(dsv41): mhc: prefill boundary sites in pieces of about 512 rows
+info(dsv41): x3gm: gate / up at 128-member passes (GU2) in >=3,072-row segments
+info: kv: before the pool: rank 1 pool 2,097,152 tokens = 3.50 GiB (1790 B a token); predicted worst MemAvailable 8.99 GiB (hard floor 2.0); the boot's growth is measured at its end
+info(dsv41): ds int4 head: rank 1 built Group-32 INT4 DSpark drafter head on GPU (V=64640 K=5120, 177.54 MiB)
+info(dsv41): cert head: rank 1 built per-row INT8 certified head on GPU (V=64640 K=5120, 320.59 MiB, 0-ULP greedy + samp=true)
+info(dsv41): runtime ablit: rank 1 loaded /assets/ablit_piecrust_1214.bin (62 active matrices, scale=1.000, 40.0 KiB GPU)
+info(dsv41): expert stacks (TF_DSV41_EX_STACKS): 240 stacks read in place, 0.49 GiB not allocated
+info(dsv41): forms in place (TF_DSV41_FORMS_INPLACE): 0 dense forms over their trellis, 0.00 GiB not allocated
+info(dsv41): l2pf: bulk, O=16.0/F=11.0/X=16.0/H=16.0 MiB (mask=7, ds_mask=15, ds_tables=8, f2=true, o_no_ix=false, engram_late=true, delay=0.0us), 128 tables (o 688.0 / f 473.0 / x 656.0 / h 16.0 MiB), paced at 150 GB/s on 2 CTAs, windows <= 16 rows
+info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+info(dsv41): slots: 4 live, row windows of up to 64 rows, sessions on (every slot)
+info(dsv41): row graphs: on, buckets up to 64 rows, context buckets of 2048 (split after the head's layers)
+info(dsv41): slot drafts: width portfolio enabled (W1=false W2=false narrow=3 wide=5 force_w=0 emit_j=0)
+info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+info(dsv41): draft chain: native CUDA kernel enabled (direct gathered read, 0 layout 2D copies, Gumbel margins, EMC=false)
+info(dsv41): draft capture: a device-started round over a pass size not yet graphed runs the regular path once (its graph captured there)
+info(dsv41): slot drafts: 4 slots, DSpark passes of up to 4 slots (15 rows); chain on the device, ingests overlapped, main_proj on
+info(dsv41): sampling: nucleus statistics split over every SM (2048 columns a CTA)
+info(dsv41): device arena: rank 1: 3149 boot buffers packed, 105.34 GiB in 1 mapping(s), 1.9 MiB slack, 2 freed during boot
+info: kv: rank 1: boot growth 3.52 GiB measured (MemAvailable 14.49 at the check - pool 3.50 - 7.48 now); worst serving point 5.48 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)
+info: dsv41 serve: pieces_floor=0(default) comm=roce(set) graphs=1(set) side_streams=1(set)
+rank 1: loaded, following rank 0
+info: [tensorfold] tp: plan link rank 1 pinned to CPU 19
+info(dsv41): engram: layer 1 shard r1/2 opened (cap=524288, O_DIRECT=true)
+info(dsv41): engram: layer 14 shard r1/2 opened (cap=524288, O_DIRECT=true)
+info(dsv41): engram: NVMe keepalive on (interval=25 ms, active-only, O_DIRECT)
+info(dsv41): engram: rows from /engram (io_uring on, 524288 records a layer cached)
+info(dsv41): engram gate: on, 2 layers, windows <= 128 rows, 3072 columns a row on this rank, GPU wait <= 30 s
+info(dsv41): x3gm v3: enabled (TF_DSV41_GM_V3=1, gu=4/1, dn=9)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 1), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info: graph cache row graphs: captured #1, 1 held: MemAvailable 7.22 -> 7.22 GiB (-2 MiB)
+info(dsv41): row graphs: capture 1 (1 rows, context bucket 26, part 1), 0 replayed
+info: graph cache row graphs: captured #2, 2 held: MemAvailable 7.22 -> 7.18 GiB (40 MiB)
+info(dsv41): row graphs: capture 2 (1 rows, context bucket 26, part 2), 0 replayed
+info: graph cache row graphs: captured #4, 4 held: MemAvailable 7.17 -> 7.15 GiB (22 MiB)
+info(dsv41): row graphs: capture 4 (4 rows, context bucket 26, part 2), 0 replayed
+info: graph cache row graphs: captured #8, 8 held: MemAvailable 7.13 -> 7.10 GiB (24 MiB)
+info(dsv41): row graphs: capture 8 (2 rows, context bucket 26, part 2), 4 replayed
+info(dsv41): draft graphs: 8 passes' device candidates equal the host's on every rank: graphs
+info: graph cache draft passes: captured #1, 1 held: MemAvailable 7.08 -> 7.08 GiB (0 MiB)
+info: graph cache row graphs: captured #16, 16 held: MemAvailable 7.02 -> 7.01 GiB (17 MiB)
+info(dsv41): row graphs: capture 16 (7 rows, context bucket 26, part 2), 142 replayed
+info: graph cache draft passes: captured #2, 2 held: MemAvailable 6.95 -> 6.95 GiB (0 MiB)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 2), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info: graph cache row graphs: captured #32, 32 held: MemAvailable 6.73 -> 6.72 GiB (6 MiB)
+info(dsv41): row graphs: capture 32 (16 rows, context bucket 18, part 2), 5568 replayed
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 3), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info(dsv41): engram gate slow: r1 seq=2905 L1 36.53 ms (rows=1, streams=1)
+info(dsv41): stream top-k scratch: 256 MiB allocated (prompt 4), held while its prompts prefill (TF_DSV41_STREAM_LAZY)
+info: graph cache row graphs: captured #64, 64 held: MemAvailable 6.32 -> 6.30 GiB (20 MiB)
+info(dsv41): row graphs: capture 64 (16 rows, context bucket 20, part 2), 6434 replayed
+info: graph cache row graphs: captured #128, 96 held: MemAvailable 5.64 -> 5.64 GiB (0 MiB)
+info(dsv41): row graphs: capture 128 (6 rows, context bucket 24, part 2), 11662 replayed

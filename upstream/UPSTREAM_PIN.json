@@ -163,7 +163,7 @@
     "tools/vision/inference/image_processor.py": "8a306545092805afc47f41673c57e06b76cdc97fc234e75ad9a8ebbcdd34c991",
     "tools/vision/inference/vision.py": "5d49edc196a4ef22384abe76d35a40098cbe1e74b586c8f66a2edff4f076b26c",
     "tools/vision/video_frames.py": "2e0613dd11fc5c5b3ac084196683fe3edf9c77856a05c0f8c0903ec87ddeb4b4",
-    "tools/vision/vision_encoder.py": "0bb4e678920965995e996b3020a068d0e3b47ed5017a0334bcc81ddf69865850"
+    "tools/vision/vision_encoder.py": "f650e67cb04ad9e8507acc28714a83ddc314416bc78e83c0663209e4ce8a1d2f"
   },
   "patches_surgical_count": 15,
   "patches_surgical_sha256": {
@@ -252,6 +252,46 @@
           "a612dbf8ded29d56186710723e300978e47d4b7c",
           "d709ac66d7da500d93d9bce2455354746ebaafb3",
           "8f7ee663f7337b662f03f9f6570913d90224513d"
+        ]
+      }
+    ]
+  },
+  "tensorfold_v157_ports": {
+    "license": "Apache-2.0",
+    "source_repo": "https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks",
+    "source_ref": "1035d447827b390a0c5e188dbb744d1b74265940",
+    "source_version": "v1.6.1",
+    "patch_count": 1,
+    "upstream_commits": [
+      "b91ada87225214cdd1fbde2f3138580dccd1d858",
+      "619310f0ba69d92792fdb1bdbee931e54bd4156a",
+      "530dd582525e4009cb77f52277026ff373c19e56",
+      "738fc02879f2a7a5cc51e14d4e442224bf17c30e",
+      "f46931cb8a1bf1dc8d923b68ae3cab714ffd350b",
+      "a40556aeb2a1b91736b2e1f8c7ceb30e059f2e69",
+      "211766ad83240b357ed4f5fa069efe0e7c324395",
+      "13b307ab9c60d25a9181596b512e225290ae7297",
+      "95111a340c184690dfb1807c539814ef2ae35f0d",
+      "40278937c56f032c65f3cbe5916869a1ba5c92c7",
+      "b8bbae3eb043bb41f06ea282f547571dbfc0e8ff"
+    ],
+    "ports": [
+      {
+        "patch": "0001-v157-ports.patch",
+        "sha256": "8107083a35d6546009d43f951e00ab126d15e3c2a0bca311922128c477861ce1",
+        "license": "Apache-2.0",
+        "upstream_commits": [
+          "b91ada87225214cdd1fbde2f3138580dccd1d858",
+          "619310f0ba69d92792fdb1bdbee931e54bd4156a",
+          "530dd582525e4009cb77f52277026ff373c19e56",
+          "738fc02879f2a7a5cc51e14d4e442224bf17c30e",
+          "f46931cb8a1bf1dc8d923b68ae3cab714ffd350b",
+          "a40556aeb2a1b91736b2e1f8c7ceb30e059f2e69",
+          "211766ad83240b357ed4f5fa069efe0e7c324395",
+          "13b307ab9c60d25a9181596b512e225290ae7297",
+          "95111a340c184690dfb1807c539814ef2ae35f0d",
+          "40278937c56f032c65f3cbe5916869a1ba5c92c7",
+          "b8bbae3eb043bb41f06ea282f547571dbfc0e8ff"
         ]
       }
     ]

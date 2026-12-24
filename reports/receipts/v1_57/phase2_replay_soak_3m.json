@@ -1,0 +1,846 @@
+{
+  "task": "V2-c4-soak",
+  "label": "v157-phase2",
+  "timestamp_utc": "2026-12-23T23:36:45.381619+00:00",
+  "endpoint": "http://100.73.4.119:18402/v1",
+  "model": "DeepSeek-V4.1-Flash-1214",
+  "concurrency": 4,
+  "context_tokens_per_stream": 0,
+  "wall_s": 200.01,
+  "completed_requests": 14,
+  "http_errors": [],
+  "http_error_count": 0,
+  "total_prompt_tokens_req": 255865,
+  "total_cached_tokens_req": 103472,
+  "total_completion_tokens_req": 9782,
+  "aggregate_decode_tok_s": 48.91,
+  "mtp_delta": {
+    "drafted": 7538,
+    "accepted": 5462,
+    "acceptance_pct": 72.46,
+    "generation_tokens_delta": 9782,
+    "prompt_tokens_delta": 255865,
+    "cached_tokens_delta": 103472,
+    "graph_cache_capture_failures_delta": 0,
+    "request_failures_delta": 0,
+    "restore_fallbacks_delta": 0
+  },
+  "single_stream_thinking_probe": {
+    "wall_s": 42.07,
+    "completion_tokens": 2048,
+    "tok_s": 48.68,
+    "finish_reason": "length"
+  },
+  "node_summary": {
+    "asus": {
+      "mem_avail_gib_min": 5.057,
+      "mem_avail_gib_max": 7.906,
+      "mem_avail_gib_end": 7.645,
+      "swap_used_mib_pre": 0.04,
+      "swap_used_mib_max": 0.04,
+      "swap_used_mib_end": 0.04,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0
+    },
+    "msi": {
+      "mem_avail_gib_min": 1.892,
+      "mem_avail_gib_max": 6.756,
+      "mem_avail_gib_end": 5.363,
+      "swap_used_mib_pre": 84.41,
+      "swap_used_mib_max": 84.39,
+      "swap_used_mib_end": 83.88,
+      "swap_growth_max_mib": 0.0,
+      "swap_growth_end_mib": 0.0
+    }
+  },
+  "vision_pre": {
+    "status": "running",
+    "hits": null,
+    "misses": null,
+    "evict": null,
+    "res": null,
+    "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+  },
+  "vision_post": {
+    "status": "running",
+    "hits": null,
+    "misses": null,
+    "evict": null,
+    "res": null,
+    "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+  },
+  "session_disk_pre": {
+    "asus": {
+      "sessions_bytes": 0
+    },
+    "msi": {
+      "sessions_bytes": 0
+    }
+  },
+  "session_disk_post": {
+    "asus": {
+      "sessions_bytes": 0
+    },
+    "msi": {
+      "sessions_bytes": 0
+    }
+  },
+  "dmesg_pre": {
+    "asus": [],
+    "msi": []
+  },
+  "dmesg_post": {
+    "asus": [],
+    "msi": []
+  },
+  "new_kernel_errors": {
+    "asus": [],
+    "msi": []
+  },
+  "gates": {
+    "duration_ge_1800s": false,
+    "swap_growth_zero_asus": true,
+    "swap_growth_zero_msi": true,
+    "mem_avail_floor_asus": true,
+    "mem_avail_floor_msi": false,
+    "graph_cache_capture_failures_zero": true,
+    "request_failures_zero": true,
+    "restore_fallbacks_zero": true,
+    "http_errors_zero": true,
+    "cuda_nvrm_errors_zero": true
+  },
+  "all_gates_passed": false,
+  "metrics_pre": {
+    "tensorfold:requests_running": 0.0,
+    "tensorfold:requests_waiting": 0.0,
+    "tensorfold:prompt_tokens_total": 536615.0,
+    "tensorfold:prompt_tokens_cached_total": 0.0,
+    "tensorfold:generation_tokens_total": 2239.0,
+    "tensorfold:kv_cache_usage_ratio{pool=\"0\"}": 0.0,
+    "tensorfold:mtp_drafted_total": 1904.0,
+    "tensorfold:mtp_accepted_total": 1600.0,
+    "tensorfold:device_memory_bytes": 111799230244.0,
+    "tensorfold:device_memory_peak_bytes": 115342628644.0,
+    "tensorfold:num_requests_running": 0.0,
+    "tensorfold:num_requests_waiting": 0.0,
+    "tensorfold:graph_cache_capture_failures_total": 0.0,
+    "tensorfold:lanes": 4.0,
+    "tensorfold:request_failures_total{reason=\"backend_prompt\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_round\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"lane_memory_alone\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"prompt_too_large\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"planner_refused\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"engine_stale\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_busy\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_unavailable\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_pressure\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"kv_pool\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_floor\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefill_concurrent\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefix_cut\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"state_read\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"remote_fill\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"ledger_bytes\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"pool_room\"}": 0.0,
+    "tensorfold:restore_fallbacks_total": 0.0
+  },
+  "metrics_post": {
+    "tensorfold:requests_running": 0.0,
+    "tensorfold:requests_waiting": 0.0,
+    "tensorfold:prompt_tokens_total": 792480.0,
+    "tensorfold:prompt_tokens_cached_total": 103472.0,
+    "tensorfold:generation_tokens_total": 12021.0,
+    "tensorfold:kv_cache_usage_ratio{pool=\"0\"}": 0.0,
+    "tensorfold:mtp_drafted_total": 9442.0,
+    "tensorfold:mtp_accepted_total": 7062.0,
+    "tensorfold:device_memory_bytes": 111799243556.0,
+    "tensorfold:device_memory_peak_bytes": 115342628644.0,
+    "tensorfold:num_requests_running": 0.0,
+    "tensorfold:num_requests_waiting": 0.0,
+    "tensorfold:graph_cache_capture_failures_total": 0.0,
+    "tensorfold:lanes": 4.0,
+    "tensorfold:request_failures_total{reason=\"backend_prompt\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"backend_round\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"lane_memory_alone\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"prompt_too_large\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"planner_refused\"}": 0.0,
+    "tensorfold:request_failures_total{reason=\"engine_stale\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_busy\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"engine_unavailable\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_pressure\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"kv_pool\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"memory_floor\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefill_concurrent\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"prefix_cut\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"state_read\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"remote_fill\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"ledger_bytes\"}": 0.0,
+    "tensorfold:requests_waiting_by_reason{reason=\"pool_room\"}": 0.0,
+    "tensorfold:restore_fallbacks_total": 0.0
+  },
+  "samples": [
+    {
+      "t_s": 0.0,
+      "ts": "2026-12-23T23:32:39.028306+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068758.26,
+        "mem_avail_gib": 5.057,
+        "mem_free_gib": 4.541,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 12.28,
+        "gpu_temp_c": 58.0,
+        "gpu_util_pct": 72.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068758.64,
+        "mem_avail_gib": 2.177,
+        "mem_free_gib": 1.579,
+        "swap_used_mib": 84.39,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 25.31,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 1904.0,
+        "mtp_accepted": 1600.0,
+        "gen_toks": 2239.0,
+        "prompt_toks": 536615.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 115074193188.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.034809
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 16.2,
+      "ts": "2026-12-23T23:32:55.218395+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068774.41,
+        "mem_avail_gib": 7.906,
+        "mem_free_gib": 7.389,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 24.57,
+        "gpu_temp_c": 60.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068774.8,
+        "mem_avail_gib": 3.697,
+        "mem_free_gib": 2.888,
+        "swap_used_mib": 84.35,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 25.44,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 1904.0,
+        "mtp_accepted": 1600.0,
+        "gen_toks": 2239.0,
+        "prompt_toks": 536615.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799230244.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035358
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 32.4,
+      "ts": "2026-12-23T23:33:11.355322+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068790.6,
+        "mem_avail_gib": 7.561,
+        "mem_free_gib": 7.043,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 40.28,
+        "gpu_temp_c": 63.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068790.97,
+        "mem_avail_gib": 2.656,
+        "mem_free_gib": 1.812,
+        "swap_used_mib": 84.31,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 41.33,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 2349.0,
+        "mtp_accepted": 1934.0,
+        "gen_toks": 2769.0,
+        "prompt_toks": 573105.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 112067665700.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.034874
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 48.5,
+      "ts": "2026-12-23T23:33:27.562211+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068806.74,
+        "mem_avail_gib": 7.523,
+        "mem_free_gib": 7.006,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 35.29,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068807.15,
+        "mem_avail_gib": 1.892,
+        "mem_free_gib": 1.089,
+        "swap_used_mib": 84.28,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 36.19,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 2349.0,
+        "mtp_accepted": 1934.0,
+        "gen_toks": 2769.0,
+        "prompt_toks": 573105.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 112067665700.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035589
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 64.7,
+      "ts": "2026-12-23T23:33:43.762806+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068822.95,
+        "mem_avail_gib": 7.586,
+        "mem_free_gib": 7.068,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 34.96,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 91.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068823.36,
+        "mem_avail_gib": 2.735,
+        "mem_free_gib": 1.856,
+        "swap_used_mib": 83.46,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 34.23,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 2349.0,
+        "mtp_accepted": 1934.0,
+        "gen_toks": 2769.0,
+        "prompt_toks": 573105.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 112067665700.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035929
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 80.9,
+      "ts": "2026-12-23T23:33:59.991271+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068839.15,
+        "mem_avail_gib": 7.772,
+        "mem_free_gib": 7.254,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 28.78,
+        "gpu_temp_c": 63.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068839.58,
+        "mem_avail_gib": 2.384,
+        "mem_free_gib": 1.705,
+        "swap_used_mib": 84.11,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.95,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 2349.0,
+        "mtp_accepted": 1934.0,
+        "gen_toks": 2769.0,
+        "prompt_toks": 573105.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243044.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.03623
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 97.1,
+      "ts": "2026-12-23T23:34:16.160269+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068855.38,
+        "mem_avail_gib": 7.753,
+        "mem_free_gib": 7.235,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 35.86,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068855.77,
+        "mem_avail_gib": 6.756,
+        "mem_free_gib": 5.855,
+        "swap_used_mib": 84.03,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 36.94,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 3191.0,
+        "mtp_accepted": 2545.0,
+        "gen_toks": 3793.0,
+        "prompt_toks": 591389.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243044.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035814
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 113.3,
+      "ts": "2026-12-23T23:34:32.412150+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068871.55,
+        "mem_avail_gib": 7.703,
+        "mem_free_gib": 7.185,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.12,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068871.98,
+        "mem_avail_gib": 4.735,
+        "mem_free_gib": 3.788,
+        "swap_used_mib": 83.96,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.93,
+        "gpu_temp_c": 68.0,
+        "gpu_util_pct": 94.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 3191.0,
+        "mtp_accepted": 2545.0,
+        "gen_toks": 3793.0,
+        "prompt_toks": 591389.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243044.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.036116
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 129.6,
+      "ts": "2026-12-23T23:34:48.638498+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068887.83,
+        "mem_avail_gib": 7.714,
+        "mem_free_gib": 7.196,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.74,
+        "gpu_temp_c": 64.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068888.23,
+        "mem_avail_gib": 5.266,
+        "mem_free_gib": 4.205,
+        "swap_used_mib": 83.93,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.02,
+        "gpu_temp_c": 70.0,
+        "gpu_util_pct": 95.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 4389.0,
+        "mtp_accepted": 3417.0,
+        "gen_toks": 5329.0,
+        "prompt_toks": 627923.0,
+        "cached_toks": 0.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243044.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.03668
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 145.8,
+      "ts": "2026-12-23T23:35:04.806274+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068904.02,
+        "mem_avail_gib": 7.425,
+        "mem_free_gib": 6.907,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 33.13,
+        "gpu_temp_c": 66.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068904.4,
+        "mem_avail_gib": 5.481,
+        "mem_free_gib": 4.358,
+        "swap_used_mib": 83.93,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1982.0,
+        "gpu_power_w": 36.39,
+        "gpu_temp_c": 71.0,
+        "gpu_util_pct": 93.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 5918.0,
+        "mtp_accepted": 4495.0,
+        "gen_toks": 7395.0,
+        "prompt_toks": 682793.0,
+        "cached_toks": 17216.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 112067679012.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035292
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 161.9,
+      "ts": "2026-12-23T23:35:20.993149+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068920.18,
+        "mem_avail_gib": 7.639,
+        "mem_free_gib": 7.121,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.69,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068920.57,
+        "mem_avail_gib": 6.207,
+        "mem_free_gib": 5.017,
+        "swap_used_mib": 83.9,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 30.29,
+        "gpu_temp_c": 70.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 6328.0,
+        "mtp_accepted": 4817.0,
+        "gen_toks": 7925.0,
+        "prompt_toks": 719282.0,
+        "cached_toks": 34416.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243556.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.035913
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 178.1,
+      "ts": "2026-12-23T23:35:37.175051+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068936.39,
+        "mem_avail_gib": 7.64,
+        "mem_free_gib": 7.122,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 29.73,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 95.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068936.78,
+        "mem_avail_gib": 6.066,
+        "mem_free_gib": 4.83,
+        "swap_used_mib": 83.89,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 31.09,
+        "gpu_temp_c": 70.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 4.0,
+        "waiting": 0.0,
+        "mtp_drafted": 6328.0,
+        "mtp_accepted": 4817.0,
+        "gen_toks": 7925.0,
+        "prompt_toks": 719282.0,
+        "cached_toks": 34416.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243556.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.036581
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    },
+    {
+      "t_s": 194.3,
+      "ts": "2026-12-23T23:35:53.368714+00:00",
+      "asus": {
+        "host": "asus",
+        "ts": 1798068952.56,
+        "mem_avail_gib": 7.634,
+        "mem_free_gib": 7.116,
+        "swap_used_mib": 0.04,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 28.35,
+        "gpu_temp_c": 65.0,
+        "gpu_util_pct": 96.0
+      },
+      "msi": {
+        "host": "msi",
+        "ts": 1798068952.97,
+        "mem_avail_gib": 5.457,
+        "mem_free_gib": 4.186,
+        "swap_used_mib": 83.89,
+        "gpu_name": "NVIDIA GB10",
+        "gpu_clk_mhz": 1989.0,
+        "gpu_power_w": 28.9,
+        "gpu_temp_c": 69.0,
+        "gpu_util_pct": 96.0
+      },
+      "metrics": {
+        "running": 2.0,
+        "waiting": 0.0,
+        "mtp_drafted": 7866.0,
+        "mtp_accepted": 5951.0,
+        "gen_toks": 9973.0,
+        "prompt_toks": 755881.0,
+        "cached_toks": 68944.0,
+        "graph_fail": 0.0,
+        "req_fail": 0.0,
+        "restore_fb": 0.0,
+        "device_mem_bytes": 111799243556.0,
+        "device_mem_peak_bytes": 115342628644.0,
+        "kv_usage": 0.036736
+      },
+      "vision": {
+        "status": "running",
+        "hits": null,
+        "misses": null,
+        "evict": null,
+        "res": null,
+        "last_idle_unload": "23:25:23 idle: weights unloaded (embed cache kept: 0 entries, 0.0 MiB)"
+      }
+    }
+  ]
+}

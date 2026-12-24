@@ -4,7 +4,7 @@
 # Licensed under the Apache License, Version 2.0 (Clean-Room).
 #
 # Usage:
-#   switch_cluster_mode.sh dsv41-tf           # 2x Spark TP=2 TensorFold-Surgical V1.56 (:18402 + Vision :18950)
+#   switch_cluster_mode.sh dsv41-tf           # 2x Spark TP=2 TensorFold-Surgical V1.57 (:18402 + Vision :18950)
 #   switch_cluster_mode.sh dsv41-v3 | dsv41   # 2x Spark TP=2 Surgical V3-DSV41 Golden (:18401)
 #   switch_cluster_mode.sh qwen4              # 1x Spark Qwen4-V2.31 Golden (:18301, msi idle)
 #   switch_cluster_mode.sh status             # Dual-node units, HTTP, containers, RAM, Swap & GPU summary

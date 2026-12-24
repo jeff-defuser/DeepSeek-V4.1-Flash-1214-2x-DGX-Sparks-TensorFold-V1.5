@@ -1,0 +1,127 @@
+{"status": "ok", "vision": "ok"}
+MemTotal:       127533096 kB
+MemAvailable:    5981268 kB
+SwapTotal:      16777212 kB
+SwapFree:       16777172 kB
+sha256:a8788e773e213dac1e6bce654592d51211fc6882c6963501e149dc7846e38274 v1.56
+=== STARTUP LOG ASUS ===
+info: dsv41 kernel refused on this GPU (528 + 107520 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi3ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 110592 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi4ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 113664 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi5ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 116736 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi6ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 119808 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi7ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 122880 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi8ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info: dsv41 kernel refused on this GPU (528 + 129024 B shared > 101376): _ZN10dsv41_x3gm9gm_kernelILi2ELi2ELi10ELi1ELi16ELi4ELi3ELi4EEEvNS_4ArgsE
+info(dsv41): lin2: 17-32-row dense3 and linear.cu launches as two-tile variants (one pass over the weights)
+info(dsv41): plain_blas: cuBLASLt BF16 Tensor Core GEMM enabled (4x8 MiB per-stream workspaces)
+info: tp bootstrap: rank 0 listens on 10.1.1.10:29579 (TF_TP_LISTEN to change)
+info: p2p: rank 0 of 2: NCCL's init log is at /tmp/tf-p2p-Us5hJS/nccl.log until startup diagnostics finish; if this rank stops before then, that file holds NCCL's last lines
+info: [tensorfold] tp roce: rocep1s0f1 GID 3 (10.1.1.10), MTU enum 5
+info: [tensorfold] tp roce: roceP2p1s0f1 GID 3 (10.1.2.10), MTU enum 5
+info: [tensorfold] tp roce: rank 0 registered region 0xf83ce2537000 len 4202496; HCA 0 lkey 0x1bb7b4 rkey 0x1bb7b4, peer region 0xe5c09d150000 rkey 0x1bb8b6; HCA 1 lkey 0x1dcbc8 rkey 0x1dcbc8, peer region 0xe5c09d150000 rkey 0x1d9a95
+info: p2p: rank 0 of 2: GPU 0 NVIDIA GB10 (0000000F:01:00.0); driver 580.196.07, CUDA driver API 13.5, NCCL 2.32.3
+info: p2p: peer access: TensorFold enables none itself (no cuCtxEnablePeerAccess); NCCL sets up its own peers
+info: p2p: set: NCCL_PROTO=Simple
+info: p2p: NCCL transport (this rank's connections): rank 1 NET/IB (8 connections)
+info: [tensorfold] tp: rank 0 of 2 up (roce, NCCL 23203, fail-fast on, roce fast on: 1 poller(s), stagger 150 ns)
+info(dsv41): device arena: rank 0: pack, 2048 KiB granularity, boot's buffers back to back
+info: engram wkv: output-column sharded across 2 ranks (TF_DSV41_ENGRAM_WKV_SHARD=1)
+info: dsv41 load: weights 107530 ms (90157 ms images, 11799 ms upload + digest), 98.5 GiB; prepared /prepared/37b9702de5733aa75ba29020192556a7a96fce5bff6f8f8936f868dee5ac4496/rank0: 44 read (98.5 GiB in 90150 ms), 0 built, 0 written (0 ms)
+info: dspark: block width overridden to 5 (TF_DSV41_DSPARK_WIDTH)
+info(dsv41): branches: the indexer / compressor on a side stream (priority highest), windows <= 64 rows
+info(dsv41): mhc defer: R1's coefficient launches on their own stream, issued after their site, joined by the next mHC call
+info(dsv41): mhc proj defer: 0059 ALL4 boundary + fused deferred proj_coef mode=14 min_rows=6 spin=2048
+info(dsv41): mhc: prefill boundary sites in pieces of about 512 rows
+info(dsv41): x3gm: gate / up at 128-member passes (GU2) in >=3,072-row segments
+info(dsv41): KV norm/store fusion: on
+info(dsv41): router grouping/rotation fusion: on
+info(dsv41): index bound: decode index scores stop at each row's own keys (_scores_b)
+info(dsv41): index TP shard: streamed prefill top-k sharded across 2 ranks (TF_DSV41_INDEX_TP_SHARD)
+info(dsv41): short-context indexer skip: visible-prefix iota_vis when end <= ratio * index_topk (TF_DSV41_SHORT_IDX_SKIP)
+info(dsv41): x3ld epilogues: gateup_epilogue / down_combine fused into the decode expert streamer (TF_DSV41_X3LD_EPI)
+info(dsv41): Engram CUDA fuse_dec: native CUDA epilogue enabled (TF_DSV41_CUDA_FUSE_DEC)
+info(dsv41): stream top-k: 2 rows a program (_stream_rb2)
+info(dsv41): serve knobs: pf_dense fused, prefill rows 2048, index budget 64 MiB, R1 on, prefetch ahead on, x3gm v2 one, prefill replay, mhc pfdec 0
+info: kv: before the pool: rank 0 pool 2,097,152 tokens = 3.50 GiB (1790 B a token); predicted worst MemAvailable 9.40 GiB (hard floor 2.0); the boot's growth is measured at its end
+info(dsv41): ds int4 head: rank 0 built Group-32 INT4 DSpark drafter head on GPU (V=64640 K=5120, 177.54 MiB)
+info(dsv41): cert head: rank 0 built per-row INT8 certified head on GPU (V=64640 K=5120, 320.59 MiB, 0-ULP greedy + samp=true)
+info(dsv41): runtime ablit: rank 0 loaded /assets/ablit_piecrust_1214.bin (62 active matrices, scale=1.000, 40.0 KiB GPU)
+info(dsv41): expert stacks (TF_DSV41_EX_STACKS): 240 stacks read in place, 0.49 GiB not allocated
+info(dsv41): forms in place (TF_DSV41_FORMS_INPLACE): 0 dense forms over their trellis, 0.00 GiB not allocated
+info(dsv41): l2pf: bulk, O=16.0/F=11.0/X=16.0/H=16.0 MiB (mask=7, ds_mask=15, ds_tables=8, f2=true, o_no_ix=false, engram_late=true, delay=0.0us), 128 tables (o 688.0 / f 473.0 / x 656.0 / h 16.0 MiB), paced at 150 GB/s on 2 CTAs, windows <= 16 rows
+info(dsv41): sessions: marks on (up to 2 more snapshots a prompt: system block, rewind point)
+info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+info(dsv41): slots: 4 live, row windows of up to 64 rows, sessions on (every slot)
+info(dsv41): row graphs: on, buckets up to 64 rows, context buckets of 2048 (split after the head's layers)
+info(dsv41): slot drafts: width portfolio enabled (W1=false W2=false narrow=3 wide=5 force_w=0 emit_j=0)
+info(dsv41): draft graphs: graphs (candidates on the device, first 8 passes checked; markov anchor=2 parts=8 tail_k=512 full_req=2)
+info(dsv41): draft full: enabled symmetrically across 2 ranks (TF_DSV41_MARKOV_FULL=2, draft_nuc=true, nuc_gamma=0.500, compact_w3j2=true)
+info(dsv41): draft full: FP8 Markov W2 enabled (vocab_shard=64640, q=16547840 B, scales=16160 B)
+info(dsv41): draft chain: native CUDA kernel enabled (direct gathered read, 0 layout 2D copies, Gumbel margins, EMC=false)
+info(dsv41): draft capture: a device-started round over a pass size not yet graphed runs the regular path once (its graph captured there)
+info(dsv41): slot drafts: 4 slots, DSpark passes of up to 4 slots (15 rows); chain on the device, ingests overlapped, main_proj on
+info(dsv41): sampling: nucleus statistics split over every SM (2048 columns a CTA)
+info(dsv41): device arena: rank 0: 3149 boot buffers packed, 105.34 GiB in 1 mapping(s), 1.9 MiB slack, 2 freed during boot
+info: kv: rank 0: boot growth 3.39 GiB measured (MemAvailable 14.90 at the check - pool 3.50 - 8.01 now); worst serving point 6.01 GiB (post-boot reserve 0.00, TF_DSV41_POST_BOOT_GIB; dip 2.00, TF_DSV41_SERVE_DIP_GIB; hard floor 2.0)
+info: dsv41 draft costs: cached /cache/calib/calib-zig-5da95a8371e33964.json, verify 1 / 16 rows 35.195 / 93.206 ms, pass 4.312 ms
+info(dsv41): dsv41 conf_feat: loaded 5-position 4-weight depth head from /assets/conf_feat_v33.txt
+info: dsv41 depth: cost, cap 5, skip on, joint 2, drafts priced from the cost tables
+info: dsv41 vision: sidecar 10.1.1.11:18950 (up to 50 images/frames, 40000 max visual tokens)
+info: dsv41 rounds: prompts in pieces of 2048 rows between decode rounds (short 512, share 0.3, long > 32768 tokens 1 at a time)
+info: dsv41 serve: pieces_floor=0(default) comm=roce(set) graphs=1(set) side_streams=1(set)
+info: dsv41 lookup: Python's priced plan (min match 4, up to 16 rows, copy drafter, copy-first, prediction)
+[tensorfold] chat template: the DeepSeek-V4.x encoder (encoding.py)
+[tensorfold] prompt chunks of up to 16 tokens, cut at replies 256+ tokens apart
+[tensorfold] profile: stable; registered overrides: TF_DSV41_NUCLEUS=64 (arithmetic, env); TF_DSV41_CONTEXT=524288 (arithmetic, env); TF_DSV41_OWN_PREFILL=1 (experimental, env); TF_DSV41_PREFILL_PIECES=1 (experimental, env); TF_DSV41_SLOTS=4 (experimental, env); TF_DSV41_POOL_TOKENS=2097152 (arithmetic, env); TF_DSV41_KV_SPLIT=0 (arithmetic, env); TF_DSV41_MHC_DEFER=1 (experimental, env); TF_DSV41_DRAFTS=1 (experimental, env); TF_DSV41_SAMPLING=1 (experimental, env); TF_DSV41_IMAGES=native (experimental, env); TF_DSV41_BIAS_VL=1 (experimental, env); TF_DSV41_ENGRAM_DIR=<set> (experimental, env); TF_DSV41_SCHEMA_PROMPT=1 (experimental, env); TF_DSV41_ROWS_CAP=64 (arithmetic, env); TF_DSV41_COPY_DRAFTER=1 (experimental, env)
+[tensorfold] serving DeepSeek-V4.1-Flash-1214 at http://0.0.0.0:18402/v1 (sampling: temperature 1.0, top_p 1.0; drafts: DSpark + copies, draft KV 448512 bytes, fp8_bf16, per stream; context: 524288; loaded in 119.0s)
+[tensorfold] request limits: images 50 per request, videos none; context 524288 tokens; reply at most 524287 tokens (32768 without max_tokens); tools accepted, tool_choice "required" too
+[tensorfold] thinking on (the chat template's default): replies reason in reasoning_content before the answer in content, and max_tokens counts both. --no-thinking turns it off; a request can send chat_template_kwargs {"enable_thinking": false}
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /v1/models HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /health HTTP/1.1" 200 - key=unauthenticated
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET /metrics HTTP/1.1" 200 - key=file-1
+[tensorfold] 127.0.0.1 "GET / HTTP/1.1" 200 - key=file-1

@@ -16,6 +16,8 @@ Protocol (TCP, 127.0.0.1 only): request  = u32 len, JSON {"images": [record, ...
 A record is what encoding.py's image blocks give: {"url": data-URL | http(s) URL} or {"data": b64}.
 "max_rows" (optional) lowers --max-rows for one request: the cap on the rows of all its images together.
 Over it the reply is {"ok": false, "code": "too_many_rows", "error"} and encoding stops at that image.
+With --adaptive-tokens (VISION_ADAPTIVE_TOKENS=1), each image's token cap is lowered to fit max_rows
+instead of rejecting when the checkpoint's default vision_max_n_token exceeds its per-image share.
 """
 
 import argparse
@@ -54,6 +56,12 @@ p.add_argument("--max-video-bytes", type=int, default=128 << 20)
 p.add_argument("--video-timeout-s", type=float, default=60)
 p.add_argument("--idle-unload-s", type=float, default=0)   # 0: keep the weights resident
 p.add_argument("--embed-cache-mb", type=int, default=int(os.environ.get("VISION_EMBED_CACHE_MB", "256")))
+p.add_argument(
+    "--adaptive-tokens",
+    action="store_true",
+    default=os.environ.get("VISION_ADAPTIVE_TOKENS", "0") == "1",
+    help="lower per-image vision_max_n_token to fit the request's max_rows cap",
+)
 a = p.parse_args()
 
 _repo_inf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inference")
@@ -453,12 +461,15 @@ def decode_videos(req):
 
 
 @torch.inference_mode()
-def measure(raw: bytes):
+def measure(raw: bytes, max_n_token=None):
     """One image read and cut into ViT patches, and the layout of its span (the reference's load_image
     and image_token_types): CPU work. `types.numel()` is the rows the image will take, known here,
     before the ViT has run on it."""
+    proc_args = args
+    if max_n_token is not None and max_n_token < args.vision_max_n_token:
+        proc_args = SimpleNamespace(**{**vars(args), "vision_max_n_token": max_n_token})
     with torch.device("cuda"):  # the same default device as `encode`, as before the two were split
-        patches, n_vit_h, n_vit_w, n_llm_h, n_llm_w = ip.load_image({"data": raw}, args)
+        patches, n_vit_h, n_vit_w, n_llm_h, n_llm_w = ip.load_image({"data": raw}, proc_args)
         types = ip.image_token_types(n_llm_h, n_llm_w)
     return patches, types, (n_vit_h, n_vit_w, n_llm_h, n_llm_w)
 
@@ -498,11 +509,35 @@ def row_limit(req):
     return limit
 
 
+_MIN_IMAGE_TOKENS = 4  # 1x1 aligner grid: 1 * (1 + 1) + 2
+
+
+def adaptive_token_cap(limit, count):
+    """Per-image token cap under --adaptive-tokens, ensuring at least a 1x1 aligner grid fits."""
+    cap = min(args.vision_max_n_token, limit // count)
+    if cap < _MIN_IMAGE_TOKENS:
+        raise TooManyRows(
+            "at most %d image tokens per request; %d images need at least %d (%d per image)"
+            % (limit, count, count * _MIN_IMAGE_TOKENS, _MIN_IMAGE_TOKENS)
+        )
+    return cap
+
+
+def _image_hash_u64(digest: bytes, grid) -> int:
+    """Content hash returned to the engine. Under --adaptive-tokens, bind it to the produced grid so
+    same-grid requests still share KV prefix cache while resized grids never collide."""
+    if not a.adaptive_tokens:
+        return int.from_bytes(digest[:8], "little")
+    return int.from_bytes(hashlib.sha256(digest + struct.pack("<4I", *grid)).digest()[:8], "little")
+
+
 def handle(req):
     recs = req.get("images") or []
     if not recs or len(recs) > a.max_images:
         raise ValueError("between 1 and %d images per request" % a.max_images)
     limit, total = row_limit(req), 0
+    adaptive_cap = adaptive_token_cap(limit, len(recs)) if a.adaptive_tokens else None
+    cap_tag = f", cap={adaptive_cap}" if adaptive_cap is not None and adaptive_cap < args.vision_max_n_token else ""
     out, blobs = [], []
     touched_cuda = False
     with _lock:
@@ -511,8 +546,9 @@ def handle(req):
                 t0 = time.time()
                 raw = fetch(r)
                 raw_digest = hashlib.sha256(raw).digest()
-                h64 = int.from_bytes(raw_digest[:8], "little")
                 ckey = _embed_cache.key(raw, raw_digest)
+                if adaptive_cap is not None:
+                    ckey = f"{ckey}:cap={adaptive_cap}"
                 cached = _embed_cache.acquire(ckey)
                 if cached is not None:
                     try:
@@ -526,13 +562,16 @@ def handle(req):
                         out.append({"rows": c_rows, "hash": c_h64, "grid": c_grid, "ms": round(ms, 1),
                                     "bytes": len(raw), "cached": True})
                         st = _embed_cache.stats()
-                        log(f"image {len(raw)} B -> {c_grid[2]}x{c_grid[3]} tokens ({c_rows} rows) CACHE HIT in {ms:.1f} ms "
+                        log(f"image {len(raw)} B -> {c_grid[2]}x{c_grid[3]} tokens ({c_rows} rows{cap_tag}) CACHE HIT in {ms:.1f} ms "
                             f"[hits={st['hits']} misses={st['misses']} evict={st['evictions']} "
                             f"res={st['resident_bytes'] / 2**20:.1f}/{st['max_bytes'] / 2**20:.0f} MiB]")
                         continue
                     finally:
                         _embed_cache.release(ckey)
-                patches, types, grid = measure(raw)
+                if adaptive_cap is not None:
+                    patches, types, grid = measure(raw, max_n_token=adaptive_cap)
+                else:
+                    patches, types, grid = measure(raw)
                 total += types.numel()
                 if total > limit:  # stop here, before the ViT runs on this image: it and the rest are never encoded
                     raise TooManyRows("at most %d image tokens per request; the first %d of %d images already take %d"
@@ -546,11 +585,12 @@ def handle(req):
                 blobs.append(blob)
                 rows = span.shape[0]
                 del patches, types, span
+                h64 = _image_hash_u64(raw_digest, g)
                 _embed_cache.put(ckey, rows, g, blob, h64)
                 out.append({"rows": rows, "hash": h64, "grid": g, "ms": round(ms, 1),
                             "bytes": len(raw), "cached": False})
                 st = _embed_cache.stats()
-                log(f"image {len(raw)} B -> {g[2]}x{g[3]} tokens ({rows} rows) in {ms:.0f} ms "
+                log(f"image {len(raw)} B -> {g[2]}x{g[3]} tokens ({rows} rows{cap_tag}) in {ms:.0f} ms "
                     f"[hits={st['hits']} misses={st['misses']} evict={st['evictions']} "
                     f"res={st['resident_bytes'] / 2**20:.1f}/{st['max_bytes'] / 2**20:.0f} MiB]")
         finally:

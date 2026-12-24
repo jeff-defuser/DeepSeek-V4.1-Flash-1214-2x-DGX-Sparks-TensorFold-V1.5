@@ -26,7 +26,7 @@ ASUS_CX7="${ASUS_CX7:-10.1.1.10}"
 MSI_CX7="${MSI_CX7:-10.1.1.11}"
 ASUS_TS="${ASUS_TS:-100.73.4.119}"
 
-IMAGE="${IMAGE:-dsv41-tf-surgical:v1.56}"
+IMAGE="${IMAGE:-dsv41-tf-surgical:v1.57}"
 CONTAINER="${CONTAINER:-dsv41-tf}"
 VISION_CONTAINER="${VISION_CONTAINER:-dsv41-tf-vision}"
 
@@ -48,7 +48,6 @@ TOPK="${TOPK:-}"
 PREFILL_PIECES="${PREFILL_PIECES:-1}"
 PREFILL_DECODE_ROWS="${PREFILL_DECODE_ROWS:-512}"
 PREFILL_SHARE="${PREFILL_SHARE:-0.3}"
-PREFILL_ROWS="${PREFILL_ROWS:-2048}"
 SSE_PACE="${SSE_PACE:-1}"
 SESSION_MARKS="${SESSION_MARKS:-1}"
 # V3-2/V3-3 golden-v2 head/drafter/depth defaults
@@ -81,6 +80,7 @@ VISION_ADDR="${VISION_ADDR:-${MSI_CX7}:${VISION_PORT}}"
 VISION_PRELOAD="${VISION_PRELOAD:-1}"
 VISION_IDLE_UNLOAD_S="${VISION_IDLE_UNLOAD_S:-30}"
 VISION_EMBED_CACHE_MB="${VISION_EMBED_CACHE_MB:-256}"
+VISION_ADAPTIVE_TOKENS="${VISION_ADAPTIVE_TOKENS:-1}"
 VISION_MAX_IMAGES="${VISION_MAX_IMAGES:-50}"
 VISION_MAX_ROWS="${VISION_MAX_ROWS:-40000}"
 
@@ -142,7 +142,7 @@ build_engine_env() {
     "TF_DSV41_R1=1"
     "TF_DSV41_OWN_PREFILL=1"
     "TF_DSV41_SAMPLING=1"
-    "TF_DSV41_KV_SPLIT=0"
+    "TF_DSV41_KV_SPLIT=1"
     "TF_DSV41_KV_SPLIT_COMPACT=1"
     "TF_DSV41_KV_SPLIT_DEDUP=1"
     "TF_DSV41_KV_SPLIT_EARLY=1"
@@ -241,8 +241,9 @@ build_engine_env() {
     "TF_DSV41_BRANCHES_PRIO=side"
     "TF_DSV41_GREEDY_GPU=1"
     "TF_DSV41_SCHEMA_PROMPT=1"
-    "TF_DSV41_FLOOR_GIB=3.0"
-    "TF_DSV41_FLOOR_HARD_GIB=2.0"
+    "TF_DSV41_FLOOR_GIB=2.0"
+    "TF_DSV41_FLOOR_HARD_GIB=1.5"
+    "TF_DSV41_PF_WS_FLOOR_GIB=2.0"
     "TF_DSV41_SERVE_DIP_GIB=2.0"
     "TF_DSV41_STALL_EXIT_S=300"
     "TF_DRAIN_S=20"
@@ -270,9 +271,6 @@ build_engine_env() {
   fi
   if [[ -n "$PREFILL_SHARE" ]]; then
     _arr+=("TF_DSV41_PREFILL_SHARE=${PREFILL_SHARE}")
-  fi
-  if [[ -n "$PREFILL_ROWS" ]]; then
-    _arr+=("TF_DSV41_PREFILL_ROWS=${PREFILL_ROWS}")
   fi
   if [[ -n "$SSE_PACE" ]]; then
     _arr+=("TF_SSE_PACE=${SSE_PACE}")
@@ -327,6 +325,7 @@ build_engine_env() {
   if [[ "$VISION" == "1" ]]; then
     _arr+=(
       "TF_DSV41_VISION_ADDR=${VISION_ADDR}"
+      "TF_DSV41_VISION_ADAPTIVE_TOKENS=${VISION_ADAPTIVE_TOKENS}"
       "TF_DSV41_VISION_MAX_IMAGES=${VISION_MAX_IMAGES}"
       "TF_DSV41_VISION_MAX_ROWS=${VISION_MAX_ROWS}"
     )
@@ -411,12 +410,14 @@ for d in ('${PREPARED_R0_DIR}', '${PREPARED_R1_DIR}', '${VISION_MODEL_MSI}'):
       --log-driver json-file --log-opt max-size=50m --log-opt max-file=2 \
       -e 'VISION_PRELOAD=${VISION_PRELOAD}' \
       -e 'VISION_EMBED_CACHE_MB=${VISION_EMBED_CACHE_MB}' \
+      -e 'VISION_ADAPTIVE_TOKENS=${VISION_ADAPTIVE_TOKENS}' \
       -v '${VISION_MODEL_MSI}:/model:ro' \
       -v \"\$HOME/${CACHE_SUBDIR}/vision:/vision:ro\" \
       --entrypoint python3 \
       '${IMAGE}' /vision/vision_encoder.py \
         --model /model --host '${MSI_CX7}' --port '${VISION_PORT}' \
         --max-images '${VISION_MAX_IMAGES}' --max-rows '${VISION_MAX_ROWS}' \
+        $([[ "${VISION_ADAPTIVE_TOKENS}" == "1" ]] && echo '--adaptive-tokens') \
         --idle-unload-s '${VISION_IDLE_UNLOAD_S}' >/dev/null"
 
     local waited=0

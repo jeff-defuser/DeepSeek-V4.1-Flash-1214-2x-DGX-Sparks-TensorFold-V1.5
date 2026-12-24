@@ -9,7 +9,7 @@
 - **Locked User Decisions (Dec 21, 2026):**
   1. **Plan B approved — prepared-weight verification:** one-time full SHA-256 manifest + fast boot verification with file-stat/manifest checks; full SHA-256 remains available via `TF_DSV41_PREPARED_VERIFY_FULL=1`. Host-root same-size/same-mtime tamper risk accepted under read-only bind mounts.
   2. **Plan 1 approved — 512K/4-stream KV pool:** test `POOL_TOKENS=2097152` (`2M`) first with **`MemAvailable` floor set to `3.0 GiB`** (`TF_DSV41_FLOOR_GIB=3.0`, hard floor `2.0 GiB`); fall back to `POOL_TOKENS=1572864` (`1.5M`) only if `2M` fails the `3.0 GiB` floor, swap, or stability gates.
-- **Status:** **Executed as V1.56 live milestone (Dec 23, 2026) — certified & live on `asus:18402` + `msi` (`dsv41-tf-surgical:v1.56`); `:v1.55` preserved as rollback. Split-KV AOT cubins (`KV_SPLIT=1`) and `cone`/auto-wide activation carry forward to the next release.** See [`reports/V1_56_upgrade_report.md`](reports/V1_56_upgrade_report.md).
+- **Status:** **Executed as V1.56 / V1.57 live milestones (Dec 23–24, 2026) — certified & live on `asus:18402` + `msi` (`dsv41-tf-surgical:v1.57`); `:v1.56` image remains on `msi` and V1.56 unit backups on both nodes (`:v1.55` image not listed on either node at verification; archive/units retained).** See [`reports/V1_56_upgrade_report.md`](reports/V1_56_upgrade_report.md) and [`reports/V1_57_upgrade_report.md`](reports/V1_57_upgrade_report.md).
 
 ---
 
@@ -251,14 +251,15 @@ Run one config change per boot on staging, with the Phase 0 prompt set. Remember
 
 ---
 
-## Deliverables (V1.56 Executed — 2026-12-23)
+## Deliverables (Approved Draft — Not Yet Executed)
 
-- [x] Phase 0: `pytest` green (`59/59` with V1.56 tests, `0` AGPL violations; subnormal flake fixed), baseline `/meminfo`/`/buddyinfo`/`/metrics` captured under `reports/receipts/v1_56/`, staging harness (`scripts/v2_ab_harness.py`) built
-- [x] Phase 1: deferred surgical patch `0109` / manifest fast-verify in favor of `PREPARED_ONLY=1` + `PREPARED_VERIFY=1`; V1.56 delivered 8 upstream MiaAI ports (`124` → `123` patches total) and promoted `PREFILL_SHARE=0.3`
-- [x] Phase 2: `cone` prefill and wide `3840` workspace compiled into `:v1.56`; live kept `PREFILL_ROWS=2048` to stay above the `3.0 GiB` floor on replicated 2M (`msi` dipped to `2.70 GiB` with auto-wide enabled); remaining knob sweeps deferred
-- [x] Phase 3: `CONTEXT=524288` + `POOL_TOKENS=2097152` live with `KV_SPLIT=0` (replicated `3.50 GiB`; split-KV `2.07 GiB` blocked by missing `_fused COMP=1 PSH=0 PT=none RING=256` AOT variant), floors `FLOOR_GIB=3.0` / `FLOOR_HARD_GIB=2.0`, `500K` needle PASS (`499,510` tokens, `2,300.45 tok/s`), 3-min `c=4` soak (`14` reqs, `0` errors, `49.81 tok/s`, `0.00 MiB` swap growth); exactness `3/7` vs V1.54 `ABLIT_SCALE=0` baseline (expected under live `ABLIT_SCALE=1.0`)
-- [x] Phase 4: re-baselined short decode `89.32 tok/s`, `long_32k` prefill `2,382.6 tok/s`, `c=3` agg `103.24 tok/s`; `DRAFT_AUTOSKIP` stays `0`, Tier 3 optional flags remain off
-- [x] Phase 5: `:v1.56` built (`sha256:a8788e773e21…`, `123` patches), certified (`500K` needle PASS, 3-min soak `0` errors), promoted live with `:v1.55` rollback preserved, README/reports updated; receipts synced under `reports/receipts/v1_56/`
+- [x] Phase 0: `pytest` green (`61/61` with V1.56/V1.57 tests, `0` AGPL violations; subnormal flake fixed), baseline `/meminfo`/`/buddyinfo`/`/metrics` and boot timeline captured under `reports/receipts/v1_56/` and `v1_57/`, staging harness (`scripts/v2_ab_harness.py`) built
+- [x] Phase 1: deferred surgical patch `0109` / manifest fast-verify in favor of `PREPARED_ONLY=1` + `PREPARED_VERIFY=1` (`98.5 GiB` prepared read `loaded in 264.6s` on live `:v1.57`); V1.56/V1.57 delivered 8 + 11 upstream MiaAI ports instead (`124` patches total)
+- [x] Phase 2: `PREFILL_SHARE=0.3` promoted; `3840` auto-wide workspace enabled after split-KV AOT cubins (`139 -> 144`); `PREFILL=cone` A/B rejected (`32K` prefill `1,216.8` vs `2,554.55 tok/s`, `-52.4%`), kept `PREFILL=replay`. Remaining knob sweeps deferred (Tier 3 flags remain off)
+- [x] Phase 3: `CONTEXT=524288` + `POOL_TOKENS=2097152` live with `KV_SPLIT=1` (`2.07 GiB` split pool), final floors `FLOOR_GIB=2.0` / `FLOOR_HARD_GIB=1.5` + `PF_WS_FLOOR_GIB=2.0`, Z3/defaults/tests updated, 30-min `c=4` soak (`230` reqs, `0` errors, `77.44 tok/s`, `MemAvailable` min `2.492 GiB` msi / `3.68 GiB` asus); one benign `NV_ERR_NO_MEMORY` kernel message on asus at `09:13:28` with `0` request failures, swap `+0.14 MiB` asus / `0.00 MiB` msi
+- [x] Phase 4: re-baselined `short` decode `89.32 tok/s`, `long_32k` prefill `2,554.55 tok/s`, `c=4` agg `125.64 tok/s`, `500K` needle PASS (`499,510` tokens, `2,270.47 tok/s`); `DRAFT_AUTOSKIP` stays `0`, Tier 3 optional flags remain off
+- [x] Phase 5: `:v1.57` built on `msi` (`sha256:09e5be48…`, `29.7 GB`; `asus` manifest `f9fea582…` with identical RootFS/config and binary SHA-256), certified (`7/7` exact SHA-256, `M6-4` `19/20`, `50`-image vision PASS, 30-min soak), promoted live; `:v1.56` image retained on `msi` and V1.56 unit backups on both nodes, trilingual READMEs and reports updated; receipts synced under `reports/receipts/v1_56/` and `v1_57/`
+
 ---
 
 ## Local Verification Record (Dec 21, 2026)

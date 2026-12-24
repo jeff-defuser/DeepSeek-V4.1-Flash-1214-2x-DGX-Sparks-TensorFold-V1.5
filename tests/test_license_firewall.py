@@ -193,3 +193,46 @@ def test_v155_opt_in_perf_flags_default_off() -> None:
         assert "-e TF_DSV41_CUDA_FUSE_DEC=1" in txt, f"{rel} should enable promoted TF_DSV41_CUDA_FUSE_DEC=1"
     launch_txt = (PROJECT_ROOT / "scripts/launch_tf_tp2.sh").read_text(encoding="utf-8")
     assert 'CUDA_FUSE_DEC="${CUDA_FUSE_DEC:-1}"' in launch_txt
+
+def test_v157_upstream_ports_pin_integrity() -> None:
+    """Verify SHA-256 pinning for V1.57 ports (1 combined patch from MiaAI v1.6.1, 11 upstream commits, Apache-2.0)."""
+    pin = json.loads((PROJECT_ROOT / "upstream" / "UPSTREAM_PIN.json").read_text(encoding="utf-8"))
+    v157 = pin["tensorfold_v157_ports"]
+    assert v157["license"] == "Apache-2.0"
+    assert v157["patch_count"] == 1
+    assert v157["source_ref"] == "1035d447827b390a0c5e188dbb744d1b74265940"
+    assert len(v157["upstream_commits"]) >= 11
+    pdir = PROJECT_ROOT / "upstream" / "patches-v157"
+    files = sorted(pdir.glob("*.patch"))
+    assert len(files) == 1, f"Expected 1 V1.57 port patch, found {len(files)}"
+    entry = v157["ports"][0]
+    assert entry["patch"] == files[0].name
+    digest = hashlib.sha256(files[0].read_bytes()).hexdigest()
+    assert entry["sha256"] == digest, "SHA-256 mismatch for V1.57 port patch"
+
+
+def test_v157_patch_count_and_vision_adaptive() -> None:
+    """Verify V1.57 launcher/units enable KV_SPLIT=1, 2.0/1.5 floors, PF_WS_FLOOR_GIB=2.0, VISION_ADAPTIVE_TOKENS=1 and remove PREFILL_ROWS."""
+    r0 = (PROJECT_ROOT / "systemd" / "dsv41-tf-rank0.service").read_text(encoding="utf-8")
+    r1 = (PROJECT_ROOT / "systemd" / "dsv41-tf-rank1.service").read_text(encoding="utf-8")
+    sh = (PROJECT_ROOT / "scripts" / "launch_tf_tp2.sh").read_text(encoding="utf-8")
+    ve = (PROJECT_ROOT / "upstream" / "tools" / "vision" / "vision_encoder.py").read_text(encoding="utf-8")
+    for txt in (r0, r1):
+        assert "dsv41-tf-surgical:v1.57" in txt
+        assert "TF_DSV41_KV_SPLIT=1" in txt
+        assert "TF_DSV41_FLOOR_GIB=2.0" in txt
+        assert "TF_DSV41_FLOOR_HARD_GIB=1.5" in txt
+        assert "TF_DSV41_PF_WS_FLOOR_GIB=2.0" in txt
+        assert "TF_DSV41_PREFILL_ROWS=2048" not in txt
+        assert "TF_DSV41_VISION_ADAPTIVE_TOKENS=1" in txt
+        assert "TF_DSV41_ABLIT_SCALE=1.0" in txt
+        assert "TF_DSV41_CUDA_FUSE_DEC=1" in txt
+        assert "TENSORFOLD_TOOL_GRAMMAR=0" in txt
+    assert "TF_DSV41_PREFILL=replay" in r0 and "TF_DSV41_PREFILL=replay" in r1
+    assert 'IMAGE="${IMAGE:-dsv41-tf-surgical:v1.57}"' in sh
+    assert 'TF_DSV41_PREFILL_ROWS' not in sh
+    assert 'TF_DSV41_KV_SPLIT=1' in sh
+    assert 'TF_DSV41_PF_WS_FLOOR_GIB=2.0' in sh
+    assert 'VISION_ADAPTIVE_TOKENS="${VISION_ADAPTIVE_TOKENS:-1}"' in sh
+    assert "--adaptive-tokens" in ve
+    assert "--adaptive-tokens" in r1
